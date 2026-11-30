@@ -5,12 +5,12 @@ import {recentAudit} from "./services/audit-service.js";
 import {operatorLookupService} from "./services/operator-lookup-service.js";
 import {mountPdfViewer} from "./components/pdf-viewer.js";
 import {renderProductImage,isChemicalProduct} from "./components/product-image.js";
-import {renderProcessSchema3D,bindProcessSchema3D,defaultFlowSchema,normalizeFlowSchema} from "./process/process-schema-3d.js";
+import {defaultFlowSchema,normalizeFlowSchema} from "./process/flow-schema.js";
 import * as requestModule from "./product-requests.js";
 import {renderTenderRadarPage,getTenderUnreadCount} from "./tenders/tender-radar-ui.js";
 import {tenderScanService} from "./tenders/services/tender-scan-service.js";
 
-const VERSION="0.11.0-alpha.13";
+const VERSION="0.12.0";
 const STORAGE_FAVORITES="abwasser-favorites-v07";
 const STORAGE_MENU="abwasser-menu-v07";
 const STORAGE_PLANTS="abwasser-plants-v07";
@@ -1487,7 +1487,7 @@ function renderDashboard(){
     ...overdueTasks.slice(0,2).map(item=>({
       kind:"overdue",
       ts:startOfDay-1,
-      label:`Überfällig seit ${formatDate(item.action.dueDate)}`,
+      label:`Überfällig seit ${formatShortDate(item.action.dueDate)}`,
       detail:item.action.title,
       plantId:item.plant.id,
       page:"tasks"
@@ -1509,10 +1509,6 @@ function renderDashboard(){
         <button class="button secondary" data-dashboard-action="global:appointments" type="button">Termine anzeigen</button>
         <button class="button secondary" data-dashboard-action="global:tasks-global" type="button">Aufgaben anzeigen</button>
       </div>
-    </section>
-
-    <section class="plant-visual-card today-plant-visual-card">
-      ${renderPlantAnimation()}
     </section>
 
     <section class="today-kpi-grid" aria-label="Tageskennzahlen">
@@ -1549,21 +1545,13 @@ function renderDashboard(){
       <article class="cockpit-panel">
         <div class="panel-title"><div><p class="eyebrow">Priorität</p><h2>Aufgabenfokus</h2></div><button data-dashboard-action="global:tasks-global" type="button">Alle Aufgaben →</button></div>
         <div class="today-focus-list">
-          ${openTasks.slice(0,5).length?openTasks.slice(0,5).map(({plant:taskPlant,action})=>`<button type="button" class="today-focus-item ${action.priority==="high"?"high":""}" data-dashboard-open-plant="${taskPlant.id}" data-dashboard-open-page="tasks"><strong>${taskTypeMeta(action.taskType).icon} ${esc(taskTypeMeta(action.taskType).label)} · ${esc(action.title)}</strong><small>${esc(taskPlant.master.name||"Kläranlage")} · ${action.dueDate?`Fällig ${formatDate(action.dueDate)}`:"Ohne Fälligkeit"}</small></button>`).join(""):`<div class="dashboard-empty">Keine offenen Aufgaben vorhanden.</div>`}
+          ${openTasks.slice(0,5).length?openTasks.slice(0,5).map(({plant:taskPlant,action})=>`<button type="button" class="today-focus-item ${action.priority==="high"?"high":""}" data-dashboard-open-plant="${taskPlant.id}" data-dashboard-open-page="tasks"><strong>${taskTypeMeta(action.taskType).icon} ${esc(taskTypeMeta(action.taskType).label)} · ${esc(action.title)}</strong><small>${esc(taskPlant.master.name||"Kläranlage")} · ${action.dueDate?`Fällig ${formatShortDate(action.dueDate)}`:"Ohne Fälligkeit"}</small></button>`).join(""):`<div class="dashboard-empty">Keine offenen Aufgaben vorhanden.</div>`}
         </div>
       </article>
     </section>
 
-    ${renderPlantSheet()}`;
+    `;
   bindDashboardActions();
-  const animationToggle=$("#animationToggle");
-  if(animationToggle)animationToggle.onclick=()=>{
-    const visual=animationToggle.closest(".plant-animation");
-    const paused=visual.classList.toggle("paused");
-    animationToggle.textContent=paused?"▶ Animation starten":"Ⅱ Animation pausieren";
-  };
-  $$("[data-plant-zone]").forEach(button=>button.onclick=()=>openPlantSheet(button.dataset.plantZone));
-  $("#plantSheetClose").onclick=closePlantSheet;$("#plantSheetCancel").onclick=closePlantSheet;$("#plantSheetBackdrop").onclick=closePlantSheet;
 }
 function bindDashboardActions(){
   $$('[data-dashboard-action]').forEach(button=>button.onclick=()=>{
@@ -1820,25 +1808,31 @@ async function renderPlantsMap(){
 }
 function renderPlants(){
   appView.innerHTML=`<section class="page-header">
-    <div><p class="eyebrow">Anlagenakte</p><h1>Anlagenübersicht</h1><p class="subtitle">Kommunale und industrielle Kläranlagen lokal verwalten.</p></div>
+    <div><h1>Anlagen</h1><p class="subtitle">Übersicht aller Kläranlagen</p></div>
     <div class="plants-view-toolbar"><div class="plants-view-toggle"><button type="button" id="plantsListViewButton" class="active">Liste</button><button type="button" id="plantsMapViewButton">Karte</button></div>
     <button class="button primary" id="createPlantTop">Neue Anlage</button>
     </div></section>
-  <div class="plant-grid">${plants.length?plants.map(p=>`<article class="plant-card ${p.id===activePlantId?"active":""}">
-    <div class="plant-card-head"><span class="plant-type">${p.master.type==="industrial"?"Industriell":p.master.type==="mixed"?"Kommunal mit Industrieanteil":"Kommunal"}</span>${p.id===BUILT_IN_DEMO_PLANT_ID?`<span class="active-chip">Testanlage</span>`:""}${p.id===activePlantId?`<span class="active-chip">Aktiv</span>`:""}</div>
-    <h3>${esc(p.master.name||"Unbenannte Anlage")}</h3>
-    <p>${esc([p.address.postalCode,p.address.city].filter(Boolean).join(" ")||"Adresse nicht hinterlegt")}</p>
-    <dl><div><dt>Betreiber</dt><dd>${esc(p.operator.name||"–")}</dd></div><div><dt>Ansprechpartner</dt><dd>${p.contacts?.length||0}</dd></div></dl>
-    <div class="card-actions">
-      <button type="button" data-open-plant="${p.id}">Öffnen</button>
-      <button type="button" data-edit-plant="${p.id}">Bearbeiten</button>
-      <button type="button" class="danger-link" data-delete-plant="${p.id}">Löschen</button>
-    </div>
-  </article>`).join(""):`<div class="empty-panel"><h2>Noch keine Anlage angelegt</h2><p>Lege die erste Anlagenakte mit Stammdaten, Betreiber und Ansprechpartner an.</p></div>`}</div>
+  <div class="plant-grid">${plants.length?`<label class="plant-list-search">Anlage oder Betreiber suchen<input id="plantListSearch" type="search" placeholder="Anlage oder Betreiber suchen …"></label>
+  <div class="plant-table-wrap"><table class="plant-table"><thead><tr><th scope="col">Anlage</th><th scope="col">Betreiber</th><th scope="col">Ausbaugröße</th><th scope="col">Letzter Besuch</th><th scope="col">Aktionen</th></tr></thead><tbody>${plants.map(p=>{
+    const lastVisit=(p.visits||[]).filter(v=>v.start&&v.status!=="cancelled"&&new Date(v.start).getTime()<=Date.now()).sort((a,b)=>String(b.start).localeCompare(String(a.start)))[0];
+    return `<tr data-plant-row data-search="${esc([p.master.name,p.operator.name,p.address.city,p.address.postalCode].join(" ").toLowerCase())}">
+      <td data-label="Anlage"><button class="plant-name" type="button" data-open-plant="${esc(p.id)}"><strong>${esc(p.master.name||"Unbenannte Anlage")}</strong><small>${esc([p.address.postalCode,p.address.city].filter(Boolean).join(" ")||"Adresse nicht hinterlegt")}${p.id===BUILT_IN_DEMO_PLANT_ID?" · Testanlage":""}${p.id===activePlantId?" · Aktiv":""}</small></button></td>
+      <td data-label="Betreiber">${esc(p.operator.name||"–")}</td><td data-label="Ausbaugröße">${p.master.capacityPE?`${fmtInteger(p.master.capacityPE)} EW`:"–"}</td>
+      <td data-label="Letzter Besuch">${lastVisit?formatShortDate(lastVisit.start):"–"}</td>
+      <td data-label="Aktionen"><div class="card-actions"><button type="button" data-open-plant="${esc(p.id)}">Öffnen</button><button type="button" data-edit-plant="${esc(p.id)}">Bearbeiten</button><button type="button" class="danger-link" data-delete-plant="${esc(p.id)}">Löschen</button></div></td>
+    </tr>`;
+  }).join("")}</tbody></table><p id="plantListCount" class="plant-list-count">${plants.length} Anlagen</p></div>`:`<div class="empty-panel"><h2>Noch keine Anlage angelegt</h2><p>Lege die erste Anlagenakte mit Stammdaten, Betreiber und Ansprechpartner an.</p></div>`}</div>
   <section id="plantsMapPanel" class="plants-map-panel hidden"><div id="plantsMapStatus" class="plants-map-status"></div><div id="plantsMap" class="plants-map" role="region" aria-label="Kartenübersicht der Anlagen"></div></section>`;
   $("#plantsListViewButton").onclick=showPlantsListView;
   $("#plantsMapViewButton").onclick=()=>{$(".plant-grid").classList.add("hidden");$("#plantsMapPanel").classList.remove("hidden");$("#plantsMapViewButton").classList.add("active");$("#plantsListViewButton").classList.remove("active");renderPlantsMap()};
   $("#createPlantTop").onclick=()=>showPlantForm();
+  $("#plantListSearch")?.addEventListener("input",event=>{
+    const query=event.currentTarget.value.trim().toLowerCase();
+    const status=document.querySelector('[data-commercial-filter] select')?.value||"all";
+    let count=0;
+    $$("[data-plant-row]").forEach(row=>{row.hidden=!row.dataset.search.includes(query)||(status!=="all"&&row.dataset.customerStatus!==status);if(!row.hidden)count++;});
+    $("#plantListCount").textContent=`${count} ${count===1?"Anlage":"Anlagen"}`;
+  });
   $$("[data-open-plant]").forEach(b=>b.onclick=()=>{activePlantId=b.dataset.openPlant;savePlants();showPlantDashboard()});
   $$("[data-edit-plant]").forEach(b=>b.onclick=()=>showPlantForm(b.dataset.editPlant));
   $$("[data-delete-plant]").forEach(b=>b.onclick=()=>{
@@ -1969,8 +1963,6 @@ function showPlantForm(id=null){
       <label class="field-label span-2">Sonstige Verfahren / verfahrenstechnische Besonderheiten<textarea name="master.processOther">${esc(p.master.processOther)}</textarea></label>
       <label class="field-label span-2">Weitere Besonderheiten der Anlage<textarea name="master.notes">${esc(p.master.notes)}</textarea></label>
     </div></section>
-
-    ${procedureCard(p,{preview:true})}
 
     <section class="form-section"><div class="section-heading"><div><h2>Anlagenadresse</h2><p class="form-note">Standort direkt vor Ort erfassen oder Adresse und Koordinaten manuell ergänzen.</p></div></div>
       <div class="location-capture-card">
@@ -3630,7 +3622,7 @@ function renderGlobalTaskCard(plant,action){
       <strong>${esc(action.title)}</strong>
       <div class="task-meta">
         ${action.contactName?`<span class="task-contact">${esc(action.contactName)}</span>`:""}
-        <span>${action.dueDate?`Fällig: ${formatDate(action.dueDate)}`:"Ohne Fälligkeit"}</span>
+        <span>${action.dueDate?`Fällig: ${formatShortDate(action.dueDate)}`:"Ohne Fälligkeit"}</span>
       </div>
     </div>
     <div class="global-task-actions">${renderTaskActions(plant,action)}<button type="button" data-global-open-plant="${plant.id}" data-global-plant-page="tasks">Anlage öffnen</button></div>
@@ -3765,7 +3757,7 @@ function renderPlantMasterDataSummary(plant){
   </div></section>`;
 }
 function renderPlantTechnologyPage(plant){
-  return `<div class="plant-overview-schema">${renderProcessSchema3D(plant)}</div>${renderTechnicalAssets(plant)}${renderTrafficSummary(plant)}${renderOperationsDataSection(plant)}
+  return `${renderTechnicalAssets(plant)}${renderTrafficSummary(plant)}${renderOperationsDataSection(plant)}
   <section class="dashboard-section"><div class="section-heading"><div><p class="eyebrow">Kontextbezogene Werkzeuge</p><h2>Berechnungen für diese Anlage</h2><p class="form-note">Technik ohne Ampelansicht: Fokus auf Komponenten, Prüfstatus und Angebotschancen.</p></div></div>
   <div class="dashboard-grid">${["Phosphor","Biologie","Schlammentwässerung","Wirtschaftlichkeit"].map(category=>{const meta=categoryMeta[category];return quickCard({icon:meta.icon,title:category,text:meta.description,action:category,label:"Rechner öffnen"})}).join("")}</div></section>`;
 }
@@ -4149,7 +4141,6 @@ function bindSalesFunnelActions(plant){
     if(persist())showPlantDashboard("sales");
   });
 }
-function renderPlantSchemaPage(plant){return renderProcessSchema3D(plant);}
 function renderPlantVisitsPage(plant){return `${renderVisits(plant)}${renderPlantTimeline(plant)}`;}
 function renderPlantTasksPage(plant){return renderActionCenter(plant);}
 function renderPlantSalesPage(plant){
@@ -4189,14 +4180,14 @@ function renderPlantSystemPage(plant){
   <article class="release-notes"><h2>Release Notes 0.9.1a</h2><h3>Neu</h3><ul><li>Unterseiten für Übersicht, Technik, Einsätze, Vertrieb, Aufgaben und Akte</li><li>Persistente Anlagen-Navigation mit mobilem horizontalem Scrollen</li><li>Info-&-System-Bereich mit Copyright und Datenschutz</li></ul><h3>Verbessert</h3><ul><li>Deutlich kürzere Seiten und weniger Scrollen</li><li>Klare Trennung von Überblick, Bearbeitung und Historie</li><li>Vorbereitung für Dokumenten- und Produktbibliothek</li></ul></article></section>`;
 }
 function renderPlantPage(plant,page){
-  const renderers={overview:renderPlantOverviewPage,schema:renderPlantSchemaPage,technology:renderPlantTechnologyPage,visits:renderPlantVisitsPage,sales:renderPlantSalesPage,tasks:renderPlantTasksPage,record:renderPlantRecordPage};
+  const renderers={overview:renderPlantOverviewPage,technology:renderPlantTechnologyPage,visits:renderPlantVisitsPage,sales:renderPlantSalesPage,tasks:renderPlantTasksPage,record:renderPlantRecordPage};
   return (renderers[page]||renderers.overview)(plant);
 }
 function showPlantDashboard(page){
   const plant=activePlant();if(!plant)return showPlantForm();
   const createdTankFollowUps=ensureTankOfferFollowUps(plant);
   if(createdTankFollowUps) savePlants();
-  const valid=new Set(["overview","schema","technology","visits","sales","tasks","record"]);
+  const valid=new Set(["overview","technology","visits","sales","tasks","record"]);
   const storedPage=localStorage.getItem(STORAGE_PLANT_PAGE);
   page=valid.has(page)?page:(valid.has(storedPage)?storedPage:"overview");
   if(page==="record")page="overview";
@@ -4209,7 +4200,6 @@ function showPlantDashboard(page){
   $("#editPlantMasterData")?.addEventListener("click",()=>showPlantForm(plant.id));
   $("#startVisit")?.addEventListener("click",()=>showVisitMode());
   $("#openNavigation")?.addEventListener("click",()=>{const url=googleMapsUrls(plant).navigate;if(locationQuery(plant))window.open(url,"_blank","noopener");else alert("Bitte zuerst eine Adresse oder GPS-Koordinaten hinterlegen.");});
-  if(page==="technology")bindProcessSchema3D(appView,plant,()=>{plant.updatedAt=new Date().toISOString();savePlants();});
   $("#startVisitCockpit")?.addEventListener("click",()=>showVisitMode());
   $("#completePlantPass")?.addEventListener("click",()=>showPlantForm(plant.id));
   $("#editDewatering")?.addEventListener("click",showDewateringForm);$("#editDosing")?.addEventListener("click",showDosingForm);$("#editTanks")?.addEventListener("click",showTankForm);
@@ -4222,7 +4212,6 @@ function showPlantDashboard(page){
   $$('[data-open-visit]').forEach(b=>b.onclick=()=>showVisitMode(b.dataset.openVisit));$$('[data-edit-visit]').forEach(b=>b.onclick=()=>showVisitForm(b.dataset.editVisit));
   $$('[data-ics-visit]').forEach(b=>b.onclick=()=>{const v=(plant.visits||[]).find(x=>x.id===b.dataset.icsVisit);if(v)exportVisitIcs(plant,v)});
   $$('[data-delete-visit]').forEach(b=>b.onclick=()=>{const v=(plant.visits||[]).find(x=>x.id===b.dataset.deleteVisit);if(confirm(`Termin „${v?.title||"Besuch"}“ wirklich löschen?`)){plant.visits=(plant.visits||[]).filter(x=>x.id!==b.dataset.deleteVisit);savePlants();showPlantDashboard("visits");}});
-  if(page==="technology")bindProcedureCard(appView);
   if(page==="overview")bindCommercialMailActions(plant);
   if(page==="sales"){bindSalesFunnelActions(plant);bindProductRequestActions(plant);} 
   bindCommunicationLinks(plant);

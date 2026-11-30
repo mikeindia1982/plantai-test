@@ -151,15 +151,6 @@
         </div>
       </section>
 
-      <section class="plant-visual-card today-plant-visual-card">
-        <div class="plant-animation">
-          <img src="plant-hero-base.png" alt="Kläranlage aus der Vogelperspektive">
-          <div class="active-plant-overlay">
-            <div><small>Aktive Anlage</small><strong>${esc(model.activePlant?.master?.name||'Noch keine Anlage ausgewählt')}</strong></div>
-          </div>
-        </div>
-      </section>
-
       <section class="today-kpi-grid" aria-label="Tageskennzahlen">
         <article class="today-kpi-card"><span>Termine heute</span><strong>${model.visitsToday.length}</strong><small>${nextVisit?`Nächster Termin um ${esc(nextVisit.date.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}))}`:'Heute keine weiteren Termine'}</small></article>
         <article class="today-kpi-card"><span>Offene Aufgaben</span><strong>${model.tasks.length}</strong><small>Über alle lokalen Anlagen</small></article>

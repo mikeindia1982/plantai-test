@@ -193,12 +193,7 @@
     window.setTimeout(() => {
       const card = [...document.querySelectorAll("[data-action-id]")].find(element => element.dataset.actionId === actionId);
       if (!card) return;
-      card.scrollIntoView({ behavior: "smooth", block: "center" });
-      card.animate?.([
-        { transform: "scale(1)", opacity: 1 },
-        { transform: "scale(1.015)", opacity: .92 },
-        { transform: "scale(1)", opacity: 1 }
-      ], { duration: 480, easing: "ease-out" });
+      card.scrollIntoView({ behavior: "auto", block: "center" });
     }, 80);
   }
 

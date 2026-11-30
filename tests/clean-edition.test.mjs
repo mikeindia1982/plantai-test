@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile, access} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {resolve, dirname} from 'node:path';
+import {defaultFlowSchema, normalizeFlowSchema} from '../js/process/flow-schema.js';
+import {defaultFlowSchema as originalDefault, normalizeFlowSchema as originalNormalize} from '../js/process/process-schema-3d.js';
+
+const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
+const read=path=>readFile(resolve(root,path),'utf8');
+
+test('existing flow schema defaults and normalization are unchanged',()=>{
+  assert.deepEqual(defaultFlowSchema(),originalDefault());
+  for(const schema of [{},defaultFlowSchema(),{nodes:[],connections:[],filters:{selectedType:'water'},ui:{showLabels:false}}]){
+    assert.deepEqual(normalizeFlowSchema(schema),originalNormalize(schema));
+  }
+});
+
+test('schema rendering is inactive while source and persisted data remain available',async()=>{
+  const app=await read('js/app.js');
+  const recovery=await read('js/startup-dashboard-guard.js');
+  assert.match(app,/flowSchema:normalizeFlowSchema/);
+  assert.doesNotMatch(app,/import .*process-schema-3d/);
+  assert.doesNotMatch(app,/\$\{renderProcessSchema3D\(/);
+  assert.doesNotMatch(app,/\$\{renderPlantAnimation\(/);
+  assert.doesNotMatch(app,/\$\{procedureCard\(/);
+  assert.doesNotMatch(recovery,/plant-hero-base\.png/);
+  await access(resolve(root,'js/process/process-schema-3d.js'));
+});
+
+test('precache contains every local dependency and excludes inactive schema assets',async()=>{
+  const worker=await read('service-worker.js');
+  assert.match(worker,/v0\.12\.0/);
+  assert.doesNotMatch(worker,/client\.navigate\(/);
+  for(const name of ['clean-edition.css?v=0.12.0','images/vta-logo.png','js/process/flow-schema.js','images/products/chemical/lab-bottle-base.png']){
+    assert.ok(worker.includes(`"./${name}"`),name);
+  }
+  for(const name of ['plant-hero-base.png','plant-schema-photorealistic.webp','js/process/process-schema-3d.js','js/page-transitions.js']){
+    assert.ok(!worker.includes(`"./${name}"`),name);
+  }
+  const files=[...worker.matchAll(/"\.\/([^"?]*)(?:\?[^"]*)?"/g)].map(match=>match[1]).filter(Boolean);
+  for(const path of files)await access(resolve(root,path));
+});
+
+test('navigation retains implemented tools and removes global placeholders',async()=>{
+  const html=await read('index.html');
+  for(const view of ['today','appointments','tasks-global','documents','products','tenders','settings','backup']){
+    assert.match(html,new RegExp(`data-global-view="${view}"`));
+  }
+  for(const view of ['plants','calculators'])assert.match(html,new RegExp(`data-primary-view="${view}"`));
+  assert.match(html,/data-knowledge-view="knowledge"/);
+  assert.doesNotMatch(html,/data-global-view="(?:projects|reports)"/);
+  assert.match(html,/images\/vta-logo\.png/);
+});
+
+test('mobile and native builds include the shared clean theme',async()=>{
+  const css=await read('clean-edition.css');
+  const build=await read('scripts/build-native.mjs');
+  assert.match(css,/--vta-blue:\s*#006ca0/i);
+  assert.match(css,/--vta-gray:\s*#a3abae/i);
+  assert.match(css,/@media \(max-width: 700px\)/);
+  assert.match(build,/clean-edition\.css\?v=0\.12\.0/);
+});

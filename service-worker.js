@@ -1,9 +1,12 @@
 const CACHE_PREFIX='abwasser-rechner-';
-const CACHE=`${CACHE_PREFIX}v0.11.0-alpha.83-carbon-nano1`;
+const CACHE=`${CACHE_PREFIX}v0.12.0`;
 const FILES=[
   "./",
   "./index.html",
   "./styles.css?v=0.11.0-alpha.19",
+  "./clean-edition.css?v=0.12.0",
+  "./images/vta-logo.png",
+  "./images/products/chemical/lab-bottle-base.png",
   "./document-fixes.css?v=0.11.0-alpha.23",
   "./visit-guide.css?v=0.11.0-alpha.24",
   "./visit-report.css?v=0.11.0-alpha.25",
@@ -22,7 +25,6 @@ const FILES=[
   "./plant-location-imagery.css?v=0.11.0-alpha.69",
   "./plant-gps-summary.css?v=0.11.0-alpha.73-gps-summary1",
   "./newsletter-consent.css?v=0.11.0-alpha.74-newsletter-consent1",
-  "./page-transitions.css?v=0.11.0-alpha.75-page-transitions2",
   "./influent-dosing-calculator.css?v=0.11.0-alpha.76-influent-dosing1",
   "./vta-theme.css?v=0.11.0-alpha.71-nano1",
   "./knowledge.css?v=0.11.0-alpha.77-knowledge1",
@@ -36,9 +38,8 @@ const FILES=[
   "./js/demo-i18n.js?v=0.11.0-alpha.82-demo-i18n1",
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
-  "./js/navigation-enhancements.js?v=0.11.0-alpha.38",
-  "./js/page-transitions.js?v=0.11.0-alpha.75-page-transitions2",
-  "./js/app.js?v=0.11.0-alpha.19",
+  "./js/navigation-enhancements.js?v=0.12.0",
+  "./js/app.js?v=0.12.0",
   "./js/knowledge-entry.js?v=0.11.0-alpha.77-knowledge1",
   "./js/components/knowledge-base.js",
   "./js/repositories/knowledge-repository.js",
@@ -62,7 +63,7 @@ const FILES=[
   "./js/sales-workspace-ui.js?v=0.11.0-alpha.52",
   "./js/sales-offers-ui.js?v=0.11.0-alpha.52",
   "./js/field-sales-dashboard.js?v=0.11.0-alpha.53",
-  "./js/customer-supply-intelligence.js?v=0.11.0-alpha.56",
+  "./js/customer-supply-intelligence.js?v=0.12.0",
   "./js/customer-supply-ui-guard.js?v=0.11.0-alpha.56",
   "./js/startup-dashboard-guard.js?v=0.11.0-alpha.37",
   "./js/sidebar-tasks.js?v=0.11.0-alpha.39",
@@ -72,6 +73,7 @@ const FILES=[
   "./js/visit-report-enhancements.js?v=0.11.0-alpha.25",
   "./js/visits-ui-enhancements.js?v=0.11.0-alpha.28",
   "./js/components/product-image.js",
+  "./js/process/flow-schema.js",
   "./js/db/database.js",
   "./js/repositories/document-repository.js",
   "./js/repositories/operator-repository.js",
@@ -93,10 +95,7 @@ const FILES=[
   "./js/tenders/services/tender-relevance-service.js",
   "./js/tenders/services/tender-scan-service.js",
   "./js/tenders/sources/tender-data-source.js",
-  "./js/tenders/sources/german-public-procurement-data-source.js",
-  "./plant-hero-base.png",
-  "./plant-schema-photorealistic.webp",
-  "./js/process/process-schema-3d.js"
+  "./js/tenders/sources/german-public-procurement-data-source.js"
 ];
 
 self.addEventListener("install",event=>{
@@ -110,10 +109,6 @@ self.addEventListener("activate",event=>{
     const keys=await caches.keys();
     await Promise.all(keys.filter(key=>key.startsWith(CACHE_PREFIX)&&key!==CACHE).map(key=>caches.delete(key)));
 
-    const clients=await self.clients.matchAll({type:"window",includeUncontrolled:true});
-    await Promise.all(clients.map(async client=>{
-      try{await client.navigate(client.url)}catch(error){console.warn("PWA-Client konnte nach Update nicht neu geladen werden",error)}
-    }));
   })());
 });
 

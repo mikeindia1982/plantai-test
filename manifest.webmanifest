@@ -3,8 +3,8 @@
   "short_name": "VTA Copilot",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#edf4f7",
-  "theme_color": "#071d2a",
+  "background_color": "#FFFFFF",
+  "theme_color": "#006CA0",
   "lang": "de-DE",
   "icons": [
     {

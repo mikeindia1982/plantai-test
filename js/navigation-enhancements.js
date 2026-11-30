@@ -226,11 +226,15 @@
   const MORE_ITEMS=[
     ['documents','Dokumente','▤','[data-global-view="documents"]'],
     ['products','Produkte','◇','[data-global-view="products"]'],
+    ['knowledge','Wissen','◇','[data-knowledge-view="knowledge"]'],
     ['tenders','Ausschreibungen','⚑','[data-global-view="tenders"]'],
     ['appointments','Termine','□','[data-global-view="appointments"]'],
     ['calculators','Rechner','∑','[data-primary-view="calculators"]'],
     ['profile','Mitarbeiterprofil','○','#profileButton'],
     ['backup','Backup','⇩','[data-global-view="backup"]'],
+    ['export-plant','Anlage exportieren','⇧','#exportPlantButton'],
+    ['import-plant','Anlage importieren','⇩','#importPlantInput'],
+    ['favorites','Rechner-Favoriten','☆','#favoriteFilter'],
     ['settings','Einstellungen','⚙','[data-global-view="settings"]'],
     ['system','Info & System','i','[data-global-view="system"]']
   ];
@@ -244,10 +248,10 @@
     navigation.className='vta-bottom-navigation';
     navigation.setAttribute('aria-label','Mobile Hauptnavigation');
     navigation.innerHTML=`
-      <button type="button" data-vta-bottom="today"><span class="vta-bottom-icon">⌂</span><strong>Start</strong></button>
-      <button type="button" data-vta-bottom="plants"><span class="vta-bottom-icon">KA</span><strong>Anlagen</strong></button>
-      <button type="button" data-vta-bottom="visit" class="vta-bottom-visit"><span class="vta-bottom-icon">▶</span><strong>Besuch</strong></button>
-      <button type="button" data-vta-bottom="tasks"><span class="vta-bottom-icon">✓</span><strong>Vorgänge</strong></button>
+      <button type="button" data-vta-bottom="today"><span class="vta-bottom-icon"><svg aria-hidden="true"><use href="#icon-home"/></svg></span><strong>Start</strong></button>
+      <button type="button" data-vta-bottom="plants"><span class="vta-bottom-icon"><svg aria-hidden="true"><use href="#icon-plant"/></svg></span><strong>Anlagen</strong></button>
+      <button type="button" data-vta-bottom="visit" class="vta-bottom-visit"><span class="vta-bottom-icon"><svg aria-hidden="true"><use href="#icon-calendar"/></svg></span><strong>Besuch</strong></button>
+      <button type="button" data-vta-bottom="tasks"><span class="vta-bottom-icon"><svg aria-hidden="true"><use href="#icon-tasks"/></svg></span><strong>Vorgänge</strong></button>
       <button type="button" data-vta-bottom="more"><span class="vta-bottom-icon">•••</span><strong>Mehr</strong></button>`;
 
     const backdrop=document.createElement('div');

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#071d2a">
+  <meta name="theme-color" content="#006CA0">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="VTA Copilot">
   <link rel="icon" type="image/png" href="icon-192.png">
@@ -27,17 +27,17 @@
   <link rel="stylesheet" href="plant-location-imagery.css?v=0.11.0-alpha.69">
   <link rel="stylesheet" href="plant-gps-summary.css?v=0.11.0-alpha.73-gps-summary1">
   <link rel="stylesheet" href="newsletter-consent.css?v=0.11.0-alpha.74-newsletter-consent1">
-  <link rel="stylesheet" href="page-transitions.css?v=0.11.0-alpha.75-page-transitions2">
   <link rel="stylesheet" href="influent-dosing-calculator.css?v=0.11.0-alpha.76-influent-dosing1">
   <link rel="stylesheet" href="vta-theme.css?v=0.11.0-alpha.71-nano1">
   <link rel="stylesheet" href="knowledge.css?v=0.11.0-alpha.77-knowledge1">
-  <link rel="stylesheet" href="demo-carbon-nano.css?v=0.11.0-alpha.83-carbon-nano1">
-  <title>VTA Copilot v0.11.0-alpha.9</title>
+  <link rel="stylesheet" href="demo-carbon-nano.css?v=0.11.0-alpha.83-carbon-nano1" media="not all">
+  <link rel="stylesheet" href="clean-edition.css?v=0.12.0">
+  <title>Abwasser-Rechner – Clean Edition 0.12.0</title>
 </head>
 <body>
 <div id="firebaseAuthGate" class="firebase-auth-gate" aria-live="polite">
   <section class="firebase-auth-card" aria-labelledby="firebaseAuthTitle">
-    <div class="firebase-auth-brand"><span class="firebase-auth-brand-mark">VTA</span><span><strong>VTA Copilot</strong><small>Sicherer Mitarbeiterzugang</small></span></div>
+    <div class="firebase-auth-brand"><img class="firebase-auth-logo" src="images/vta-logo.png" alt="VTA – we clean water"><span><strong>VTA Copilot</strong><small>Sicherer Mitarbeiterzugang</small></span></div>
     <p class="eyebrow">Anmeldung</p>
     <h1 id="firebaseAuthTitle">VTA Copilot</h1>
     <p class="firebase-auth-copy">Melde dich mit deinem freigeschalteten Mitarbeiterkonto an.</p>
@@ -73,27 +73,26 @@
 <div class="app-layout" inert>
   <aside id="sidebar" class="sidebar" aria-label="Hauptnavigation">
     <div class="brand-row">
-      <button id="homeButton" class="brand-button" type="button" aria-label="Zur Startseite">
-        <span class="brand-mark">VTA</span>
-        <span class="brand-copy">
-          <strong>VTA Copilot</strong>
-          <small>Version 0.11.0-alpha.19</small>
-        </span>
-      </button>
+      <button id="homeButton" class="brand-button" type="button" aria-label="Zur Startseite"><img src="images/vta-logo.png" alt="VTA – we clean water"></button>
       <button id="sidebarClose" class="icon-button sidebar-close" type="button" aria-label="Menü schließen">×</button>
     </div>
 
     <nav class="global-navigation" aria-label="Hauptbereiche">
-      <button class="global-nav-item active" type="button" data-global-view="today"><span>⌂</span><strong>Heute</strong></button>
-      <button class="global-nav-item" type="button" data-primary-view="plants"><span>KA</span><strong>Anlagen</strong></button>
-      <button class="global-nav-item" type="button" data-global-view="appointments"><span>□</span><strong>Termine</strong></button>
-      <button class="global-nav-item" type="button" data-global-view="tasks-global"><span>✓</span><strong>Aufgaben</strong></button>
-      <button class="global-nav-item" type="button" data-global-view="documents"><span>📚</span><strong>Dokumente</strong></button>
-      <button class="global-nav-item" type="button" data-global-view="products"><span>🧪</span><strong>Produkte</strong></button>
-      <button class="global-nav-item" type="button" data-knowledge-view="knowledge"><span>🧠</span><strong>Wissen</strong></button>
-      <button class="global-nav-item" type="button" data-global-view="tenders"><span>⚑</span><strong>Ausschreibungsradar</strong><small id="tenderUnreadBadge" class="nav-pill hidden">0</small></button>
-      <button class="global-nav-item" type="button" data-primary-view="calculators"><span>∑</span><strong>Rechner</strong></button>
-      <button id="demoOrganizationLauncher" class="global-nav-item hidden" type="button"><span>▦</span><strong>Demo-Organisation</strong><small>Pitch</small></button>
+      <p class="nav-group-label">Arbeitsplatz</p>
+      <button class="global-nav-item active" type="button" data-global-view="today"><svg aria-hidden="true"><use href="#icon-home"/></svg><strong>Übersicht</strong></button>
+      <button class="global-nav-item" type="button" data-primary-view="plants"><svg aria-hidden="true"><use href="#icon-plant"/></svg><strong>Anlagen</strong></button>
+      <button class="global-nav-item" type="button" data-global-view="appointments"><svg aria-hidden="true"><use href="#icon-calendar"/></svg><strong>Besuche</strong></button>
+      <button class="global-nav-item" type="button" data-global-view="tasks-global"><svg aria-hidden="true"><use href="#icon-tasks"/></svg><strong>Aufgaben</strong></button>
+      <p class="nav-group-label">Werkzeuge</p>
+      <button class="global-nav-item" type="button" data-primary-view="calculators"><svg aria-hidden="true"><use href="#icon-calculator"/></svg><strong>Berechnungen</strong></button>
+      <button class="global-nav-item" type="button" data-global-view="products"><svg aria-hidden="true"><use href="#icon-box"/></svg><strong>Produkte</strong></button>
+      <button class="global-nav-item" type="button" data-global-view="documents"><svg aria-hidden="true"><use href="#icon-folder"/></svg><strong>Dokumente</strong></button>
+      <button class="global-nav-item" type="button" data-knowledge-view="knowledge"><svg aria-hidden="true"><use href="#icon-book"/></svg><strong>Wissen</strong></button>
+      <button class="global-nav-item" type="button" data-global-view="tenders"><svg aria-hidden="true"><use href="#icon-document"/></svg><strong>Ausschreibungsradar</strong><small id="tenderUnreadBadge" class="nav-pill hidden">0</small></button>
+      <button id="demoOrganizationLauncher" class="global-nav-item hidden" type="button"><svg aria-hidden="true"><use href="#icon-plant"/></svg><strong>Demo-Organisation</strong><small>Pitch</small></button>
+      <p class="nav-group-label">Verwaltung</p>
+      <button class="global-nav-item" type="button" data-global-view="settings"><svg aria-hidden="true"><use href="#icon-settings"/></svg><strong>Einstellungen</strong></button>
+      <button class="global-nav-item" type="button" data-global-view="backup"><svg aria-hidden="true"><use href="#icon-database"/></svg><strong>Datensicherung</strong></button>
     </nav>
 
     <section class="plant-context">
@@ -113,14 +112,10 @@
     <div class="sidebar-bottom">
       <details class="sidebar-more">
         <summary>Mehr &amp; Einstellungen</summary>
-        <button class="global-nav-item" type="button" data-global-view="projects"><span>↗</span><strong>Optimierungsprojekte</strong><small>vorbereitet</small></button>
-        <button class="global-nav-item" type="button" data-global-view="reports"><span>▥</span><strong>Berichte</strong><small>vorbereitet</small></button>
         <button id="profileMenuButton" class="side-action" type="button">👤 Mitarbeiterprofil</button>
         <button id="favoriteFilter" class="side-action" type="button">★ Rechner-Favoriten</button>
-        <button class="side-action" type="button" data-global-view="backup">💾 Backup</button>
         <button id="exportPlantButton" class="side-action" type="button">Anlage exportieren</button>
         <label class="side-action file-label">Anlage importieren<input id="importPlantInput" type="file" accept=".json,application/json"></label>
-        <button class="side-action" type="button" data-global-view="settings">⚙ Einstellungen</button>
         <button class="side-action" type="button" data-global-view="system">ℹ Info &amp; System</button>
         <button id="installButton" class="side-action hidden" type="button">App installieren</button>
       </details>
@@ -133,7 +128,7 @@
     <header class="topbar">
       <div class="topbar-left">
         <button id="sidebarOpen" class="icon-button menu-toggle" type="button" aria-label="Menü öffnen">☰</button>
-        <button id="breadcrumbHome" class="breadcrumb-home" type="button">Startseite</button>
+        <button id="breadcrumbHome" class="breadcrumb-home" type="button">Abwasser-Rechner</button>
         <span id="breadcrumbSeparator" class="breadcrumb-separator hidden">›</span>
         <span id="breadcrumbCurrent" class="breadcrumb-current"></span>
       </div>
@@ -181,9 +176,8 @@
 <script src="js/demo-i18n.js?v=0.11.0-alpha.82-demo-i18n1"></script>
 <script src="js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1"></script>
 <script type="module" src="js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1"></script>
-<script src="js/navigation-enhancements.js?v=0.11.0-alpha.38"></script>
-<script src="js/page-transitions.js?v=0.11.0-alpha.75-page-transitions2"></script>
-<script type="module" src="js/app.js?v=0.11.0-alpha.19"></script>
+<script src="js/navigation-enhancements.js?v=0.12.0"></script>
+<script type="module" src="js/app.js?v=0.12.0"></script>
 <script type="module" src="js/knowledge-entry.js?v=0.11.0-alpha.77-knowledge1"></script>
 <script type="module" src="js/product-dosing-profile-ui.js?v=0.11.0-alpha.76-influent-dosing1"></script>
 <script type="module" src="js/open-map-provider.js?v=0.11.0-alpha.82-demo-international1"></script>
@@ -197,7 +191,7 @@
 <script src="js/sales-workspace-ui.js?v=0.11.0-alpha.52"></script>
 <script src="js/sales-offers-ui.js?v=0.11.0-alpha.52"></script>
 <script src="js/field-sales-dashboard.js?v=0.11.0-alpha.53"></script>
-<script src="js/customer-supply-intelligence.js?v=0.11.0-alpha.56"></script>
+<script src="js/customer-supply-intelligence.js?v=0.12.0"></script>
 <script src="js/customer-supply-ui-guard.js?v=0.11.0-alpha.56"></script>
 <script src="js/startup-dashboard-guard.js?v=0.11.0-alpha.37"></script>
 <script src="js/sidebar-tasks.js?v=0.11.0-alpha.39"></script>
@@ -206,5 +200,18 @@
 <script src="js/newsletter-consent.js?v=0.11.0-alpha.74-newsletter-consent1"></script>
 <script src="js/visit-report-enhancements.js?v=0.11.0-alpha.25"></script>
 <script src="js/visits-ui-enhancements.js?v=0.11.0-alpha.28"></script>
+<svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="icon-home" viewBox="0 0 24 24"><path d="M3 11 12 3l9 8M5 10v10h5v-6h4v6h5V10"/></symbol>
+  <symbol id="icon-plant" viewBox="0 0 24 24"><path d="M3 21V4h3v11l5-4v4l5-4v4l5-4v10zM7 18h1m4 0h1m4 0h1"/></symbol>
+  <symbol id="icon-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="1"/><path d="M7 3v4m10-4v4M3 10h18M7 14h2m3 0h2m3 0h1m-11 4h2m3 0h2"/></symbol>
+  <symbol id="icon-tasks" viewBox="0 0 24 24"><path d="m3 6 1 1 2-2m3 1h12M3 12l1 1 2-2m3 1h12M3 18l1 1 2-2m3 1h12"/></symbol>
+  <symbol id="icon-calculator" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M7 6h10v4H7zm0 8h2m3 0h2m3 0h1M7 18h2m3 0h2m3 0h1"/></symbol>
+  <symbol id="icon-box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></symbol>
+  <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 5h7l2 2h9v12H3z"/></symbol>
+  <symbol id="icon-book" viewBox="0 0 24 24"><path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1m0-15c3-2 6-2 9-1v15c-3-1-6-1-9 1zm0 0v15"/></symbol>
+  <symbol id="icon-document" viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5zM14 2v5h5M8 11h8m-8 4h8m-8 4h5"/></symbol>
+  <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M9 3h6l.5 2.4 2 .8 2-1.3 2.1 3.6-1.8 1.7v3.6l1.8 1.7-2.1 3.6-2-1.3-2 .8L15 21H9l-.5-2.4-2-.8-2 1.3-2.1-3.6 1.8-1.7v-3.6L2.4 8.5l2.1-3.6 2 1.3 2-.8z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="icon-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 10c0 1.7 3.6 3 8 3s8-1.3 8-3M4 15c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+</svg>
 </body>
 </html>
