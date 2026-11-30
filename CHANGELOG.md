@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.1 – Anlagenübersicht Minimal Enterprise UI
+
+- Anlagenzahl und „Neue Anlage“ stehen im Kopfbereich; Suche, Kundenstatusfilter mit Zurücksetzen und beschriftete Listen-/Kartenumschaltung sind kompakt zusammengefasst. Die vorhandenen Kundenstatus und die bestehende Datenquelle bleiben erhalten.
+- Die Anlagenliste zeigt kompakte Zeilen mit Betreiber, Ausbaugröße, letztem Besuch und Kundenstatus. Zeilen sind per Maus und Tastatur zu öffnen; Öffnen, Bearbeiten und Löschen stehen im Kontextmenü, einschließlich bestehender Löschabfrage und Schutz der Testanlage.
+- Clientseitige Sortierung für Anlage, Betreiber, Ausbaugröße und letzten Besuch; auf Smartphones über eine Sortierauswahl. Die Kartenansicht und ihre vorhandenen Provider bleiben erhalten. PWA-Cache und native Asset-Referenzen wurden aktualisiert.
+- Qualitätssicherung: 57 Regressionstests bestanden, einschließlich Offline-Neustart und erweiterter Browserprüfungen für Suche, Filter, Sortierung, Kartenumschaltung, Kontextaktionen und synthetische Listen mit 1, 100, 500 und 1.000 Anlagen. Desktop, Tablet und Smartphone in Chromium ohne horizontalen Dokumentüberlauf oder Konsolenfehler geprüft; iOS-Webbundle-Build erfolgreich. Physische Geräte und Kartendaten eines externen Anbieters wurden nicht geprüft.
+- Ein vollständig leerer Bestand ist im regulären Start nicht erreichbar, da die vorhandene VTA-Testanlage automatisch angelegt wird; stattdessen wurde eine leere Trefferliste geprüft. Bei einem Versuch mit großen, vollständig geklonten Testdatensätzen wurde die Browser-`localStorage`-Quote überschritten; die erfolgreichen Mengentests verwenden kompakte synthetische Daten. Große produktive Bestände können daher weiterhin an Speichergrenzen stoßen.
+- **Weiterhin offen für 0.12.2:** Das lokale PDF.js-Modul `js/vendor/pdfjs/pdf.min.mjs` fehlt; die Offline-PDF-Anzeige hängt von der Unterstützung des Browsers ab.
+
 ## 0.12.1 – Hauptnavigation Minimal Enterprise UI
 
 - Die Desktop-Seitenleiste zeigt die vorhandenen Hauptbereiche und Werkzeuge kompakt; bei Aufgaben erscheint nur die Anzahl offener Aufgaben, ohne Nullwerte oder Aufgabenvorschau. Die einklappbare Navigation mit Tooltips bleibt erhalten.

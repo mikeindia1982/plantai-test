@@ -269,7 +269,9 @@ import {
 
   function activateOverview(){
     document.querySelector('.plant-grid')?.classList.add('hidden');document.querySelector('#plantsMapPanel')?.classList.remove('hidden');
-    document.querySelector('#plantsMapViewButton')?.classList.add('active');document.querySelector('#plantsListViewButton')?.classList.remove('active');renderOverviewMap();
+    const controls=document.querySelector('.plant-list-controls');if(controls)controls.hidden=true;
+    document.querySelector('#plantsMapViewButton')?.classList.add('active');document.querySelector('#plantsMapViewButton')?.setAttribute('aria-pressed','true');
+    document.querySelector('#plantsListViewButton')?.classList.remove('active');document.querySelector('#plantsListViewButton')?.setAttribute('aria-pressed','false');renderOverviewMap();
   }
 
   function settingsUpgrade(){

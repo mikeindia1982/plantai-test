@@ -5,7 +5,7 @@ const endpoint=process.env.VTA_TEST_CDP;
 const baseUrl=process.env.VTA_TEST_URL||'http://127.0.0.1:5501/';
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
-test('plant record editing, navigation guards and offline restart in isolated Chromium',{skip:!endpoint,timeout:60000},async()=>{
+test('plant record editing, navigation guards and offline restart in isolated Chromium',{skip:!endpoint,timeout:180000},async()=>{
   const response=await fetch(`${endpoint}/json/new?about:blank`,{method:'PUT'});
   assert.ok(response.ok,'Chromium debugging endpoint is unavailable');
   const target=await response.json();
@@ -40,7 +40,60 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     await call('Page.enable');await call('Runtime.enable');await call('Network.enable');
     await call('Emulation.setDeviceMetricsOverride',{width:1365,height:800,deviceScaleFactor:1,mobile:false});
     await call('Page.navigate',{url:baseUrl});await sleep(6000);
-    const originalDashboardData=await evaluate(`({plants:localStorage.getItem('abwasser-plants-v07'),offers:localStorage.getItem('vta-sales-offers-v01')})`);
+    const originalDashboardData=await evaluate(`({plants:localStorage.getItem('abwasser-plants-v07'),offers:localStorage.getItem('vta-sales-offers-v01'),commercial:localStorage.getItem('abwasser-commercial-intelligence-v01'),filter:localStorage.getItem('abwasser-customer-status-filter-v01')})`);
+    for(const size of [1,100,500,1000]){
+      await evaluate(`(()=>{
+        const base=JSON.parse(${JSON.stringify(originalDashboardData.plants)})[0];
+        const plants=Array.from({length:${size}},(_,i)=>i?{id:'overview-test-'+i,master:{name:'Testanlage '+String(i).padStart(4,'0'),capacityPE:String(i*100)},operator:{name:'Betreiber '+i},address:{city:'Teststadt'},visits:[]}:base);
+        localStorage.setItem('abwasser-plants-v07',JSON.stringify(plants));
+        localStorage.setItem('abwasser-customer-status-filter-v01','all');
+        localStorage.setItem('abwasser-commercial-intelligence-v01',JSON.stringify({plants:{'overview-test-1':{customer:{status:'existing'}}}}));
+      })()`);
+      await call('Page.reload',{ignoreCache:false});await sleep(2500);
+      await evaluate(`document.querySelector('[data-primary-view="plants"]').click()`);await sleep(700);
+      assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]').length`),size,`${size} plants`);
+      if(size!==100)continue;
+      await evaluate(`(()=>{const input=document.querySelector('#plantListSearch');input.value='Betreiber 1';input.dispatchEvent(new Event('input',{bubbles:true}))})()`);await sleep(100);
+      assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]:not([hidden])').length`),11);
+      await evaluate(`(()=>{const select=document.querySelector('[data-commercial-filter] select');select.value='existing';select.dispatchEvent(new Event('change',{bubbles:true}))})()`);await sleep(100);
+      assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]:not([hidden])').length`),1);
+      assert.equal(await evaluate(`document.querySelector('[data-plant-row]:not([hidden]) [data-open-plant]').dataset.openPlant`),'overview-test-1');
+      await evaluate(`document.querySelector('.plant-filter-reset').click()`);await sleep(100);
+      assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]:not([hidden])').length`),100);
+      await evaluate(`(()=>{const input=document.querySelector('#plantListSearch');input.value='nicht vorhanden xyz';input.dispatchEvent(new Event('input',{bubbles:true}))})()`);await sleep(100);
+      assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]:not([hidden])').length`),0);
+      assert.match(await evaluate(`document.querySelector('#plantListCount').textContent`),/^0 Anlagen/);
+      await evaluate(`document.querySelector('.plant-filter-reset').click()`);
+      await evaluate(`document.querySelector('#plantsMapViewButton').click()`);await sleep(100);
+      assert.equal(await evaluate(`document.querySelector('#plantsMapPanel').classList.contains('hidden')`),false);
+      assert.equal(await evaluate(`document.querySelector('.plant-list-controls').hidden`),true);
+      await evaluate(`document.querySelector('#plantsListViewButton').click()`);await sleep(100);
+      assert.equal(await evaluate(`document.querySelector('.plant-list-controls').hidden`),false);
+      await evaluate(`document.querySelector('[data-plant-sort="name"]').click()`);await sleep(100);
+      assert.equal(await evaluate(`document.querySelector('[data-plant-sort="name"]').closest('th').getAttribute('aria-sort')`),'ascending');
+      assert.equal(await evaluate(`(()=>{const names=Array.from(document.querySelectorAll('[data-plant-row]'),row=>row.dataset.sortName);return names.every((name,i)=>!i||names[i-1].localeCompare(name,'de',{numeric:true,sensitivity:'base'})<=0)})()`),true);
+      for(const [width,height] of [[1365,800],[768,1024],[390,844]]){
+        await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});await sleep(100);
+        assert.equal(await evaluate(`document.documentElement.scrollWidth>innerWidth`),false,`${width}px overflow`);
+      }
+      await evaluate(`(()=>{const select=document.querySelector('#plantMobileSort');select.value='capacity:desc';select.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+      assert.equal(await evaluate(`document.querySelector('[data-plant-row]').dataset.sortCapacity`),'9900');
+      await evaluate(`document.querySelector('[data-plant-row] summary').click()`);await sleep(100);
+      assert.ok(await evaluate(`document.querySelector('[data-plant-row] details').open`));
+      assert.ok(await evaluate(`!!document.querySelector('.plant-table')`));
+      await evaluate(`document.querySelector('[data-edit-plant="overview-test-1"]').click()`);await sleep(150);
+      assert.equal(await evaluate(`document.querySelector('[name="master.name"]').value`),'Testanlage 0001');
+      await evaluate(`document.querySelector('#cancelPlant').click();document.querySelector('[data-primary-view="plants"]').click()`);await sleep(300);
+      await evaluate(`document.querySelector('[data-delete-plant="overview-test-1"]').click()`);await sleep(150);
+      assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]').length`),100);
+      accept=true;await evaluate(`document.querySelector('[data-delete-plant="overview-test-1"]').click()`);await sleep(300);accept=false;
+      assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]').length`),99);
+      await evaluate(`document.querySelector('[data-plant-row]').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`);await sleep(150);
+      assert.ok(await evaluate(`!!document.querySelector('.plant-hero')`));
+      await call('Emulation.setDeviceMetricsOverride',{width:1365,height:800,deviceScaleFactor:1,mobile:false});
+    }
+    await evaluate(`(()=>{const original=${JSON.stringify(originalDashboardData)};for(const [key,value] of [['abwasser-plants-v07',original.plants],['vta-sales-offers-v01',original.offers],['abwasser-commercial-intelligence-v01',original.commercial],['abwasser-customer-status-filter-v01',original.filter]])value===null?localStorage.removeItem(key):localStorage.setItem(key,value)})()`);
+    await call('Page.reload',{ignoreCache:false});await sleep(3000);
     await evaluate(`(()=>{
       const plants=JSON.parse(localStorage.getItem('abwasser-plants-v07'));
       for(const plant of plants){plant.actions=[];plant.visits=[]}
@@ -217,7 +270,7 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     await call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
     await call('Page.reload',{ignoreCache:false});await sleep(4000);
     assert.ok(await evaluate(`document.querySelector('#mainContent').innerText.length>0`));
-    assert.ok(await evaluate(`(async()=> (await caches.keys()).includes('abwasser-rechner-v0.12.1-r12'))()`));
+    assert.ok(await evaluate(`(async()=> (await caches.keys()).includes('abwasser-rechner-v0.12.1-r14'))()`));
     await evaluate(`document.querySelector('[data-global-view="today"]').click()`);await sleep(200);
     assert.equal(await evaluate(`document.querySelector('#dashboard h1')?.textContent`),'Übersicht');
     assert.ok(await evaluate(`!!document.querySelector('#dashboardSalesVolume [data-sales-period]')`));

@@ -1,10 +1,10 @@
 const CACHE_PREFIX='abwasser-rechner-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r12`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r14`;
 const FILES=[
   "./",
   "./index.html",
   "./styles.css?v=0.11.0-alpha.19",
-  "./clean-edition.css?v=0.12.1-r11",
+  "./clean-edition.css?v=0.12.1-r14",
   "./images/vta-logo.png",
   "./images/products/chemical/lab-bottle-base.png",
   "./document-fixes.css?v=0.11.0-alpha.23",
@@ -39,7 +39,7 @@ const FILES=[
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/navigation-enhancements.js?v=0.12.1-r11",
-  "./js/app.js?v=0.12.1-r12",
+  "./js/app.js?v=0.12.1-r14",
   "./js/plant-record.js?v=0.12.1-r4",
   "./js/knowledge-entry.js?v=0.11.0-alpha.77-knowledge1",
   "./js/components/knowledge-base.js",
@@ -48,7 +48,7 @@ const FILES=[
   "./js/knowledge/knowledge-seed-data.js",
   "./js/knowledge/knowledge-seed-vta-v1.js",
   "./js/product-dosing-profile-ui.js?v=0.11.0-alpha.76-influent-dosing1",
-  "./js/open-map-provider.js?v=0.11.0-alpha.82-demo-international1",
+  "./js/open-map-provider.js?v=0.12.1-r14",
   "./js/sales-territory-config.js",
   "./assets/data/bundeslaender-vg250.geojson",
   "./assets/data/demo-sales-regions.geojson",
@@ -64,7 +64,7 @@ const FILES=[
   "./js/sales-workspace-ui.js?v=0.11.0-alpha.52",
   "./js/sales-offers-ui.js?v=0.12.1-r7",
   "./js/field-sales-dashboard.js?v=0.12.1-r8",
-  "./js/customer-supply-intelligence.js?v=0.12.1-r10",
+  "./js/customer-supply-intelligence.js?v=0.12.1-r14",
   "./js/customer-supply-ui-guard.js?v=0.11.0-alpha.56",
   "./js/startup-dashboard-guard.js?v=0.11.0-alpha.37",
   "./js/sidebar-tasks.js?v=0.12.1-r10",

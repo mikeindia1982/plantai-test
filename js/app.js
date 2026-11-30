@@ -1710,9 +1710,12 @@ function plantMapPosition(plant){
 }
 function showPlantsListView(){
   $(".plant-grid")?.classList.remove("hidden");
+  if($(".plant-list-controls"))$(".plant-list-controls").hidden=false;
   $("#plantsMapPanel")?.classList.add("hidden");
   $("#plantsListViewButton")?.classList.add("active");
+  $("#plantsListViewButton")?.setAttribute("aria-pressed","true");
   $("#plantsMapViewButton")?.classList.remove("active");
+  $("#plantsMapViewButton")?.setAttribute("aria-pressed","false");
 }
 async function renderPlantsMap(){
   const status=$("#plantsMapStatus"),mapElement=$("#plantsMap"),mapButton=$("#plantsMapViewButton");
@@ -1762,32 +1765,52 @@ async function renderPlantsMap(){
     console.error(error);showState("Google Maps konnte nicht geladen werden. Bitte API-Schlüssel, Internetverbindung und API-Freigaben prüfen.","Erneut versuchen",renderPlantsMap);
   }finally{mapButton.disabled=false}
 }
+let plantListAbort;
 function renderPlants(){
+  plantListAbort?.abort();
+  plantListAbort=new AbortController();
   appView.innerHTML=`<section class="page-header">
-    <div><h1>Anlagen</h1><p class="subtitle">Übersicht aller Kläranlagen</p></div>
-    <div class="plants-view-toolbar"><div class="plants-view-toggle"><button type="button" id="plantsListViewButton" class="active">Liste</button><button type="button" id="plantsMapViewButton">Karte</button></div>
-    <button class="button primary" id="createPlantTop">Neue Anlage</button>
-    </div></section>
-  <div class="plant-grid">${plants.length?`<label class="plant-list-search">Anlage oder Betreiber suchen<input id="plantListSearch" type="search" placeholder="Anlage oder Betreiber suchen …"></label>
-  <div class="plant-table-wrap"><table class="plant-table"><thead><tr><th scope="col">Anlage</th><th scope="col">Betreiber</th><th scope="col">Ausbaugröße</th><th scope="col">Letzter Besuch</th><th scope="col">Aktionen</th></tr></thead><tbody>${plants.map(p=>{
+    <div><h1>Anlagen</h1><p class="subtitle">${plants.length} ${plants.length===1?"Anlage":"Anlagen"}</p></div>
+    <button class="button primary" id="createPlantTop">Neue Anlage</button></section>
+  <div class="plants-view-toolbar"><div class="plant-list-controls"><label class="plant-list-search"><span class="sr-only">Anlage oder Betreiber suchen</span><input id="plantListSearch" type="search" placeholder="Anlage oder Betreiber suchen …"></label>${plants.length?`<label class="plant-mobile-sort"><span class="sr-only">Sortieren nach</span><select id="plantMobileSort"><option value="">Sortieren</option>${[["name","Anlage"],["operator","Betreiber"],["capacity","Ausbaugröße"],["visit","Letzter Besuch"]].map(([key,label])=>`<option value="${key}:asc">${label} aufsteigend</option><option value="${key}:desc">${label} absteigend</option>`).join("")}</select></label>`:""}</div>
+    <div class="plants-view-toggle"><button type="button" id="plantsListViewButton" class="active" aria-pressed="true"><svg aria-hidden="true"><use href="#icon-list"/></svg> Liste</button><button type="button" id="plantsMapViewButton" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-map"/></svg> Karte</button></div></div>
+  <div class="plant-grid">${plants.length?`
+  <div class="plant-table-wrap"><table class="plant-table"><thead><tr><th scope="col" aria-sort="none"><button type="button" data-plant-sort="name">Anlage</button></th><th scope="col" aria-sort="none"><button type="button" data-plant-sort="operator">Betreiber</button></th><th scope="col" aria-sort="none"><button type="button" data-plant-sort="capacity">Ausbaugröße (EW)</button></th><th scope="col" aria-sort="none"><button type="button" data-plant-sort="visit">Letzter Besuch</button></th><th scope="col">Aktionen</th></tr></thead><tbody>${plants.map(p=>{
     const lastVisit=(p.visits||[]).filter(v=>v.start&&v.status!=="cancelled"&&new Date(v.start).getTime()<=Date.now()).sort((a,b)=>String(b.start).localeCompare(String(a.start)))[0];
-    return `<tr data-plant-row data-search="${esc([p.master.name,p.operator.name,p.address.city,p.address.postalCode].join(" ").toLowerCase())}">
-      <td data-label="Anlage"><button class="plant-name" type="button" data-open-plant="${esc(p.id)}"><strong>${esc(p.master.name||"Unbenannte Anlage")}</strong><small>${esc([p.address.postalCode,p.address.city].filter(Boolean).join(" ")||"Adresse nicht hinterlegt")}${p.id===BUILT_IN_DEMO_PLANT_ID?" · Testanlage":""}${p.id===activePlantId?" · Aktiv":""}</small></button></td>
+    return `<tr data-plant-row tabindex="0" aria-label="Anlage ${esc(p.master.name||"Unbenannte Anlage")} öffnen" data-sort-name="${esc(p.master.name||"")}" data-sort-operator="${esc(p.operator.name||"")}" data-sort-capacity="${esc(p.master.capacityPE||"")}" data-sort-visit="${esc(lastVisit?.start||"")}" data-search="${esc([p.master.name,p.operator.name,p.address.city,p.address.postalCode].join(" ").toLowerCase())}">
+      <td data-label="Anlage"><button class="plant-name" type="button" data-open-plant="${esc(p.id)}"><strong>${esc(p.master.name||"Unbenannte Anlage")}</strong><small>${esc([p.address.postalCode,p.address.city].filter(Boolean).join(" ")||"Adresse nicht hinterlegt")}${p.master.type?` · ${esc(({municipal:"Kommunal",industrial:"Industriell",mixed:"Kommunal mit Industrieanteil"})[p.master.type]||p.master.type)}`:""}${p.id===BUILT_IN_DEMO_PLANT_ID?" · Testanlage":""}${p.id===activePlantId?" · Aktiv":""}</small></button></td>
       <td data-label="Betreiber">${esc(p.operator.name||"–")}</td><td data-label="Ausbaugröße">${p.master.capacityPE?`${fmtInteger(p.master.capacityPE)} EW`:"–"}</td>
       <td data-label="Letzter Besuch">${lastVisit?formatShortDate(lastVisit.start):"–"}</td>
-      <td data-label="Aktionen"><div class="card-actions"><button type="button" data-open-plant="${esc(p.id)}">Öffnen</button><button type="button" data-edit-plant="${esc(p.id)}">Bearbeiten</button><button type="button" class="danger-link" data-delete-plant="${esc(p.id)}">Löschen</button></div></td>
+      <td data-label="Aktionen"><details class="plant-actions"><summary aria-label="Aktionen für ${esc(p.master.name||"Unbenannte Anlage")}">⋯</summary><div class="plant-actions-menu"><button type="button" data-open-plant="${esc(p.id)}">Öffnen</button><button type="button" data-edit-plant="${esc(p.id)}">Bearbeiten</button><button type="button" class="danger-link" data-delete-plant="${esc(p.id)}">Löschen</button></div></details></td>
     </tr>`;
-  }).join("")}</tbody></table><p id="plantListCount" class="plant-list-count">${plants.length} Anlagen</p></div>`:`<div class="empty-panel"><h2>Noch keine Anlage angelegt</h2><p>Lege die erste Anlagenakte mit Stammdaten, Betreiber und Ansprechpartner an.</p></div>`}</div>
+  }).join("")}</tbody></table><p id="plantListCount" class="plant-list-count" aria-live="polite">${plants.length} Anlagen</p></div>`:`<div class="empty-panel"><h2>Noch keine Anlage angelegt</h2><p>Lege die erste Anlagenakte mit Stammdaten, Betreiber und Ansprechpartner an.</p></div>`}</div>
   <section id="plantsMapPanel" class="plants-map-panel hidden"><div id="plantsMapStatus" class="plants-map-status"></div><div id="plantsMap" class="plants-map" role="region" aria-label="Kartenübersicht der Anlagen"></div></section>`;
   $("#plantsListViewButton").onclick=showPlantsListView;
-  $("#plantsMapViewButton").onclick=()=>{$(".plant-grid").classList.add("hidden");$("#plantsMapPanel").classList.remove("hidden");$("#plantsMapViewButton").classList.add("active");$("#plantsListViewButton").classList.remove("active");renderPlantsMap()};
+  $("#plantsMapViewButton").onclick=()=>{$(".plant-grid").classList.add("hidden");$(".plant-list-controls").hidden=true;$("#plantsMapPanel").classList.remove("hidden");$("#plantsMapViewButton").classList.add("active");$("#plantsMapViewButton").setAttribute("aria-pressed","true");$("#plantsListViewButton").classList.remove("active");$("#plantsListViewButton").setAttribute("aria-pressed","false");renderPlantsMap()};
   $("#createPlantTop").onclick=()=>showPlantForm();
-  $("#plantListSearch")?.addEventListener("input",event=>{
-    const query=event.currentTarget.value.trim().toLowerCase();
-    const status=document.querySelector('[data-commercial-filter] select')?.value||"all";
-    let count=0;
-    $$("[data-plant-row]").forEach(row=>{row.hidden=!row.dataset.search.includes(query)||(status!=="all"&&row.dataset.customerStatus!==status);if(!row.hidden)count++;});
-    $("#plantListCount").textContent=`${count} ${count===1?"Anlage":"Anlagen"}`;
+  $("#plantListSearch").addEventListener("input",()=>window.AbwasserCommercialIntelligence?.applyPlantFilter());
+  let sortKey="",sortDirection=1;
+  $$("[data-plant-sort]").forEach(button=>button.onclick=()=>{
+    const key=button.dataset.plantSort;
+    sortDirection=sortKey===key?-sortDirection:1;sortKey=key;
+    const body=appView.querySelector(".plant-table tbody");
+    const rows=[...body.rows];
+    rows.sort((a,b)=>{
+      const left=a.dataset[`sort${key[0].toUpperCase()+key.slice(1)}`],right=b.dataset[`sort${key[0].toUpperCase()+key.slice(1)}`];
+      if(!left||!right)return left? -1:right?1:0;
+      return sortDirection*(key==="capacity"?(Number(left)-Number(right)):left.localeCompare(right,"de",{numeric:true,sensitivity:"base"}));
+    });
+    body.append(...rows);
+    appView.querySelectorAll(".plant-table th[aria-sort]").forEach(th=>th.setAttribute("aria-sort","none"));
+    button.closest("th").setAttribute("aria-sort",sortDirection===1?"ascending":"descending");
+  });
+  $("#plantMobileSort")?.addEventListener("change",event=>{const [key,direction]=event.currentTarget.value.split(":");if(key){sortKey="";const button=appView.querySelector(`[data-plant-sort="${key}"]`);button.click();if(direction==="desc")button.click()}});
+  appView.addEventListener("click",event=>{appView.querySelectorAll(".plant-actions[open]").forEach(menu=>{if(!menu.contains(event.target))menu.open=false})},{signal:plantListAbort.signal});
+  appView.addEventListener("keydown",event=>{if(event.key==="Escape"){const menu=event.target.closest(".plant-actions[open]");if(menu){menu.open=false;menu.querySelector("summary").focus()}}},{signal:plantListAbort.signal});
+  appView.querySelectorAll("[data-plant-row]").forEach(row=>{
+    const open=()=>row.querySelector("[data-open-plant]").click();
+    row.addEventListener("click",event=>{if(!event.target.closest("button,details,a"))open()});
+    row.addEventListener("keydown",event=>{if(event.target===row&&(event.key==="Enter"||event.key===" ")){event.preventDefault();open()}});
   });
   $$("[data-open-plant]").forEach(b=>b.onclick=()=>{activePlantId=b.dataset.openPlant;savePlants();showPlantDashboard()});
   $$("[data-edit-plant]").forEach(b=>b.onclick=()=>showPlantForm(b.dataset.editPlant));

@@ -225,19 +225,43 @@ input:not([type="checkbox"]):not([type="radio"]), select, textarea {
 .dashboard-card { min-height: 0; }
 .dashboard-icon { background: var(--surface-soft); color: var(--primary); border-radius: 4px; }
 .plant-grid { display: block; }
-.plant-list-search { display: block; max-width: 500px; margin-bottom: 24px; color: var(--muted); font-size: .85rem; }
-.plant-list-search input { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 0 14px; font-size: 1rem; }
-.plant-table-wrap { overflow-x: auto; border: 0; border-radius: 0; }
+.plants-view-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.plant-list-controls { display: flex; flex: 1; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.plant-list-controls[hidden], .plant-filter-reset[hidden] { display: none; }
+.plant-list-search { flex: 1 1 220px; max-width: 400px; margin: 0; }
+.plant-list-search input, .plant-list-controls select { width: 100%; min-height: 44px; margin: 0; padding: 0 12px; }
+.plant-list-controls .commercial-filter { margin: 0; }
+.plant-list-controls .commercial-filter.is-active select { border-color: var(--primary); }
+.plant-filter-reset { min-height: 44px; padding: 0 8px; border: 0; background: transparent; color: var(--primary); }
+.plant-mobile-sort { display: none; }
+.plants-view-toggle { display: flex; gap: 4px; background: transparent; border: 0; }
+.plants-view-toggle button, .plants-view-toggle button.active { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--muted); }
+.plants-view-toggle button.active { background: var(--surface-soft); color: var(--primary); }
+.plants-view-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.plant-table-wrap { overflow: visible; border: 0; border-radius: 0; }
 .plant-table { width: 100%; border-collapse: collapse; text-align: left; }
 .plant-table th { padding: 12px 16px; background: var(--surface); color: var(--muted); border-bottom: 1px solid var(--line); font-size: .85rem; }
+.plant-table th button { min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; }
+.plant-table th[aria-sort="ascending"] button::after { content: " ↑"; }
+.plant-table th[aria-sort="descending"] button::after { content: " ↓"; }
 .plant-table td { padding: 8px 16px; border-top: 1px solid var(--line); vertical-align: middle; }
 .plant-table tr[hidden] { display: none; }
+.plant-table tbody tr { cursor: pointer; }
+.plant-table tbody tr:hover { background: var(--surface-soft); }
+.plant-table tbody tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .plant-name { display: grid; gap: 2px; padding: 2px 0; border: 0; background: transparent; color: var(--text); text-align: left; }
 .plant-name:hover strong { color: var(--primary); text-decoration: underline; }
 .plant-name small { color: var(--muted); font-weight: 400; }
-.plant-table .card-actions { display: flex; gap: 4px; margin: 0; flex-wrap: wrap; }
-.plant-table .card-actions button { padding: 6px 8px; border: 0; background: transparent; color: var(--primary); }
-.plant-table .card-actions .danger-link { color: var(--danger); }
+.plant-table .customer-chip[data-customer-list-chip] { display: inline-block; margin-top: 4px; padding: 0; background: transparent; color: var(--muted); font-size: .8rem; }
+.plant-actions { position: relative; }
+.plant-actions summary { display: grid; place-items: center; width: 44px; min-height: 44px; border-radius: var(--radius-control); list-style: none; cursor: pointer; font-size: 1.4rem; }
+.plant-actions summary::-webkit-details-marker { display: none; }
+.plant-actions summary:hover { background: var(--surface-soft); }
+.plant-actions summary:focus-visible { outline: 2px solid var(--primary); }
+.plant-actions-menu { position: absolute; right: 0; z-index: 4; min-width: 150px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
+.plant-actions-menu button { display: block; width: 100%; padding: 8px 12px; border: 0; background: transparent; text-align: left; }
+.plant-actions-menu button:hover { background: var(--surface-soft); }
+.plant-actions-menu .danger-link { color: var(--danger); }
 .plant-list-count { margin: 0; padding: 14px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
 .firebase-auth-gate { background-color: var(--surface-soft); }
 .firebase-auth-card { background-color: var(--surface); border: 1px solid var(--line); }
@@ -352,15 +376,20 @@ body .commercial-supply-metrics div { padding: var(--space-1) 0; border-radius: 
   .plant-table-wrap { overflow: visible; }
   .plant-table, .plant-table tbody, .plant-table tr, .plant-table td { display: block; }
   .plant-table thead { display: none; }
-  .plant-table tr { padding: 12px 14px; border-top: 1px solid var(--line); }
+  .plant-table tr { position: relative; padding: 12px 48px 12px 0; border-top: 1px solid var(--line); }
   .plant-table tr:first-child { border-top: 0; }
   .plant-table td { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border: 0; }
   .plant-table td::before { content: attr(data-label); color: var(--muted); font-size: .8rem; }
   .plant-table td:first-child { display: block; margin-bottom: 6px; }
   .plant-table td:first-child::before, .plant-table td:last-child::before { display: none; }
-  .plant-table td:last-child { display: block; margin-top: 4px; }
+  .plant-table td:last-child { position: absolute; top: 8px; right: 0; display: block; margin: 0; }
   .plant-name { width: 100%; }
-  .plants-view-toolbar { gap: 8px; }
+  .plants-view-toolbar { flex-direction: column; align-items: stretch; }
+  .plant-list-controls { width: 100%; }
+  .plant-list-search { flex-basis: 100%; max-width: none; }
+  .plant-list-controls .commercial-filter, .plant-mobile-sort { flex: 1 1 140px; min-width: 0; }
+  .plants-view-toggle { align-self: flex-start; }
+  .plant-mobile-sort { display: block; }
   .today-dashboard-actions { grid-template-columns: 1fr; }
   .section-heading { flex-wrap: wrap; }
 }
