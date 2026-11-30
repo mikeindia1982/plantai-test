@@ -22,7 +22,7 @@
   .profile-button{padding:.3rem;border:0;background:transparent}
   #profileButtonName{display:none!important}
 
-  .plant-shell-header .hero-actions .visit-start,#startVisitCockpit,#startVisitMain{display:none!important}
+  #startVisitCockpit,#startVisitMain{display:none!important}
   .plant-shell-header .hero-actions{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
   .plant-shell-header .hero-actions .button{min-height:42px;padding:.65rem .8rem}
   .plant-shell-header h1{font-size:clamp(1.75rem,7vw,2.4rem)}

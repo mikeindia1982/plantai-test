@@ -1,0 +1,48 @@
+const labels={
+  name:"Name",internalNumber:"Anlagennummer",type:"Typ",industry:"Branche",capacityPE:"Ausbaugröße [EW]",actualPE:"Belastung [EW]",mainProcess:"Hauptverfahren",processStages:"Weitere Verfahrensstufen",processOther:"Sonstige Verfahren",process:"Verfahren",notes:"Bemerkungen",
+  street:"Straße und Hausnummer",postalCode:"Postleitzahl",city:"Ort",state:"Bundesland",country:"Land",gps:"GPS",latitude:"Breitengrad",longitude:"Längengrad",accuracy:"GPS-Genauigkeit",capturedAt:"Erfasst am",geocodedAt:"Adresse ermittelt am",deliveryAddress:"Lieferadresse",
+  parking:"Parkmöglichkeit",gate:"Tor / Zufahrt",accessCode:"Zugangscode / Schlüsselhinweis",openingHours:"Besuchszeiten",registration:"Anmeldung / Pförtner",ppe:"Erforderliche PSA",truckAccess:"LKW-Zufahrt",deliveryNotes:"Lieferhinweise",siteNotes:"Besonderheiten vor Ort",
+  legalForm:"Rechtsform",customerNumber:"Kundennummer",association:"Zweckverband",owner:"Eigentümer",operatingCompany:"Betriebsführer",municipality:"Gemeinde",district:"Landkreis",municipalityKey:"Gemeindeschlüssel",phone:"Telefon",mobile:"Mobil",email:"E-Mail",website:"Internetseite",lookupSource:"Quelle",lookupDate:"Ermittelt am",lookupStatus:"Ermittlungsstatus",role:"Funktion",department:"Bereich",preferred:"Bevorzugter Kontakt",provider:"Anbieter",checkedAt:"Geprüft am",coordinates:"Koordinaten",error:"Fehler",found:"Treffer gefunden",
+  enabled:"Vorhanden",status:"Betriebsstatus",manufacturer:"Hersteller",model:"Typ / Modell",year:"Baujahr",unitCount:"Anzahl Aggregate",operationMode:"Betriebsweise",throughputM3h:"Schlammdurchsatz [m³/h]",inletTsPercent:"Zulauf-TS [%]",outletTsPercent:"Austrags-TS [%]",polymerKgPerTds:"Polymer [kg WS/t TS]",operatingHours:"Betriebsstunden [h/a]",sludgeQuantity:"Schlammmenge",polymerStation:"Polymerstation",feedPump:"Beschickungspumpe",conveyor:"Fördertechnik",container:"Schlammcontainer",filtrateRouting:"Filtrat-/Zentratführung",
+  purpose:"Verwendungszweck",location:"Standort",tankType:"Tankart",tankManufacturer:"Tankhersteller",tankModel:"Tankmodell",tankYear:"Tankbaujahr",tankVolume:"Tankvolumen",tankMaterial:"Tankmaterial",doubleWalled:"Doppelwandig",bundPresent:"Auffangwanne",levelMonitoring:"Füllstandsüberwachung",leakageMonitoring:"Leckageüberwachung",lastInspection:"Letzte Prüfung",nextInspection:"Nächste Prüfung",stationManufacturer:"Stationshersteller",stationModel:"Stationsmodell",stationYear:"Stationsbaujahr",pumpType:"Pumpenart",pumpCount:"Anzahl Pumpen",capacityLh:"Förderleistung [l/h]",maxPressureBar:"Maximaldruck [bar]",controlMode:"Betriebsweise",standbyPump:"Reservepumpe",automaticChangeover:"Automatische Umschaltung",calibrationDevice:"Kalibriereinrichtung",flushConnection:"Spülanschluss",pressureHoldingValve:"Druckhalteventil",overflowValve:"Überströmventil",pulsationDamper:"Pulsationsdämpfer",productName:"Produktname",activeIngredient:"Wirkstoff",concentrationPercent:"Konzentration [%]",densityKgL:"Dichte [kg/l]",hazardous:"Gefahrstoff",safetyDataSheetAvailable:"Sicherheitsdatenblatt vorhanden",consumption:"Verbrauch",flowMeter:"Durchflussmesser",levelSensor:"Füllstandsensor",dryRunProtection:"Trockenlaufschutz",pressureMonitoring:"Drucküberwachung",leakageSensor:"Leckagesensor",plcConnected:"SPS-Anbindung",remoteAlarm:"Fern-/Störmeldung",controlledValue:"Regelgröße",volume:"Volumen [l]",material:"Material",medium:"Medium / Produkt",
+  flow:"Volumenstrom [m³/d]",pIn:"Pges Zulauf [mg/l]",pOut:"Pges Ablauf [mg/l]",pTarget:"Betriebliches P-Ziel [mg/l]",nh4Out:"NH₄-N Ablauf [mg/l]",basinVolume:"Belebungsvolumen [m³]",mlss:"TS Belebung [kg/m³]",svi:"SVI [ml/g]",sludgeAge:"Schlammalter [d]",sludgeFlow:"Schlammstrom [m³/h]",sludgeTs:"TS Zulauf Entwässerung [g/l]",cakeTs:"Kuchen-TS [%]",retention:"Feststoffrückhalt [%]",polymer:"Polymerverbrauch [kg WS/t TS]",disposalPrice:"Entsorgungspreis [€/t]",precipitantPrice:"Fällmittelpreis [€/t]",operatingDays:"Betriebstage pro Jahr"
+};
+const values={municipal:"Kommunal",industrial:"Industriell",mixed:"Kommunal mit Industrieanteil",active:"In Betrieb",inactive:"Außer Betrieb",reserve:"Reserve",planned:"Geplant",batch:"Chargenweise",continuous:"Kontinuierlich",mobile:"Mobil",email:"E-Mail",phone:"Telefon",polymer:"Polymer",precipitant:"Fällmittel",carbon:"Kohlenstoffquelle",neutralization:"Neutralisationsmittel",defoamer:"Entschäumer",other:"Sonstiges","screw-press":"Schneckenpresse","belt-press":"Siebbandpresse","filter-press":"Kammerfilterpresse",centrifuge:"Zentrifuge",dryingBed:"Trockenbeet","storage-tank":"Lagertank","day-tank":"Tagestank",ibc:"IBC","double-wall":"Doppelwandtank",diaphragm:"Membrandosierpumpe",hose:"Schlauchpumpe","progressive-cavity":"Exzenterschneckenpumpe",piston:"Kolbenpumpe",constant:"Konstant","flow-proportional":"Durchflussproportional","measured-value":"Messwertgeführt",manual:"Manuell"};
+const escape=value=>String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[char]));
+function display(value,key){
+  if(typeof value==="boolean")return value?"Ja":"Nein";
+  if(Array.isArray(value))return value.map(item=>display(item,key)).join(", ");
+  if(value&&typeof value==="object")return JSON.stringify(value);
+  if(["type","status","operationMode","purpose","process","tankType","pumpType","controlMode","preferred"].includes(key)&&Object.hasOwn(values,value))return values[value];
+  return String(value??"");
+}
+function rows(data,transforms={}){
+  return Object.entries(data||{}).filter(([key,value])=>key!=="id"&&value!==""&&value!=null&&(!Array.isArray(value)||value.length)).map(([key,value])=>{
+    const text=display(transforms[key]?transforms[key](value):value,key);
+    let content=escape(text);
+    if((key==="phone"||key==="mobile")&&String(value).replace(/[^\d+]/g,""))content=`<a href="tel:${escape(String(value).replace(/[^\d+]/g,""))}">${content}</a>`;
+    if(key==="email"&&value)content=`<a href="mailto:${escape(value)}">${content}</a>`;
+    return `<div><dt>${escape(labels[key]||key.replace(/([a-z])([A-Z])/g,"$1 $2"))}</dt><dd>${content}</dd></div>`;
+  }).join("")||'<div><dd>Keine Angaben vorhanden.</dd></div>';
+}
+function block(title,key,data,transforms={},open=false){
+  return `<details class="record-disclosure"${open?" open":""}><summary>${escape(title)}</summary><div class="record-section-body"><dl>${rows(data,transforms)}</dl><button type="button" class="button secondary" data-edit-record="${key}">${escape(title)} bearbeiten</button></div></details>`;
+}
+function collection(title,key,items){
+  const content=items?.length?items.map((item,index)=>`<section class="record-entry"><h3>${escape(item.name||`${title} ${index+1}`)}</h3><dl>${rows(item)}</dl></section>`).join(""):'<p>Keine Angaben vorhanden.</p>';
+  return `<details class="record-disclosure"><summary>${escape(title)}</summary><div class="record-section-body">${content}<button type="button" class="button secondary" data-edit-record="${key}">${escape(title)} bearbeiten</button></div></details>`;
+}
+export function renderPlantRecordSections(plant,{processLabel,processStageLabels}){
+  return `<section class="plant-record"><div class="section-heading"><div><p class="eyebrow">Anlagenakte</p><h2>Alle Anlagendaten</h2><p class="form-note">Abschnitt öffnen, um Angaben zu lesen oder gezielt zu bearbeiten.</p></div></div>
+    ${block("Stammdaten und Verfahrenstechnik","master",plant.master,{mainProcess:processLabel,processStages:processStageLabels},true)}
+    ${block("Anlagenadresse","address",plant.address)}
+    ${block("Zufahrt und Besuch","access",plant.access)}
+    ${block("Betreiber","operator",plant.operator)}
+    ${block("Betreiberermittlung","operator",plant.operatorLookup)}
+    ${collection("Ansprechpartner","contacts",plant.contacts)}
+    ${block("Schlammentwässerung","sludgeDewatering",plant.sludgeDewatering)}
+    ${collection("Dosiertechnik","dosingSystems",plant.dosingSystems)}
+    ${collection("Tankanlagen","tankSystems",plant.tankSystems)}
+    ${block("Zentrale Betriebsparameter","parameters",plant.parameters)}
+  </section>`;
+}

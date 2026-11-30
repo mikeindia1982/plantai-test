@@ -37,6 +37,24 @@
   let bottomNavigationBound=false;
   let bottomNavigationObserver=null;
 
+  function bindDesktopSidebar(){
+    const toggle=document.querySelector('#sidebarToggle');
+    const layout=document.querySelector('.app-layout');
+    if(!toggle||!layout)return;
+    toggle.addEventListener('click',()=>{
+      const collapsed=layout.classList.toggle('sidebar-collapsed');
+      toggle.setAttribute('aria-expanded',String(!collapsed));
+      toggle.setAttribute('aria-label',collapsed?'Seitennavigation ausklappen':'Seitennavigation einklappen');
+      document.querySelector('#sidebar').inert=collapsed;
+    });
+    const media=window.matchMedia('(max-width: 1050px)');
+    media.addEventListener('change',()=>{
+      document.querySelector('#sidebar').inert=!media.matches&&layout.classList.contains('sidebar-collapsed');
+    });
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bindDesktopSidebar,{once:true});
+  else bindDesktopSidebar();
+
   function persistNavigation(state){
     if(!state?.appNav||organizationActive())return;
     try{localStorage.setItem(storageKey(),JSON.stringify(state))}catch{}

@@ -1,0 +1,135 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const endpoint=process.env.VTA_TEST_CDP;
+const baseUrl=process.env.VTA_TEST_URL||'http://127.0.0.1:5501/';
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+
+test('plant record editing, navigation guards and offline restart in isolated Chromium',{skip:!endpoint,timeout:60000},async()=>{
+  const response=await fetch(`${endpoint}/json/new?about:blank`,{method:'PUT'});
+  assert.ok(response.ok,'Chromium debugging endpoint is unavailable');
+  const target=await response.json();
+  const socket=new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve,reject)=>{socket.onopen=resolve;socket.onerror=reject});
+  let sequence=0,accept=false;
+  const pending=new Map(),errors=[],dialogs=[];
+  const call=(method,params={})=>new Promise((resolve,reject)=>{
+    const id=++sequence;
+    pending.set(id,{resolve,reject});
+    socket.send(JSON.stringify({id,method,params}));
+    setTimeout(()=>{if(pending.delete(id))reject(new Error(`CDP timeout: ${method}`))},15000).unref();
+  });
+  socket.onmessage=event=>{
+    const message=JSON.parse(event.data);
+    if(message.id){
+      const request=pending.get(message.id);
+      if(request){pending.delete(message.id);message.error?request.reject(new Error(message.error.message)):request.resolve(message.result)}
+    }else if(message.method==='Page.javascriptDialogOpening'){
+      dialogs.push(message.params.message);
+      call('Page.handleJavaScriptDialog',{accept}).catch(error=>errors.push(error.message));
+    }else if(message.method==='Runtime.exceptionThrown'){
+      errors.push(message.params.exceptionDetails.exception?.description||message.params.exceptionDetails.text);
+    }
+  };
+  const evaluate=async expression=>{
+    const result=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
+    if(result.exceptionDetails)throw new Error(result.exceptionDetails.exception?.description||result.exceptionDetails.text);
+    return result.result.value;
+  };
+  try{
+    await call('Page.enable');await call('Runtime.enable');await call('Network.enable');
+    await call('Page.navigate',{url:baseUrl});await sleep(6000);
+    await evaluate(`(()=>{
+      const plants=JSON.parse(localStorage.getItem('abwasser-plants-v07'));
+      const plant=plants[0];
+      plant.contacts=[{name:'Erster Kontakt',extra:'Kontaktbestand'}];
+      plant.sludgeDewatering.extra=true;
+      plant.dosingSystems=[{id:'test-dose',name:'Bestand Dosierung',extra:'Dosierbestand'}];
+      plant.tankSystems=[{id:'test-tank',name:'Bestand Tank',extra:'Tankbestand'}];
+      localStorage.setItem('abwasser-plants-v07',JSON.stringify(plants));
+    })()`);
+    await call('Page.reload',{ignoreCache:false});await sleep(3000);
+    await evaluate(`document.querySelector('[data-primary-view="plants"]').click();document.querySelector('[data-open-plant]').click();document.querySelector('[data-plant-page="record"]').click()`);
+    await sleep(300);
+    assert.equal(await evaluate(`document.querySelectorAll('.record-disclosure').length`),10);
+    assert.equal(await evaluate(`document.querySelectorAll('.plant-record input,.plant-record select,.plant-record textarea').length`),0);
+    for(const [section,field,value] of [
+      ['master','master.name','Test Anlage'],
+      ['address','address.street','Teststraße 42'],
+      ['access','access.parking','Test Parkplatz'],
+      ['operator','operator.name','Test Betreiber'],
+      ['parameters','parameters.flow','123']
+    ]){
+      const before=await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07'))[0]`);
+      await evaluate(`document.querySelector('[data-edit-record="${section}"]').click()`);
+      assert.equal(await evaluate(`document.querySelectorAll('#plantForm > .form-section:not([hidden])').length`),1);
+      await evaluate(`(()=>{const el=document.querySelector('[name="${field}"]');el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#plantForm').requestSubmit()})()`);
+      await sleep(150);
+      const after=await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07'))[0]`);
+      assert.equal(after[section][field.split('.')[1]],value);
+      for(const key of ['master','address','access','operator','contacts','sludgeDewatering','dosingSystems','tankSystems','parameters','operatorLookup']){
+        if(key!==section)assert.deepEqual(after[key],before[key],`${section} must not modify ${key}`);
+      }
+    }
+    await evaluate(`document.querySelector('[data-edit-record="contacts"]').click();document.querySelector('#addContact').click()`);
+    await evaluate(`document.querySelector('[name="contact.1.name"]').value='Zweiter Kontakt';document.querySelector('#plantForm').requestSubmit()`);
+    await sleep(150);
+    assert.ok(await evaluate(`document.querySelector('.plant-record').textContent.includes('Zweiter Kontakt')`));
+    assert.equal(await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07'))[0].contacts[0].extra`),'Kontaktbestand');
+    for(const [section,form,change] of [
+      ['sludgeDewatering','#dewateringForm',`const el=document.querySelector('[name="manufacturer"]');el.value='Entwurf';el.dispatchEvent(new Event('input',{bubbles:true}))`],
+      ['dosingSystems','#dosingForm',`document.querySelector('#addStandaloneDosing').click()`],
+      ['tankSystems','#tankForm',`document.querySelector('#addTank').click()`]
+    ]){
+      await evaluate(`document.querySelector('[data-edit-record="${section}"]').click()`);
+      await evaluate(`(()=>{${change}})()`);
+      await evaluate(`document.querySelector('[data-global-view="documents"]').click()`);await sleep(100);
+      assert.equal(await evaluate(`!!document.querySelector('${form}')`),true);
+      await evaluate(`document.querySelector('#cancelTechnical').click()`);await sleep(100);
+      assert.equal(await evaluate(`!!document.querySelector('${form}')`),true);
+      accept=true;await evaluate(`document.querySelector('#cancelTechnical').click()`);await sleep(100);accept=false;
+      assert.equal(await evaluate(`!!document.querySelector('.plant-record')`),true);
+      const before=await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07'))[0]`);
+      await evaluate(`document.querySelector('[data-edit-record="${section}"]').click()`);
+      await evaluate(`(()=>{${change};document.querySelector('${form}').requestSubmit()})()`);await sleep(100);
+      const after=await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07'))[0]`);
+      if(section==='sludgeDewatering')assert.equal(after.sludgeDewatering.manufacturer,'Entwurf');
+      else assert.equal(after[section].length,before[section].length+1);
+      assert.deepEqual(section==='sludgeDewatering'?after[section].extra:after[section][0].extra,section==='sludgeDewatering'?true:section==='dosingSystems'?'Dosierbestand':'Tankbestand');
+      for(const key of ['master','address','access','operator','contacts','sludgeDewatering','dosingSystems','tankSystems','parameters','operatorLookup']){
+        if(key!==section)assert.deepEqual(after[key],before[key],`${section} must not modify ${key}`);
+      }
+    }
+    await evaluate(`document.querySelector('[data-edit-record="master"]').click();const field=document.querySelector('[name="master.name"]');field.value='Nicht gespeichert';field.dispatchEvent(new Event('input',{bubbles:true}))`);
+    const dialogsBefore=dialogs.length;
+    await evaluate(`document.querySelector('.sidebar-more > summary').click()`);
+    assert.equal(dialogs.length,dialogsBefore);
+    await evaluate(`document.querySelector('#cancelPlant').click()`);await sleep(100);
+    assert.equal(await evaluate(`document.querySelector('[name="master.name"]')?.value`),'Nicht gespeichert');
+    await evaluate(`history.back()`);await sleep(200);
+    assert.equal(await evaluate(`document.querySelector('[name="master.name"]')?.value`),'Nicht gespeichert');
+    await evaluate(`document.querySelector('#searchInput').value='Test';document.querySelector('#searchInput').dispatchEvent(new Event('input',{bubbles:true}))`);
+    assert.equal(await evaluate(`document.querySelector('[name="master.name"]')?.value`),'Nicht gespeichert');
+    accept=true;await evaluate(`document.querySelector('#cancelPlant').click()`);await sleep(150);
+    assert.equal(await evaluate(`document.querySelector('.plant-hero h1').textContent`),'Test Anlage');
+    assert.ok(dialogs.length>=8);
+    await evaluate(`document.querySelector('[data-global-view="products"]').click();document.querySelector('[data-open-product]').focus()`);
+    assert.equal(await evaluate(`document.activeElement.getAttribute('role')`),'button');
+    await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    await sleep(150);
+    assert.notEqual(await evaluate(`document.querySelector('#applicationView h1')?.textContent`),'Produktwissen');
+    await evaluate(`navigator.serviceWorker.ready`);
+    await call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+    await call('Page.reload',{ignoreCache:false});await sleep(4000);
+    assert.ok(await evaluate(`document.querySelector('#mainContent').innerText.length>0`));
+    assert.ok(await evaluate(`(async()=> (await caches.keys()).some(key=>key.startsWith('abwasser-rechner-v0.12.1')))()`));
+    await evaluate(`document.querySelector('[data-primary-view="plants"]').click();document.querySelector('[data-open-plant]').click();document.querySelector('[data-plant-page="record"]').click()`);
+    assert.equal(await evaluate(`document.querySelectorAll('.record-disclosure').length`),10);
+    assert.deepEqual(errors,[]);
+  }finally{
+    await call('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+    socket.close();
+    await fetch(`${endpoint}/json/close/${target.id}`);
+  }
+});

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.12.1 – Clean Refinement
+
+- Anlagenkopf zeigt Betreiber, Ausbaugröße und direkte Kontaktlinks; weitere Aktionen stehen im Kontextmenü. Die Desktop-Navigation ist einklappbar.
+- Die Anlagenakte bietet aufklappbare Leseabschnitte für Stammdaten, Standort, Zugang, Betreiber und Ermittlung, alle Kontakte, technische Komponenten und Betriebsparameter. Abschnitte führen zu den vorhandenen Bearbeitungsmasken; beim abschnittsweisen Speichern bleiben andere Bereiche unverändert.
+- Ungesicherte Änderungen in der Anlagen- und den drei technischen Masken werden beim Abbrechen, bei Navigation, Browserverlauf und Verlassen der Seite geschützt. Bestehende Zusatzfelder bleiben beim Bearbeiten von Kontakten und Technik erhalten.
+- Dashboard, Rechnerkatalog, Produktliste, Dokumente, Besuchsmodus und Historie verwenden kompaktere gemeinsame Gestaltung. Produktlisten sind per Tastatur bedienbar; die Zeitleiste zeigt vorhandene Kommunikation chronologisch und ohne bisherige Begrenzung auf zwölf Einträge.
+- PWA-Cache und native CSS-Referenz aktualisiert; das neue Lesemodul ist offline verfügbar. Der Service Worker lädt offene Seiten nicht automatisch neu.
+- Regressionstests decken Lesemodus, abschnittsweises Speichern, Änderungsschutz und Offline-Neustart ab. Die Prüfung umfasst außerdem Import/Export, Demo-Trennung und den iOS-Webbundle-Build.
+- Qualitätssicherung: 57 automatisierte Tests bestanden (einschließlich isoliertem Chromium-Offline- und Formularregressionstest); iOS-Webbundle-Build erfolgreich. Sieben Ansichten wurden in Chromium bei 390 × 844, 768 × 1024, 1024 × 768 und 1365 × 800 geprüft, ohne Dokument-Überlauf oder JavaScript-Ausnahmen. Physische Geräte und eine vollständige Kontrastprüfung wurden nicht getestet.
+- **Offen für 0.12.2:** Das lokale PDF.js-Modul `js/vendor/pdfjs/pdf.min.mjs` fehlt; offline ist die PDF-Anzeige abhängig von der nativen Unterstützung des Browsers.
+
 ## 0.12.0 – Clean Edition
 
 - Neues, zentrales Designsystem mit den aus der bereitgestellten Originalgrafik ermittelten VTA-Farben und integriertem VTA-Logo.

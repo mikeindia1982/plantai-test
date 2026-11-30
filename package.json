@@ -1,6 +1,6 @@
 {
   "name": "vta-copilot",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "private": true,
   "type": "module",
   "description": "VTA Copilot web core with Capacitor iOS packaging",

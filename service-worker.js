@@ -1,10 +1,10 @@
 const CACHE_PREFIX='abwasser-rechner-';
-const CACHE=`${CACHE_PREFIX}v0.12.0`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r4`;
 const FILES=[
   "./",
   "./index.html",
   "./styles.css?v=0.11.0-alpha.19",
-  "./clean-edition.css?v=0.12.0",
+  "./clean-edition.css?v=0.12.1-r4",
   "./images/vta-logo.png",
   "./images/products/chemical/lab-bottle-base.png",
   "./document-fixes.css?v=0.11.0-alpha.23",
@@ -14,7 +14,7 @@ const FILES=[
   "./demo-workspace.css?v=0.11.0-alpha.29",
   "./demo-management-dashboard.css?v=0.11.0-alpha.83-carbon-nano1",
   "./demo-carbon-nano.css?v=0.11.0-alpha.83-carbon-nano1",
-  "./navigation-enhancements.css?v=0.11.0-alpha.37",
+  "./navigation-enhancements.css?v=0.12.1-r4",
   "./firebase-auth.css?v=0.11.0-alpha.40",
   "./firebase-plant-migration.css?v=0.11.0-alpha.43",
   "./firebase-task-sync.css?v=0.11.0-alpha.45",
@@ -38,8 +38,9 @@ const FILES=[
   "./js/demo-i18n.js?v=0.11.0-alpha.82-demo-i18n1",
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
-  "./js/navigation-enhancements.js?v=0.12.0",
-  "./js/app.js?v=0.12.0",
+  "./js/navigation-enhancements.js?v=0.12.1-r4",
+  "./js/app.js?v=0.12.1-r4",
+  "./js/plant-record.js?v=0.12.1-r4",
   "./js/knowledge-entry.js?v=0.11.0-alpha.77-knowledge1",
   "./js/components/knowledge-base.js",
   "./js/repositories/knowledge-repository.js",
@@ -63,7 +64,7 @@ const FILES=[
   "./js/sales-workspace-ui.js?v=0.11.0-alpha.52",
   "./js/sales-offers-ui.js?v=0.11.0-alpha.52",
   "./js/field-sales-dashboard.js?v=0.11.0-alpha.53",
-  "./js/customer-supply-intelligence.js?v=0.12.0",
+  "./js/customer-supply-intelligence.js?v=0.12.1",
   "./js/customer-supply-ui-guard.js?v=0.11.0-alpha.56",
   "./js/startup-dashboard-guard.js?v=0.11.0-alpha.37",
   "./js/sidebar-tasks.js?v=0.11.0-alpha.39",

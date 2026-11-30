@@ -6,11 +6,12 @@ import {operatorLookupService} from "./services/operator-lookup-service.js";
 import {mountPdfViewer} from "./components/pdf-viewer.js";
 import {renderProductImage,isChemicalProduct} from "./components/product-image.js";
 import {defaultFlowSchema,normalizeFlowSchema} from "./process/flow-schema.js";
+import {renderPlantRecordSections} from "./plant-record.js?v=0.12.1-r4";
 import * as requestModule from "./product-requests.js";
 import {renderTenderRadarPage,getTenderUnreadCount} from "./tenders/tender-radar-ui.js";
 import {tenderScanService} from "./tenders/services/tender-scan-service.js";
 
-const VERSION="0.12.0";
+const VERSION="0.12.1";
 const STORAGE_FAVORITES="abwasser-favorites-v07";
 const STORAGE_MENU="abwasser-menu-v07";
 const STORAGE_PLANTS="abwasser-plants-v07";
@@ -1603,7 +1604,7 @@ async function estimateStorage(){try{const e=await navigator.storage?.estimate?.
 async function importDocuments(files){const pdfs=[...files].filter(f=>f.type==="application/pdf"||/\.pdf$/i.test(f.name));if(!pdfs.length)return alert("Bitte mindestens eine PDF-Datei auswählen.");for(const file of pdfs){const id=makeId();const doc=normalizeDocument({id,fileName:file.name,mimeType:file.type||"application/pdf",size:file.size,status:"imported",storageState:"storing"});documents.unshift(doc);saveDocuments();showDocuments();try{await documentRepository.saveFile(id,file);doc.storageState="stored";await documentRepository.save(doc);try{const rawText=await extractPdfTextBasic(file);doc.type=detectGeneralDocumentType(rawText,file.name);doc.textPreview=rawText.slice(0,4000);doc.textExtracted=Boolean(rawText);doc.extracted=inferProductFromPdf(rawText,file.name,doc.type)}catch(extractionError){console.warn("PDF-Text konnte nicht extrahiert werden",extractionError);doc.textExtracted=false;doc.extracted=inferProductFromPdf("",file.name,"other")}doc.updatedAt=new Date().toISOString();saveDocuments()}catch(e){console.error(e);doc.storageState="error";doc.storageError=e?.message||String(e);doc.updatedAt=new Date().toISOString();saveDocuments();alert(`Datei konnte nicht offline gespeichert werden: ${file.name}`)}}showDocuments()}
 function documentFiltersHtml(){return `<div class="document-filter-row"><label>Status<select id="documentStatusFilter"><option value="">Alle</option>${DOCUMENT_STATUSES.map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select></label><label>Dokumenttyp<select id="documentTypeFilter"><option value="">Alle</option>${DOCUMENT_TYPES.map(([v,l])=>`<option value="${v}">${l}</option>`).join("")}</select></label><label class="document-search">Suche<input id="documentSearch" type="search" placeholder="Dateiname, Nummer, Kunde, Produkt"></label></div>`}
 function showDocuments(){state.view="global-documents";localStorage.setItem(STORAGE_GLOBAL_PAGE,"documents");setView("global-documents");setBreadcrumb("Dokumente");updatePrimaryNavigation();const counts=Object.fromEntries(DOCUMENT_STATUSES.map(([v])=>[v,documents.filter(d=>d.status===v).length]));appView.innerHTML=`${globalPageHeader("Dokumentenzentrale","Dokumente","Original-PDFs vollständig offline speichern, prüfen, verknüpfen und freigeben.")}<section class="document-toolbar"><label class="button primary file-label-inline">PDF hochladen<input id="documentPdfImport" type="file" accept="application/pdf,.pdf" multiple></label><button class="button secondary" id="documentStorageInfo" type="button">Offline-Speicher prüfen</button></section><div class="document-status-cards">${DOCUMENT_STATUSES.map(([v,l])=>`<button type="button" data-doc-status-card="${v}"><strong>${counts[v]}</strong><span>${l}</span></button>`).join("")}</div>${documentFiltersHtml()}<div id="documentLibrary"></div>`;
- const render=()=>{const q=$("#documentSearch").value.trim().toLowerCase(),st=$("#documentStatusFilter").value,ty=$("#documentTypeFilter").value;const list=documents.filter(d=>(!st||d.status===st)&&(!ty||d.type===ty)&&(!q||[d.fileName,d.documentNumber,d.customer,d.sender,d.recipient,d.notes,...d.tags,...d.productIds.map(id=>productById(id)?.name||"")].join(" ").toLowerCase().includes(q)));$("#documentLibrary").innerHTML=list.length?`<div class="document-library-list">${list.map(d=>`<article><div class="document-icon">PDF</div><div class="document-main"><div class="document-meta"><span class="status-chip ${d.status==='approved'?'green':d.status==='review'?'amber':d.status==='archived'?'gray':'blue'}">${docStatusLabel(d.status)}</span><span>${docTypeLabel(d.type)}</span><span>${(d.size/1024/1024).toFixed(2)} MB</span><span>${d.storageState==='stored'?'offline gespeichert':d.storageState==='error'?'Speicherfehler':'wird gespeichert …'}</span></div><h2>${esc(d.fileName)}</h2><p>${[d.documentNumber,d.documentDate,d.customer,productNames(d.productIds)].filter(Boolean).map(esc).join(" · ")||"Noch keine fachliche Zuordnung"}</p></div><div class="document-list-actions"><button class="button secondary compact" data-open-document="${d.id}">Anzeigen</button><button class="button primary compact" data-review-document="${d.id}">${d.status==='imported'?'Prüfen':'Bearbeiten'}</button></div></article>`).join("")}</div>`:`<div class="empty-panel"><h2>Keine Dokumente gefunden</h2><p>Lade eine PDF hoch. Die Originaldatei wird vollständig in IndexedDB gespeichert und bleibt offline anzeigbar.</p></div>`;$$('[data-open-document]').forEach(b=>b.onclick=()=>showDocumentDetail(b.dataset.openDocument));$$('[data-review-document]').forEach(b=>b.onclick=()=>showDocumentReview(b.dataset.reviewDocument))};
+ const render=()=>{const q=$("#documentSearch").value.trim().toLowerCase(),st=$("#documentStatusFilter").value,ty=$("#documentTypeFilter").value;const list=documents.filter(d=>(!st||d.status===st)&&(!ty||d.type===ty)&&(!q||[d.fileName,d.documentNumber,d.customer,d.sender,d.recipient,d.notes,...d.tags,...d.productIds.map(id=>productById(id)?.name||"")].join(" ").toLowerCase().includes(q)));$("#documentLibrary").innerHTML=list.length?`<div class="document-library-list">${list.map(d=>`<article><div class="document-icon">PDF</div><div class="document-main"><div class="document-meta"><span class="status-chip ${d.status==='approved'?'green':d.status==='review'?'amber':d.status==='archived'?'gray':'blue'}">${docStatusLabel(d.status)}</span><span>${docTypeLabel(d.type)}</span><span>${(d.size/1024/1024).toFixed(2)} MB</span><span>${d.storageState==='stored'?'offline gespeichert':d.storageState==='error'?'Speicherfehler':'wird gespeichert …'}</span></div><h2>${esc(d.fileName)}</h2><p>${[d.documentNumber,d.documentDate||formatShortDate(d.importedAt),d.customer,productNames(d.productIds)].filter(Boolean).map(esc).join(" · ")||"Noch keine fachliche Zuordnung"}</p></div><div class="document-list-actions"><button class="button secondary compact" data-open-document="${d.id}">Anzeigen</button><button class="button primary compact" data-review-document="${d.id}">${d.status==='imported'?'Prüfen':'Bearbeiten'}</button></div></article>`).join("")}</div>`:`<div class="empty-panel"><h2>Keine Dokumente gefunden</h2><p>Lade eine PDF hoch. Die Originaldatei wird vollständig in IndexedDB gespeichert und bleibt offline anzeigbar.</p></div>`;$$('[data-open-document]').forEach(b=>b.onclick=()=>showDocumentDetail(b.dataset.openDocument));$$('[data-review-document]').forEach(b=>b.onclick=()=>showDocumentReview(b.dataset.reviewDocument))};
  $("#documentPdfImport").onchange=e=>{importDocuments(e.target.files);e.target.value=""};$("#documentSearch").oninput=render;$("#documentStatusFilter").onchange=render;$("#documentTypeFilter").onchange=render;$$('[data-doc-status-card]').forEach(b=>b.onclick=()=>{$("#documentStatusFilter").value=b.dataset.docStatusCard;render()});$("#documentStorageInfo").onclick=async()=>{const e=await estimateStorage();alert(e?`Belegt: ${(e.usage/1024/1024).toFixed(1)} MB\nVerfügbares Kontingent: ${(e.quota/1024/1024).toFixed(1)} MB\n\nPDF-Dateien werden vollständig offline gespeichert.`:"Der Browser stellt keine Speicherstatistik bereit. PDF-Dateien werden dennoch lokal in IndexedDB gespeichert.")};render()}
 function productNames(ids=[]){return ids.map(id=>productById(id)?.name).filter(Boolean).join(", ")}
 async function showDocumentDetail(id){
@@ -1701,7 +1702,15 @@ function showProducts(){
   appView.innerHTML=`${globalPageHeader("Produkte","Produktwissen","Sicherheitsdatenblätter und Factsheets lokal importieren, prüfen und Produkten zuordnen.")}
   <section class="product-toolbar"><label class="button primary file-label-inline">PDF importieren<input id="productPdfImport" type="file" accept="application/pdf,.pdf" multiple></label><label class="button primary file-label-inline">Produktliste importieren<input id="productCsvImport" type="file" accept=".csv,text/csv" multiple></label><button class="button secondary" id="newProductManual" type="button">Produkt manuell anlegen</button><label class="product-search">Produkte durchsuchen<input id="productSearch" type="search" placeholder="Name, Kategorie oder Problem"></label></section>
   <div id="productImportStatus"></div><div id="productLibrary"></div>`;
-  const render=(query="")=>{const q=query.trim().toLowerCase();const list=products.filter(p=>!q||[p.name,p.materialNumber,p.category,p.shortDescription,...p.applications,...p.problems,...p.benefits].join(" ").toLowerCase().includes(q));$("#productLibrary").innerHTML=list.length?`<div class="product-grid">${list.map(p=>`<article class="product-card" data-open-product="${p.id}"><div class="product-image">${productPreviewVisual(p,"card")}</div><div class="product-card-head"><span class="status-chip blue">${esc(p.category)}</span><span>${p.documents.length} Dokument${p.documents.length===1?"":"e"}</span></div><h2>${esc(p.name||"Unbenanntes Produkt")}</h2><p>${esc(p.shortDescription||"Noch keine Kurzbeschreibung hinterlegt.")}</p><div class="product-tags">${p.problems.slice(0,4).map(x=>`<span>${esc(x)}</span>`).join("")}</div><dl><div><dt>Materialnummer</dt><dd>${esc(p.materialNumber||"–")}</dd></div><div><dt>Prüfstatus</dt><dd>${p.reviewStatus==="confirmed"?"Geprüft":p.reviewStatus==="seeded"?"Vorbelegt":"Entwurf"}</dd></div></dl></article>`).join("")}</div>`:`<div class="empty-panel"><h2>Keine Produkte gefunden</h2><p>Importiere ein PDF oder lege ein Produkt manuell an.</p></div>`;$$('[data-open-product]').forEach(b=>b.onclick=()=>showProductDetail(b.dataset.openProduct));};
+  const render=(query="")=>{
+    const q=query.trim().toLowerCase();
+    const list=products.filter(p=>!q||[p.name,p.materialNumber,p.category,p.shortDescription,...p.applications,...p.problems,...p.benefits].join(" ").toLowerCase().includes(q));
+    $("#productLibrary").innerHTML=list.length?`<div class="product-grid">${list.map(p=>`<article class="product-card" data-open-product="${p.id}" role="button" tabindex="0" aria-label="${esc(p.name||"Unbenanntes Produkt")} öffnen"><div class="product-image">${productPreviewVisual(p,"card")}</div><div class="product-card-content"><div class="product-card-head"><span class="status-chip blue">${esc(p.category)}</span><span>${p.documents.length} Dokument${p.documents.length===1?"":"e"}</span></div><h2>${esc(p.name||"Unbenanntes Produkt")}</h2><p>${esc(p.shortDescription||"Noch keine Kurzbeschreibung hinterlegt.")}</p><div class="product-tags">${p.problems.slice(0,4).map(x=>`<span>${esc(x)}</span>`).join("")}</div><dl><div><dt>Materialnummer</dt><dd>${esc(p.materialNumber||"–")}</dd></div><div><dt>Prüfstatus</dt><dd>${p.reviewStatus==="confirmed"?"Geprüft":p.reviewStatus==="seeded"?"Vorbelegt":"Entwurf"}</dd></div></dl></div></article>`).join("")}</div>`:`<div class="empty-panel"><h2>Keine Produkte gefunden</h2><p>Importiere ein PDF oder lege ein Produkt manuell an.</p></div>`;
+    $$('[data-open-product]').forEach(card=>{
+      card.onclick=()=>showProductDetail(card.dataset.openProduct);
+      card.onkeydown=event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();card.click()}};
+    });
+  };
   render();renderProductImportQueueStatus();$("#productSearch").oninput=e=>render(e.target.value);$("#productPdfImport").onchange=handleProductPdfImport;$("#productCsvImport").onchange=handleProductCsvImport;$("#newProductManual").onclick=()=>showProductEditor();
 }
 async function handleProductPdfImport(event){
@@ -1934,7 +1943,56 @@ function renderTechnicalAssets(plant){
   </div></section>`;
 }
 
-function showPlantForm(id=null){
+let plantFormGuard=null;
+let plantExitApproved=false;
+function guardPlantForm(form){
+  plantFormGuard={form,dirty:false,historyState:history.state};
+  form.addEventListener("input",()=>{if(plantFormGuard?.form===form)plantFormGuard.dirty=true});
+  form.addEventListener("change",()=>{if(plantFormGuard?.form===form)plantFormGuard.dirty=true});
+}
+function confirmPlantFormExit(){
+  if(!plantFormGuard?.form.isConnected||!plantFormGuard.dirty)return true;
+  if(plantExitApproved)return true;
+  if(!confirm("Ungespeicherte Änderungen verwerfen?"))return false;
+  plantExitApproved=true;
+  queueMicrotask(()=>{plantExitApproved=false});
+  return true;
+}
+document.addEventListener("click",event=>{
+  const form=plantFormGuard?.form;
+  if(!form?.isConnected)return;
+  const target=event.target.closest("button, a, summary");
+  if(!target)return;
+  if(form.contains(target)){
+    if(target.matches("#addContact, #addDosingSystem, #addStandaloneDosing, #addTank, [data-remove-contact], [data-remove-dosing], [data-remove-dose], [data-remove-tank]"))plantFormGuard.dirty=true;
+    if(!target.matches("#cancelPlant, #cancelTechnical"))return;
+  }else if(target.matches("#sidebarToggle, #sidebarOpen, #sidebarClose, .sidebar-more > summary, [data-vta-bottom='more'], .vta-more-close")||target.closest("a[target='_blank'], a[href^='tel:'], a[href^='mailto:']"))return;
+  if(!confirmPlantFormExit()){event.preventDefault();event.stopImmediatePropagation();}
+},true);
+document.addEventListener("change",event=>{
+  if(!["activePlantSelect","importPlantInput"].includes(event.target.id)||!plantFormGuard?.form.isConnected)return;
+  if(!confirmPlantFormExit()){
+    event.target.value=event.target.id==="activePlantSelect"?activePlantId:"";
+    event.stopImmediatePropagation();
+  }
+},true);
+document.addEventListener("input",event=>{
+  if(event.target.id!=="searchInput"||!plantFormGuard?.form.isConnected)return;
+  if(!confirmPlantFormExit()){
+    event.target.value=state.query||"";
+    event.stopImmediatePropagation();
+  }
+},true);
+window.addEventListener("beforeunload",event=>{
+  if(plantFormGuard?.form.isConnected&&plantFormGuard.dirty){event.preventDefault();event.returnValue="";}
+});
+window.addEventListener("popstate",event=>{
+  if(!plantFormGuard?.form.isConnected||confirmPlantFormExit())return;
+  event.stopImmediatePropagation();
+  history.pushState(plantFormGuard.historyState,"");
+},true);
+
+function showPlantForm(id=null,section=null){
   setView("plantForm");setBreadcrumb(id?"Anlage bearbeiten":"Neue Anlage");
   const existing=id?plants.find(p=>p.id===id):null;
   const p=existing?structuredClone(existing):emptyPlant();
@@ -2071,6 +2129,7 @@ function showPlantForm(id=null){
     alert("Das Anlagenformular konnte nicht geladen werden. Bitte die App vollständig neu starten.");
     return;
   }
+  guardPlantForm(plantForm);
   enableDecimalInputs(appView);
   const numberInput=appView.querySelector('[name="master.internalNumber"]');
   if(numberInput)numberInput.readOnly=true;
@@ -2078,7 +2137,7 @@ function showPlantForm(id=null){
   const dosingEditor=$("#dosingSystemsEditor");
   const syncDosingSystemsFromForm=()=>{
     dosingSystems=dosingSystems.map((current,i)=>{
-      const out=dosingDefaults({id:current.id});
+      const out=dosingDefaults(current);
       for(const key of Object.keys(out)){
         if(key==="id")continue;
         const input=plantForm.elements.namedItem(`dosing.${i}.${key}`);
@@ -2139,7 +2198,7 @@ function showPlantForm(id=null){
   const locationPreview=$("#locationPreview");
   const locationButton=$("#capturePlantLocation");
   const formInput=name=>plantForm.elements.namedItem(name);
-  const setInput=(name,value)=>{const input=formInput(name);if(input)input.value=value??""};
+  const setInput=(name,value)=>{const input=formInput(name);if(input&&input.value!==String(value??"")){input.value=value??"";if(plantFormGuard?.form===plantForm)plantFormGuard.dirty=true}};
   const getInput=name=>String(formInput(name)?.value||"").trim();
   const parseCoordinate=value=>{
     const raw=String(value??"").trim().replace(",", ".");
@@ -2392,10 +2451,21 @@ function showPlantForm(id=null){
   formInput("operator.phoneParts.number")?.addEventListener("input",()=>setInput("operator.lookupStatus","MANUAL"));
   renderLocationPreview();
   const initialCoordinates=getFormCoordinates();
-  if(initialCoordinates.latitude!==null && initialCoordinates.longitude!==null){
+  if(!section&&initialCoordinates.latitude!==null && initialCoordinates.longitude!==null){
     hydrateAddressFromCoordinates({silent:true})
       .then(()=>performOperatorLookup())
       .catch(error=>console.warn("Automatische Adress-/Betreibersuche beim Laden der Anlage fehlgeschlagen",error));
+  }
+  if(existing&&section){
+    const sectionNames=["master","address","access","operator","contacts","sludgeDewatering","dosingSystems","parameters"];
+    plantForm.querySelectorAll(":scope > .form-section").forEach((element,index)=>{
+      if(sectionNames[index]===section)return;
+      element.hidden=true;
+      element.querySelectorAll("input, select, textarea, button").forEach(control=>{control.disabled=true});
+    });
+    const heading=plantForm.querySelector("h1");
+    const selected=plantForm.querySelector(":scope > .form-section:not([hidden]) h2");
+    if(selected)heading.textContent=`${selected.textContent} bearbeiten`;
   }
   $("#cancelPlant").onclick=()=>existing?showPlantDashboard():showApplication("plants");
   plantForm.addEventListener("invalid",event=>{
@@ -2437,7 +2507,7 @@ function showPlantForm(id=null){
       Number((existing?.address?.longitude||"").trim().replace(",","."))
     );
     const currentCoordinates=formatCoordinateKey(latitude,longitude);
-    const shouldLookup=Boolean(currentCoordinates)&&currentCoordinates!==previousCoordinates;
+    const shouldLookup=(!section||section==="address")&&Boolean(currentCoordinates)&&currentCoordinates!==previousCoordinates;
     if(shouldLookup){
       result.operatorLookup={...result.operatorLookup,coordinates:currentCoordinates,status:"pending",provider:"osm-nominatim",checkedAt:"",found:false,error:""};
       performOperatorLookup().then(lookup=>{
@@ -2465,7 +2535,7 @@ function showPlantForm(id=null){
           result.operatorLookup={...result.operatorLookup,status:"not-found",checkedAt:new Date().toISOString(),found:false,error:""};
         }
         result.updatedAt=new Date().toISOString();
-        if(savePlants())showPlantDashboard();
+        savePlants();
       }).catch(error=>{
         result.operator.lookupStatus="NOT_FOUND";
         result.operatorLookup={...result.operatorLookup,status:"error",checkedAt:new Date().toISOString(),found:false,error:String(error?.message||error)};
@@ -2477,6 +2547,8 @@ function showPlantForm(id=null){
     for(const key of Object.keys(dewatering)){
       if(key==="enabled")continue;
       const fieldName=`sludgeDewatering.${key}`;
+      const input=plantForm.elements.namedItem(fieldName);
+      if(!input||input.disabled)continue;
       if(typeof dewatering[key]==="boolean")dewatering[key]=fd.has(fieldName);
       else if(fd.has(fieldName))dewatering[key]=fd.get(fieldName)||"";
     }
@@ -2488,7 +2560,7 @@ function showPlantForm(id=null){
     result.operator.lookupSource=String(fd.get("operator.lookupSource")||result.operator.lookupSource||"");
     result.operator.lookupDate=String(fd.get("operator.lookupDate")||result.operator.lookupDate||"");
     result.contacts=contacts.map((c,i)=>{
-      const obj={};
+      const obj={...c};
       for(const prop of ["name","role","department","email","preferred","notes"]){
         obj[prop]=fd.get(`contact.${i}.${prop}`)||"";
       }
@@ -2496,9 +2568,14 @@ function showPlantForm(id=null){
       obj.mobile=combinePhone(fd,`contact.${i}.mobileParts`);
       return obj;
     });
+    if(existing&&section){
+      for(const key of ["master","address","access","operator","contacts","sludgeDewatering","dosingSystems","tankSystems","parameters","operatorLookup"]){
+        if(key!==section&&!(section==="address"&&key==="operatorLookup"))result[key]=structuredClone(existing[key]);
+      }
+    }
     result.updatedAt=new Date().toISOString();
     if(existing)plants=plants.map(x=>x.id===result.id?result:x);else plants.push(result);
-    activePlantId=result.id;if(savePlants())showPlantDashboard();
+    activePlantId=result.id;if(savePlants()){plantFormGuard.dirty=false;showPlantDashboard();}
   };
 }
 function getEvaluation(limit,value){
@@ -3452,26 +3529,29 @@ function showDewateringForm(){
   const d=dewateringDefaults(plant.sludgeDewatering||{});
   setView("plantDashboard");setBreadcrumb(`Anlagen › ${plant.master.name||"Unbenannte Anlage"} › Schlammentwässerung`);
   appView.innerHTML=`<form id="dewateringForm" class="record-form"><section class="page-header"><div><p class="eyebrow">Technikakte</p><h1>Schlammentwässerung</h1><p class="subtitle">${esc(plant.master.name||"")}</p></div></section><section class="form-section"><div class="toggle-panel">${checkboxField("enabled","Schlammentwässerung vorhanden",d.enabled)}</div><div class="form-grid" id="standaloneDewateringFields">${selectField("status","Betriebsstatus",d.status,[["active","In Betrieb"],["inactive","Außer Betrieb"],["reserve","Reserve"],["planned","Geplant"]])}${selectField("process","Verfahren",d.process,[["screw-press","Schneckenpresse"],["belt-press","Siebbandpresse"],["filter-press","Kammerfilterpresse"],["centrifuge","Zentrifuge"],["mobile","Mobile Entwässerung"],["dryingBed","Trockenbeet"],["other","Sonstiges"]])}${field("manufacturer","Hersteller",d.manufacturer)}${field("model","Typ / Modell",d.model)}${field("year","Baujahr",d.year,"number")}${field("unitCount","Anzahl Aggregate",d.unitCount,"number")}${selectField("operationMode","Betriebsweise",d.operationMode,[["continuous","Kontinuierlich"],["batch","Chargenweise"],["mobile","Mobil / extern"]])}${field("throughputM3h","Schlammdurchsatz [m³/h]",d.throughputM3h,"number")}${field("inletTsPercent","Zulauf-TS [%]",d.inletTsPercent,"number")}${field("outletTsPercent","Austrags-TS [%]",d.outletTsPercent,"number")}${field("polymerKgPerTds","Polymer [kg WS/t TS]",d.polymerKgPerTds,"number")}${field("operatingHours","Betriebsstunden [h/a]",d.operatingHours,"number")}${field("sludgeQuantity","Schlammmenge",d.sludgeQuantity)}${field("filtrateRouting","Filtrat-/Zentratführung",d.filtrateRouting)}<div class="span-2 check-grid">${checkboxField("polymerStation","Polymerstation",d.polymerStation)}${checkboxField("feedPump","Beschickungspumpe",d.feedPump)}${checkboxField("conveyor","Fördertechnik",d.conveyor)}${checkboxField("container","Schlammcontainer",d.container)}</div><label class="field-label span-2">Bemerkungen<textarea name="notes">${esc(d.notes)}</textarea></label></div></section><div class="sticky-form-actions"><button type="button" class="button secondary" id="cancelTechnical">Abbrechen</button><button type="submit" class="button primary">Speichern</button></div></form>`;
+  guardPlantForm($("#dewateringForm"));
   enableDecimalInputs(appView);$("#cancelTechnical").onclick=showPlantDashboard;
-  $("#dewateringForm").onsubmit=e=>{e.preventDefault();const fd=new FormData(e.currentTarget),out=dewateringDefaults();for(const k of Object.keys(out))out[k]=typeof out[k]==="boolean"?fd.has(k):(fd.get(k)||"");plant.sludgeDewatering=out;plant.updatedAt=new Date().toISOString();if(savePlants())showPlantDashboard();};
+  $("#dewateringForm").onsubmit=e=>{e.preventDefault();const form=e.currentTarget,fd=new FormData(form),out=dewateringDefaults(plant.sludgeDewatering||{});for(const k of Object.keys(out)){if(!form.elements.namedItem(k))continue;out[k]=typeof out[k]==="boolean"?fd.has(k):(fd.get(k)||"");}plant.sludgeDewatering=out;plant.updatedAt=new Date().toISOString();if(savePlants()){plantFormGuard.dirty=false;showPlantDashboard();}};
 }
 function showDosingForm(){
   const plant=activePlant();if(!plant)return showPlantForm();let items=(plant.dosingSystems||[]).map(dosingDefaults);
   setView("plantDashboard");setBreadcrumb(`Anlagen › ${plant.master.name||"Unbenannte Anlage"} › Dosiertechnik`);
   appView.innerHTML=`<form id="dosingForm" class="record-form"><section class="page-header"><div><p class="eyebrow">Technikakte</p><h1>Dosiertechnik</h1><p class="subtitle">Dosierstationen unabhängig von Tankanlagen verwalten.</p></div><button type="button" class="button secondary" id="addStandaloneDosing">Dosierstation hinzufügen</button></section><div id="standaloneDosingEditor" class="dosing-editor"></div><div class="sticky-form-actions"><button type="button" class="button secondary" id="cancelTechnical">Abbrechen</button><button type="submit" class="button primary">Speichern</button></div></form>`;
   const form=$("#dosingForm"),editor=$("#standaloneDosingEditor");
-  const sync=()=>{items=items.map((cur,i)=>{const out=dosingDefaults({id:cur.id});for(const k of Object.keys(out)){if(k==="id")continue;const el=form.elements.namedItem(`d.${i}.${k}`);if(el)out[k]=typeof out[k]==="boolean"?el.checked:el.value;else out[k]=cur[k];}return out;});};
+  guardPlantForm(form);
+  const sync=()=>{items=items.map((cur,i)=>{const out=dosingDefaults(cur);for(const k of Object.keys(out)){if(k==="id")continue;const el=form.elements.namedItem(`d.${i}.${k}`);if(el)out[k]=typeof out[k]==="boolean"?el.checked:el.value;}return out;});};
   const render=()=>{editor.innerHTML=items.length?items.map((d,i)=>`<section class="form-section"><div class="section-heading"><h2>${esc(d.name||`Dosierstation ${i+1}`)}</h2><button type="button" class="danger-link" data-remove-dose="${i}">Entfernen</button></div><div class="form-grid">${field(`d.${i}.name`,`Bezeichnung`,d.name)}${selectField(`d.${i}.purpose`,`Verwendungszweck`,d.purpose,[["polymer","Polymer"],["precipitant","Fällmittel"],["carbon","Kohlenstoffquelle"],["neutralization","Neutralisationsmittel"],["defoamer","Entschäumer"],["other","Sonstiges"]])}${selectField(`d.${i}.status`,`Betriebsstatus`,d.status,[["active","In Betrieb"],["inactive","Außer Betrieb"],["reserve","Reserve"],["planned","Geplant"]])}${field(`d.${i}.location`,`Einbauort`,d.location)}${field(`d.${i}.stationManufacturer`,`Hersteller`,d.stationManufacturer)}${field(`d.${i}.stationModel`,`Typ`,d.stationModel)}${field(`d.${i}.stationYear`,`Baujahr`,d.stationYear,"number")}${selectField(`d.${i}.pumpType`,`Pumpenart`,d.pumpType,[["diaphragm","Membrandosierpumpe"],["hose","Schlauchpumpe"],["progressive-cavity","Exzenterschneckenpumpe"],["piston","Kolbenpumpe"],["other","Sonstige"]])}${field(`d.${i}.pumpCount`,`Anzahl Pumpen`,d.pumpCount,"number")}${field(`d.${i}.capacityLh`,`Förderleistung [l/h]`,d.capacityLh,"number")}${field(`d.${i}.maxPressureBar`,`Maximaldruck [bar]`,d.maxPressureBar,"number")}${selectField(`d.${i}.controlMode`,`Betriebsweise`,d.controlMode,[["constant","Konstant"],["flow-proportional","Durchflussproportional"],["measured-value","Messwertgeführt"],["manual","Manuell"]])}${field(`d.${i}.productName`,`Produktname`,d.productName)}${field(`d.${i}.activeIngredient`,`Wirkstoff`,d.activeIngredient)}${field(`d.${i}.concentrationPercent`,`Konzentration [%]`,d.concentrationPercent,"number")}${field(`d.${i}.consumption`,`Verbrauch`,d.consumption)}<div class="span-2 check-grid">${checkboxField(`d.${i}.standbyPump`,`Reservepumpe`,d.standbyPump)}${checkboxField(`d.${i}.automaticChangeover`,`Automatische Umschaltung`,d.automaticChangeover)}${checkboxField(`d.${i}.flowMeter`,`Durchflussmesser`,d.flowMeter)}${checkboxField(`d.${i}.dryRunProtection`,`Trockenlaufschutz`,d.dryRunProtection)}${checkboxField(`d.${i}.plcConnected`,`SPS-Anbindung`,d.plcConnected)}${checkboxField(`d.${i}.remoteAlarm`,`Fern-/Störmeldung`,d.remoteAlarm)}</div><label class="field-label span-2">Bemerkungen<textarea name="d.${i}.notes">${esc(d.notes)}</textarea></label></div></section>`).join(""):`<div class="empty-panel"><p>Noch keine Dosierstation angelegt.</p></div>`;editor.querySelectorAll('[data-remove-dose]').forEach(b=>b.onclick=()=>{sync();items.splice(Number(b.dataset.removeDose),1);render();});enableDecimalInputs(editor);};
-  render();$("#addStandaloneDosing").onclick=()=>{sync();items.push(dosingDefaults({name:`Dosierstation ${items.length+1}`}));render();};$("#cancelTechnical").onclick=showPlantDashboard;form.onsubmit=e=>{e.preventDefault();sync();plant.dosingSystems=items;plant.updatedAt=new Date().toISOString();if(savePlants())showPlantDashboard();};
+  render();$("#addStandaloneDosing").onclick=()=>{sync();items.push(dosingDefaults({name:`Dosierstation ${items.length+1}`}));render();};$("#cancelTechnical").onclick=showPlantDashboard;form.onsubmit=e=>{e.preventDefault();sync();plant.dosingSystems=items;plant.updatedAt=new Date().toISOString();if(savePlants()){plantFormGuard.dirty=false;showPlantDashboard();}};
 }
 function showTankForm(){
   const plant=activePlant();if(!plant)return showPlantForm();let items=(plant.tankSystems||[]).map(tankDefaults);
   setView("plantDashboard");setBreadcrumb(`Anlagen › ${plant.master.name||"Unbenannte Anlage"} › Tankanlagen`);
   appView.innerHTML=`<form id="tankForm" class="record-form"><section class="page-header"><div><p class="eyebrow">Technikakte</p><h1>Tankanlagen</h1><p class="subtitle">Lager-, Tages- und IBC-Tanks separat dokumentieren.</p></div><button type="button" class="button secondary" id="addTank">Tankanlage hinzufügen</button></section><div id="tankEditor" class="dosing-editor"></div><div class="sticky-form-actions"><button type="button" class="button secondary" id="cancelTechnical">Abbrechen</button><button type="submit" class="button primary">Speichern</button></div></form>`;
   const form=$("#tankForm"),editor=$("#tankEditor");
-  const sync=()=>{items=items.map((cur,i)=>{const out=tankDefaults({id:cur.id});for(const k of Object.keys(out)){if(k==="id")continue;const el=form.elements.namedItem(`t.${i}.${k}`);if(el)out[k]=typeof out[k]==="boolean"?el.checked:el.value;else out[k]=cur[k];}return out;});};
+  guardPlantForm(form);
+  const sync=()=>{items=items.map((cur,i)=>{const out=tankDefaults(cur);for(const k of Object.keys(out)){if(k==="id")continue;const el=form.elements.namedItem(`t.${i}.${k}`);if(el)out[k]=typeof out[k]==="boolean"?el.checked:el.value;}return out;});};
   const render=()=>{editor.innerHTML=items.length?items.map((t,i)=>`<section class="form-section"><div class="section-heading"><h2>${esc(t.name||`Tankanlage ${i+1}`)}</h2><button type="button" class="danger-link" data-remove-tank="${i}">Entfernen</button></div><div class="form-grid">${field(`t.${i}.name`,`Bezeichnung`,t.name)}${selectField(`t.${i}.status`,`Betriebsstatus`,t.status,[["active","In Betrieb"],["inactive","Außer Betrieb"],["reserve","Reserve"],["planned","Geplant"]])}${field(`t.${i}.location`,`Standort`,t.location)}${selectField(`t.${i}.type`,`Tankart`,t.type,[["storage-tank","Lagertank"],["day-tank","Tagestank"],["ibc","IBC"],["double-wall","Doppelwandtank"],["other","Sonstiges"]])}${field(`t.${i}.manufacturer`,`Hersteller`,t.manufacturer)}${field(`t.${i}.model`,`Typ`,t.model)}${field(`t.${i}.year`,`Baujahr`,t.year,"number")}${field(`t.${i}.volume`,`Volumen [l]`,t.volume,"number")}${field(`t.${i}.material`,`Material`,t.material)}${field(`t.${i}.medium`,`Medium / Produkt`,t.medium)}${field(`t.${i}.lastInspection`,`Letzte Prüfung`,t.lastInspection,"date")}${field(`t.${i}.nextInspection`,`Nächste Prüfung`,t.nextInspection,"date")}<div class="span-2 check-grid">${checkboxField(`t.${i}.doubleWalled`,`Doppelwandig`,t.doubleWalled)}${checkboxField(`t.${i}.bundPresent`,`Auffangwanne`,t.bundPresent)}${checkboxField(`t.${i}.levelMonitoring`,`Füllstandsüberwachung`,t.levelMonitoring)}${checkboxField(`t.${i}.leakageMonitoring`,`Leckageüberwachung`,t.leakageMonitoring)}</div><label class="field-label span-2">Bemerkungen<textarea name="t.${i}.notes">${esc(t.notes)}</textarea></label></div></section>`).join(""):`<div class="empty-panel"><p>Noch keine Tankanlage angelegt.</p></div>`;editor.querySelectorAll('[data-remove-tank]').forEach(b=>b.onclick=()=>{sync();items.splice(Number(b.dataset.removeTank),1);render();});enableDecimalInputs(editor);};
-  render();$("#addTank").onclick=()=>{sync();items.push(tankDefaults({name:`Tankanlage ${items.length+1}`}));render();};$("#cancelTechnical").onclick=showPlantDashboard;form.onsubmit=e=>{e.preventDefault();sync();plant.tankSystems=items;plant.updatedAt=new Date().toISOString();if(savePlants())showPlantDashboard();};
+  render();$("#addTank").onclick=()=>{sync();items.push(tankDefaults({name:`Tankanlage ${items.length+1}`}));render();};$("#cancelTechnical").onclick=showPlantDashboard;form.onsubmit=e=>{e.preventDefault();sync();plant.tankSystems=items;plant.updatedAt=new Date().toISOString();if(savePlants()){plantFormGuard.dirty=false;showPlantDashboard();}};
 }
 
 function plantDiagnostics(plant){
@@ -3632,9 +3712,9 @@ function renderPlantTimeline(plant){
   const entries=[];
   (plant.visits||[]).forEach(v=>entries.push({date:v.completedAt||v.start||v.startedAt,type:"visit",title:v.title||"Besuch",text:v.summary||v.purpose||`${v.findings?.length||0} Auffälligkeiten · ${v.photos?.length||0} Fotos`}));
   (plant.actions||[]).filter(a=>a.status==="done").forEach(a=>entries.push({date:a.completedAt||a.createdAt,type:"action",title:"Aufgabe erledigt",text:a.title}));
-  (plant.communications||[]).forEach(c=>entries.push({date:c.createdAt,type:c.type==="phone"?"phone":"mail",title:c.title,text:[c.recipient,c.subject,c.employee].filter(Boolean).join(" · ")}));
+  (plant.communications||[]).forEach(c=>entries.push({date:c.createdAt,type:c.type==="phone"?"phone":"mail",title:`${c.type==="phone"?"Telefon":"E-Mail"} · ${c.title}`,text:[c.recipient,c.subject,c.note,c.employee].filter(Boolean).join(" · ")}));
   entries.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
-  return `<section class="dashboard-section"><div class="section-heading"><div><p class="eyebrow">Entwicklung der Anlage</p><h2>Zeitleiste</h2></div></div><div class="plant-timeline">${entries.length?entries.slice(0,12).map(e=>`<article><div class="timeline-dot ${e.type}"></div><div><time>${formatDateTime(e.date)}</time><strong>${esc(e.title)}</strong><p>${esc(e.text)}</p></div></article>`).join(''):`<div class="empty-panel compact"><p>Noch keine Ereignisse vorhanden.</p></div>`}</div></section>`;
+  return `<section class="dashboard-section"><div class="section-heading"><div><p class="eyebrow">Entwicklung der Anlage</p><h2>Zeitleiste</h2></div></div><div class="plant-timeline">${entries.length?entries.map(e=>`<article><div class="timeline-dot ${e.type}"></div><div><time>${formatDateTime(e.date)}</time><strong>${esc(e.title)}</strong><p>${esc(e.text)}</p></div></article>`).join(''):`<div class="empty-panel compact"><p>Noch keine Ereignisse vorhanden.</p></div>`}</div></section>`;
 }
 
 
@@ -3695,14 +3775,17 @@ function renderDigitalPlantPass(plant){
 
 function plantHeader(plant){
   const type=plant.master.type==="industrial"?"Industrielle Kläranlage":plant.master.type==="mixed"?"Kommunale Kläranlage mit Industrieanteil":"Kommunale Kläranlage";
+  const contact=plant.contacts?.[0]||{};
+  const phone=contact.mobile||contact.phone||plant.operator?.phone;
+  const email=contact.email||plant.operator?.email;
   return `<section class="plant-hero plant-shell-header">
     <div><p class="eyebrow">Digitale Anlagenakte</p><h1>${esc(plant.master.name||"Unbenannte Anlage")}</h1>
-    <p class="subtitle">${esc(plant.master.internalNumber||"")} · ${type}${plant.master.capacityPE?` · ${fmtInteger(plant.master.capacityPE)} EW Ausbaugröße`:""}${plant.master.actualPE?` · ${fmtInteger(plant.master.actualPE)} EW Belastung`:""}</p></div>
-    <div class="hero-actions"><button class="button visit-start" id="startVisit" type="button">▶ Besuch starten</button><button class="button secondary" id="openNavigation" type="button">Navigation</button><button class="button secondary" id="editPlant" type="button">Bearbeiten</button></div>
+    <p class="subtitle">${[plant.operator?.name,plant.master.internalNumber,type,plant.master.capacityPE?`${fmtInteger(plant.master.capacityPE)} EW Ausbaugröße`:"",plant.master.actualPE?`${fmtInteger(plant.master.actualPE)} EW Belastung`:""].filter(Boolean).map(esc).join(" · ")}</p></div>
+    <div class="hero-actions"><button class="button primary visit-start" id="startVisit" type="button">Besuch starten</button>${phone?telLink(phone):""}${email?mailLink(email):""}<details class="plant-actions-menu"><summary aria-label="Weitere Anlagenaktionen" title="Weitere Anlagenaktionen">⋯</summary><div><button class="button secondary" id="openNavigation" type="button">Navigation</button><button class="button secondary" id="editPlant" type="button">Bearbeiten</button></div></details></div>
   </section>`;
 }
 function plantPageNavigation(active){
-  const pages=[["overview","Übersicht"],["technology","Technik"],["visits","Einsätze"],["sales","Vertrieb"],["tasks","Aufgaben"]];
+  const pages=[["overview","Übersicht"],["record","Akte"],["technology","Technik"],["visits","Einsätze"],["sales","Vertrieb"],["tasks","Aufgaben"]];
   return `<nav class="plant-subnav" aria-label="Bereiche der Anlagenakte">${pages.map(([id,label],i)=>`<button type="button" data-plant-page="${id}" class="${active===id?'active':''} ${i>3?'plant-subnav-more':''}">${label}</button>`).join('')}</nav>`;
 }
 function formatShortDate(value){
@@ -3757,7 +3840,7 @@ function renderPlantMasterDataSummary(plant){
   </div></section>`;
 }
 function renderPlantTechnologyPage(plant){
-  return `${renderTechnicalAssets(plant)}${renderTrafficSummary(plant)}${renderOperationsDataSection(plant)}
+  return `<details class="technical-disclosure" open><summary>Technische Komponenten</summary>${renderTechnicalAssets(plant)}</details><details class="technical-disclosure"><summary>Bewertung</summary>${renderTrafficSummary(plant)}</details><details class="technical-disclosure"><summary>Betriebswerte</summary>${renderOperationsDataSection(plant)}</details>
   <section class="dashboard-section"><div class="section-heading"><div><p class="eyebrow">Kontextbezogene Werkzeuge</p><h2>Berechnungen für diese Anlage</h2><p class="form-note">Technik ohne Ampelansicht: Fokus auf Komponenten, Prüfstatus und Angebotschancen.</p></div></div>
   <div class="dashboard-grid">${["Phosphor","Biologie","Schlammentwässerung","Wirtschaftlichkeit"].map(category=>{const meta=categoryMeta[category];return quickCard({icon:meta.icon,title:category,text:meta.description,action:category,label:"Rechner öffnen"})}).join("")}</div></section>`;
 }
@@ -4180,7 +4263,7 @@ function renderPlantSystemPage(plant){
   <article class="release-notes"><h2>Release Notes 0.9.1a</h2><h3>Neu</h3><ul><li>Unterseiten für Übersicht, Technik, Einsätze, Vertrieb, Aufgaben und Akte</li><li>Persistente Anlagen-Navigation mit mobilem horizontalem Scrollen</li><li>Info-&-System-Bereich mit Copyright und Datenschutz</li></ul><h3>Verbessert</h3><ul><li>Deutlich kürzere Seiten und weniger Scrollen</li><li>Klare Trennung von Überblick, Bearbeitung und Historie</li><li>Vorbereitung für Dokumenten- und Produktbibliothek</li></ul></article></section>`;
 }
 function renderPlantPage(plant,page){
-  const renderers={overview:renderPlantOverviewPage,technology:renderPlantTechnologyPage,visits:renderPlantVisitsPage,sales:renderPlantSalesPage,tasks:renderPlantTasksPage,record:renderPlantRecordPage};
+  const renderers={overview:renderPlantOverviewPage,technology:renderPlantTechnologyPage,visits:renderPlantVisitsPage,sales:renderPlantSalesPage,tasks:renderPlantTasksPage,record:plant=>renderPlantRecordSections(plant,{processLabel,processStageLabels})};
   return (renderers[page]||renderers.overview)(plant);
 }
 function showPlantDashboard(page){
@@ -4190,12 +4273,18 @@ function showPlantDashboard(page){
   const valid=new Set(["overview","technology","visits","sales","tasks","record"]);
   const storedPage=localStorage.getItem(STORAGE_PLANT_PAGE);
   page=valid.has(page)?page:(valid.has(storedPage)?storedPage:"overview");
-  if(page==="record")page="overview";
   localStorage.setItem(STORAGE_PLANT_PAGE,page);
   setView("plantDashboard");setBreadcrumb(`Anlagen › ${plant.master.name||"Unbenannte Anlage"}`);
   appView.innerHTML=`${plantHeader(plant)}${plantPageNavigation(page)}<div class="plant-page" data-current-page="${page}">${renderPlantPage(plant,page)}</div>`;
   $$('[data-plant-page]').forEach(b=>b.onclick=()=>showPlantDashboard(b.dataset.plantPage));
   $$('[data-jump-page]').forEach(b=>b.onclick=()=>showPlantDashboard(b.dataset.jumpPage));
+  $$('[data-edit-record]').forEach(button=>button.onclick=()=>{
+    const section=button.dataset.editRecord;
+    if(section==="sludgeDewatering")return showDewateringForm();
+    if(section==="dosingSystems")return showDosingForm();
+    if(section==="tankSystems")return showTankForm();
+    showPlantForm(plant.id,section);
+  });
   $("#editPlant")?.addEventListener("click",()=>showPlantForm(plant.id));
   $("#editPlantMasterData")?.addEventListener("click",()=>showPlantForm(plant.id));
   $("#startVisit")?.addEventListener("click",()=>showVisitMode());

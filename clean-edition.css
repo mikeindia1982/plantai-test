@@ -82,9 +82,9 @@ body, .sidebar, .topbar, main, section, article, button,
 }
 .global-nav-item strong { font-size: .95rem; font-weight: 600; }
 .global-nav-item:hover, .sidebar-more > .global-nav-item:hover { background: var(--surface-soft); color: var(--text); }
-.global-nav-item.active, .global-nav-item.active:hover { background: var(--primary); color: #fff; }
-.global-nav-item.active svg { stroke: #fff; }
-.global-nav-item.active small { color: #fff; }
+.global-nav-item.active, .global-nav-item.active:hover { background: var(--brand-blue-soft); color: var(--primary-dark); }
+.global-nav-item.active svg { stroke: var(--primary); }
+.global-nav-item.active small { color: var(--primary-dark); }
 .plant-context { margin: 8px 14px; padding: 12px; border: 1px solid var(--line); background: var(--surface-soft); border-radius: 6px; }
 .plant-context label { color: var(--muted); }
 .plant-context select { background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); }
@@ -142,6 +142,54 @@ input:not([type="checkbox"]):not([type="radio"]), select, textarea {
 .hero-panel .subtitle, .hero-panel .eyebrow, .plant-hero .subtitle { color: var(--muted); }
 .plant-subnav { border-color: var(--line); }
 .plant-subnav button.active { color: var(--primary); border-color: var(--primary); }
+.sidebar-toggle { display: none; color: var(--primary); min-width: 44px; min-height: 44px; }
+.plant-actions-menu { position: relative; }
+.plant-actions-menu summary { display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); cursor: pointer; list-style: none; }
+.plant-actions-menu summary::-webkit-details-marker { display: none; }
+.plant-actions-menu > div { position: absolute; z-index: 3; right: 0; min-width: 170px; padding: 6px; border: 1px solid var(--line); background: var(--surface); }
+.plant-actions-menu button { display: block; width: 100%; text-align: left; }
+.plant-hero .hero-actions > a { display: inline-flex; align-items: center; min-height: 44px; }
+.plant-hero .hero-actions { min-width: 0; }
+.plant-hero .hero-actions > a { overflow-wrap: anywhere; min-width: 0; }
+.plant-page > *, .visits-ui-shell { min-width: 0; }
+.technical-disclosure { border-bottom: 1px solid var(--line); }
+.technical-disclosure > summary { padding: 16px 0; font-weight: 700; cursor: pointer; }
+.technical-disclosure > .dashboard-section { margin: 0 0 20px; }
+.record-form > [hidden] { display: none; }
+.plant-record { margin-top: 20px; }
+.record-disclosure { border-bottom: 1px solid var(--line); }
+.record-disclosure > summary { min-height: 48px; padding: 14px 0; font-weight: 700; cursor: pointer; }
+.record-section-body { padding: 0 0 18px; }
+.record-section-body dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 0 24px; margin: 0 0 12px; }
+.record-section-body dl div { min-width: 0; padding: 8px 0; border-top: 1px solid var(--line); }
+.record-section-body dt { color: var(--muted); font-size: .82rem; }
+.record-section-body dd { margin: 3px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.record-entry h3 { font-size: 1rem; }
+.today-dashboard-hero { padding: 20px; }
+.today-kpi-card, .cockpit-panel, .visit-panel { padding: 14px; border-radius: var(--radius-card); }
+.today-kpi-card strong { font-size: 1.2rem; }
+.calculator-card { min-height: 0; padding: 12px; }
+.calculator-card:hover, .product-card:hover { transform: none; }
+.product-grid { display: grid; grid-template-columns: 1fr; gap: 0; }
+.product-card { display: grid; grid-template-columns: 80px minmax(0, 1fr); align-items: start; gap: 14px; padding: 12px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+.product-card .product-image { width: 80px; height: 80px; min-height: 0; background: var(--surface-soft); }
+.product-card .product-image img { object-fit: contain; }
+.product-card-content { padding: 0; gap: 6px; min-width: 0; }
+.product-card h2 { font-size: 1rem; }
+.product-card dl div { padding: 4px 8px; }
+.product-card .status-chip, .product-tags span { background: var(--surface-soft); color: var(--muted); }
+.product-card .product-image-bottle-label { display: none; }
+.product-image-chemical-bottle, .product-image-placeholder, .product-image-fallback,
+.product-image-chemical-bottle::before, .product-image-chemical-bottle::after { background-image: none; }
+.document-status-cards { gap: 8px; }
+.document-status-cards button { padding: 10px 12px; border-radius: var(--radius-control); }
+.document-status-cards strong { font-size: 1.2rem; }
+.document-library-list { gap: 0; }
+.document-library-list article { padding: 12px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+.document-icon { width: 40px; height: 44px; background: var(--surface-soft); color: var(--muted); }
+.plant-timeline article { border-bottom: 1px solid var(--line); }
+.visit-workspace { gap: 12px; }
+.field-label input, .field-label select, .field-label textarea { max-width: 100%; }
 .dashboard-card { min-height: 0; }
 .dashboard-icon { background: var(--surface-soft); color: var(--primary); border-radius: 4px; }
 .plant-grid { display: block; }
@@ -164,6 +212,11 @@ input:not([type="checkbox"]):not([type="radio"]), select, textarea {
 .firebase-auth-logo { width: 140px; max-width: 45%; height: auto; }
 footer { border-color: var(--line); color: var(--muted); }
 
+@media (min-width: 1051px) {
+  .sidebar-toggle { display: inline-grid; place-items: center; }
+  .sidebar-collapsed .sidebar { visibility: hidden; }
+  .sidebar-collapsed .content-shell { margin-left: 0; }
+}
 @media (max-width: 1050px) {
   .sidebar { max-width: min(320px, 90vw); }
   .sidebar-close { color: var(--text); }
@@ -185,6 +238,7 @@ footer { border-color: var(--line); color: var(--muted); }
   .plant-name { width: 100%; }
   .plants-view-toolbar { gap: 8px; }
   .today-dashboard-actions { grid-template-columns: 1fr; }
+  .section-heading { flex-wrap: wrap; }
 }
 @media (max-width: 820px) {
   .vta-bottom-navigation { background: var(--surface); backdrop-filter: none; }

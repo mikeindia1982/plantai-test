@@ -1,4 +1,4 @@
-# VTA Copilot – Abwasser-Rechner 0.12.0 Clean Edition
+# VTA Copilot – Abwasser-Rechner 0.12.1 Clean Refinement
 
 Offline-first Vertriebs- und Anlagenanwendung für Kläranlagen mit PWA- und Capacitor-iOS-Ausgabe.
 
@@ -21,6 +21,26 @@ Installation auf anderen Geräten ist HTTPS erforderlich.
 Das zentrale Designsystem verwendet das bereitgestellte VTA-Logo. Die
 Anlagenschemata werden derzeit nicht geladen oder angezeigt; Schemadaten und
 Grafikcode bleiben erhalten. Weitere Änderungen stehen im [Changelog](CHANGELOG.md).
+
+Automatisierte Tests:
+
+```bash
+node --test tests/*.test.mjs tests/*.test.js
+npm run native:build
+```
+
+Der zusätzliche Browser-Regressionstest benötigt einen **isolierten** Chromium-
+Testdatenordner und einen aktivierten DevTools-Endpunkt. Er verändert die Daten
+in diesem Browserprofil und darf nicht mit einem Profil mit echten Daten laufen:
+
+```bash
+VTA_TEST_CDP=http://127.0.0.1:9224 node --test tests/plant-record-browser.test.mjs
+```
+
+Offener Punkt für 0.12.2: Die lokale Datei `js/vendor/pdfjs/pdf.min.mjs` fehlt.
+Die PDF-Anzeige nutzt online einen CDN-Fallback und offline gegebenenfalls die
+browserabhängige native PDF-Darstellung; die Offline-Anzeige ist deshalb nicht
+auf allen Plattformen gleichermaßen gewährleistet.
 
 Native iOS-Synchronisation:
 

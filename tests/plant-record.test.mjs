@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {renderPlantRecordSections} from '../js/plant-record.js';
+
+const transforms={processLabel:value=>`Verfahren ${value}`,processStageLabels:values=>values.map(value=>`Stufe ${value}`)};
+
+test('record provides read-only sections, complete values, and safe contact links',()=>{
+  const html=renderPlantRecordSections({
+    master:{name:'<Anlage>',capacityPE:'100',mainProcess:'A',processStages:['B']},
+    address:{street:'Teststraße'},access:{ppe:'Schutzbrille'},
+    operator:{name:'Betreiber',phone:'+49 123',email:'test@example.com'},
+    contacts:[{name:'Person 1',notes:'Notiz 1'},{name:'Person 2',email:'second@example.com'}],
+    sludgeDewatering:{enabled:true,filtrateRouting:'Ablauf'},
+    dosingSystems:[{name:'Dosierung',calibrationDevice:true,notes:'Dosiernotiz'}],
+    tankSystems:[{name:'Tank',volume:'42'}],parameters:{flow:'0'}
+  },transforms);
+  for(const text of ['&lt;Anlage&gt;','Verfahren A','Stufe B','Teststraße','Schutzbrille','Betreiber','Person 1','Person 2','Ablauf','Kalibriereinrichtung','Dosiernotiz','42','Volumenstrom [m³/d]']){
+    assert.ok(html.includes(text),text);
+  }
+  assert.match(html,/href="tel:\+49123"/);
+  assert.match(html,/href="mailto:second@example\.com"/);
+  assert.doesNotMatch(html,/<(?:input|textarea|select)\b/);
+  for(const key of ['master','address','access','operator','contacts','sludgeDewatering','dosingSystems','tankSystems','parameters'])assert.ok(html.includes(`data-edit-record="${key}"`),key);
+});
+
+test('editing guards cover all technical forms and record module is precached',async()=>{
+  const app=await readFile(new URL('../js/app.js',import.meta.url),'utf8');
+  const worker=await readFile(new URL('../service-worker.js',import.meta.url),'utf8');
+  for(const id of ['dewateringForm','dosingForm','tankForm'])assert.match(app,new RegExp(`(?:guardPlantForm\\(\\$\\("#${id}"\\)\\)|const form=\\$\\("#${id}"\\),editor=)`));
+  assert.match(app,/guardPlantForm\(form\)/);
+  assert.match(app,/key!==section/);
+  assert.match(app,/#cancelPlant, #cancelTechnical/);
+  assert.match(worker,/"\.\/js\/plant-record\.js\?v=0\.12\.1-r4"/);
+  assert.doesNotMatch(worker,/client\.navigate\(/);
+});
