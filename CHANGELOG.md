@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.1 – Minimal Enterprise UI
+
+- Das bestehende VTA-Designsystem verwendet kompaktere Überschriften, ein gemeinsames Abstandsraster und mehr weiße, durch Linien gegliederte Informationsbereiche. Dashboard-Kennzahlen und Vertriebsdaten benötigen keine einzelnen Kartenrahmen mehr; Anlagenakten zeigen ihre Daten als kompakte Schlüssel-Wert-Zeilen.
+- Die eingeklappte Desktop-Navigation bleibt als tastaturbedienbare Symbolleiste mit Beschriftungen und Tooltips erreichbar. Weitere Seitenleistenaktionen sind nach dem Ausklappen verfügbar; die mobile Navigation bleibt erhalten.
+- Rechner, Produkte, Dokumente, Besuchsmodus, Einstellungen und Vertriebsflächen verwenden die angepassten gemeinsamen Gestaltungsregeln. Fachliche Daten, Berechnungen und Funktionen wurden nicht geändert.
+- PWA-Cache und native Asset-Referenzen aktualisiert, ohne automatische Neuladung laufender Eingaben. Regressionen prüfen die eingeklappte Navigation, Tastaturfokus, Gerätewechsel und Änderungsschutz.
+- Qualitätssicherung: 57 automatisierte Tests bestanden, einschließlich isoliertem Chromium-Offline-Neustart und Formularregressionen; iOS-Webbundle-Build erfolgreich. Neun Ansichten wurden bei 390 × 844, 768 × 1024, 1024 × 768 und 1365 × 800 geprüft, ohne horizontalen Dokumentüberlauf oder JavaScript-Konsolenfehler. Physische Geräte und eine vollständige Kontrastprüfung wurden nicht getestet.
+- **Weiterhin offen für 0.12.2:** Das lokale PDF.js-Modul `js/vendor/pdfjs/pdf.min.mjs` fehlt; die Offline-PDF-Anzeige hängt von der Unterstützung des Browsers ab.
+
 ## 0.12.1 – Clean Refinement
 
 - Anlagenkopf zeigt Betreiber, Ausbaugröße und direkte Kontaktlinks; weitere Aktionen stehen im Kontextmenü. Die Desktop-Navigation ist einklappbar.

@@ -38,7 +38,23 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
   };
   try{
     await call('Page.enable');await call('Runtime.enable');await call('Network.enable');
+    await call('Emulation.setDeviceMetricsOverride',{width:1365,height:800,deviceScaleFactor:1,mobile:false});
     await call('Page.navigate',{url:baseUrl});await sleep(6000);
+    await evaluate(`document.querySelector('#sidebarToggle').click()`);
+    assert.equal(await evaluate(`document.querySelector('#sidebarToggle').getAttribute('aria-expanded')`),'false');
+    assert.equal(await evaluate(`document.querySelector('#sidebar').inert`),false);
+    assert.equal(await evaluate(`Array.from(document.querySelectorAll('#sidebar .global-nav-item')).every(button=>button.title===button.querySelector('strong').textContent.trim())`),true);
+    assert.equal(await evaluate(`getComputedStyle(document.querySelector('.plant-context')).display`),'none');
+    await evaluate(`document.querySelector('[data-global-view="products"]').focus()`);
+    assert.equal(await evaluate(`document.activeElement.title`),'Produkte');
+    await evaluate(`document.activeElement.click()`);await sleep(150);
+    assert.equal(await evaluate(`document.querySelector('[data-global-view="products"]').classList.contains('active')`),true);
+    await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+    assert.notEqual(await evaluate(`getComputedStyle(document.querySelector('.plant-context')).display`),'none');
+    assert.equal(await evaluate(`document.querySelector('#sidebar').inert`),false);
+    await call('Emulation.setDeviceMetricsOverride',{width:1365,height:800,deviceScaleFactor:1,mobile:false});
+    await evaluate(`document.querySelector('#sidebarToggle').click()`);
+    assert.equal(await evaluate(`document.querySelector('#sidebarToggle').getAttribute('aria-expanded')`),'true');
     await evaluate(`(()=>{
       const plants=JSON.parse(localStorage.getItem('abwasser-plants-v07'));
       const plant=plants[0];
@@ -102,8 +118,15 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     }
     await evaluate(`document.querySelector('[data-edit-record="master"]').click();const field=document.querySelector('[name="master.name"]');field.value='Nicht gespeichert';field.dispatchEvent(new Event('input',{bubbles:true}))`);
     const dialogsBefore=dialogs.length;
-    await evaluate(`document.querySelector('.sidebar-more > summary').click()`);
+    await evaluate(`document.querySelector('#sidebarToggle').click()`);
     assert.equal(dialogs.length,dialogsBefore);
+    assert.equal(await evaluate(`document.querySelector('[name="master.name"]').value`),'Nicht gespeichert');
+    await evaluate(`document.querySelector('[data-global-view="documents"]').click()`);await sleep(100);
+    assert.equal(await evaluate(`document.querySelector('[name="master.name"]')?.value`),'Nicht gespeichert');
+    await evaluate(`document.querySelector('#sidebarToggle').click()`);
+    const dialogsAfterNavigation=dialogs.length;
+    await evaluate(`document.querySelector('.sidebar-more > summary').click()`);
+    assert.equal(dialogs.length,dialogsAfterNavigation);
     await evaluate(`document.querySelector('#cancelPlant').click()`);await sleep(100);
     assert.equal(await evaluate(`document.querySelector('[name="master.name"]')?.value`),'Nicht gespeichert');
     await evaluate(`history.back()`);await sleep(200);

@@ -1,10 +1,10 @@
 const CACHE_PREFIX='abwasser-rechner-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r4`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r6`;
 const FILES=[
   "./",
   "./index.html",
   "./styles.css?v=0.11.0-alpha.19",
-  "./clean-edition.css?v=0.12.1-r4",
+  "./clean-edition.css?v=0.12.1-r6",
   "./images/vta-logo.png",
   "./images/products/chemical/lab-bottle-base.png",
   "./document-fixes.css?v=0.11.0-alpha.23",
@@ -38,7 +38,7 @@ const FILES=[
   "./js/demo-i18n.js?v=0.11.0-alpha.82-demo-i18n1",
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
-  "./js/navigation-enhancements.js?v=0.12.1-r4",
+  "./js/navigation-enhancements.js?v=0.12.1-r5",
   "./js/app.js?v=0.12.1-r4",
   "./js/plant-record.js?v=0.12.1-r4",
   "./js/knowledge-entry.js?v=0.11.0-alpha.77-knowledge1",

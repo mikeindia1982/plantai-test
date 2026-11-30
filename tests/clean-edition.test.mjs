@@ -30,9 +30,9 @@ test('schema rendering is inactive while source and persisted data remain availa
 
 test('precache contains every local dependency and excludes inactive schema assets',async()=>{
   const worker=await read('service-worker.js');
-  assert.match(worker,/v0\.12\.1-r4/);
+  assert.match(worker,/v0\.12\.1-r6/);
   assert.doesNotMatch(worker,/client\.navigate\(/);
-  for(const name of ['clean-edition.css?v=0.12.1-r4','images/vta-logo.png','js/process/flow-schema.js','images/products/chemical/lab-bottle-base.png']){
+  for(const name of ['clean-edition.css?v=0.12.1-r6','js/navigation-enhancements.js?v=0.12.1-r5','images/vta-logo.png','js/process/flow-schema.js','images/products/chemical/lab-bottle-base.png']){
     assert.ok(worker.includes(`"./${name}"`),name);
   }
   for(const name of ['plant-hero-base.png','plant-schema-photorealistic.webp','js/process/process-schema-3d.js','js/page-transitions.js']){
@@ -59,7 +59,7 @@ test('mobile and native builds include the shared clean theme',async()=>{
   assert.match(css,/--vta-blue:\s*#006ca0/i);
   assert.match(css,/--vta-gray:\s*#a3abae/i);
   assert.match(css,/@media \(max-width: 700px\)/);
-  assert.match(build,/clean-edition\.css\?v=0\.12\.1-r4/);
+  assert.match(build,/clean-edition\.css\?v=0\.12\.1-r6/);
 });
 
 test('refinement preserves plant actions and protects the master-data form',async()=>{

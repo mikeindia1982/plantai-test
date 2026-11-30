@@ -41,16 +41,17 @@
     const toggle=document.querySelector('#sidebarToggle');
     const layout=document.querySelector('.app-layout');
     if(!toggle||!layout)return;
+    document.querySelectorAll('#sidebar .global-nav-item').forEach(button=>{
+      const label=button.querySelector('strong')?.textContent.trim();
+      if(label)button.title=label;
+    });
     toggle.addEventListener('click',()=>{
       const collapsed=layout.classList.toggle('sidebar-collapsed');
       toggle.setAttribute('aria-expanded',String(!collapsed));
       toggle.setAttribute('aria-label',collapsed?'Seitennavigation ausklappen':'Seitennavigation einklappen');
-      document.querySelector('#sidebar').inert=collapsed;
+      toggle.title=toggle.getAttribute('aria-label');
     });
-    const media=window.matchMedia('(max-width: 1050px)');
-    media.addEventListener('change',()=>{
-      document.querySelector('#sidebar').inert=!media.matches&&layout.classList.contains('sidebar-collapsed');
-    });
+    toggle.title=toggle.getAttribute('aria-label');
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bindDesktopSidebar,{once:true});
   else bindDesktopSidebar();
