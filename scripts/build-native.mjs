@@ -66,7 +66,7 @@ if (navigationRuntime.includes(unstableVisitLabelUpdate)) {
   navigationRuntime = navigationRuntime.replace(unstableVisitLabelUpdate, guardedVisitLabelUpdate);
   await writeFile(navigationRuntimePath, navigationRuntime, 'utf8');
 }
-if (!navigationRuntime.includes('visitLabel&&visitLabel.textContent!==nextVisitLabel')) {
+if (navigationRuntime.includes("visitLabel.textContent=") && !navigationRuntime.includes('visitLabel&&visitLabel.textContent!==nextVisitLabel')) {
   throw new Error('Native build failed: Navigation V2 mutation guard is missing.');
 }
 
@@ -84,7 +84,7 @@ index = index.replace(
 );
 index = index.replace(
   /js\/navigation-enhancements\.js\?v=[^"']+/i,
-  'js/navigation-enhancements.js?v=0.12.1-r5'
+  'js/navigation-enhancements.js?v=0.12.1-r11'
 );
 
 // Native Firebase is offline-first. The generated iOS bundle must never boot
@@ -132,7 +132,7 @@ index = index.replace(
 
 index = index.replace(
   '</head>',
-  `${nativeFirebaseVisibilityGuard}\n  <link rel="stylesheet" href="native-ios.css?v=0.11.0-alpha.58-native-ui4">\n  <link rel="stylesheet" href="native-ios-detail-fixes.css?v=0.11.0-alpha.58-native-ui4">\n  <link rel="stylesheet" href="native-ios-integration.css?v=0.11.0-alpha.58-native-integration1">\n  <link rel="stylesheet" href="native-navigation-recovery.css?v=0.11.0-alpha.67-native-navigation-recovery2">\n  <link rel="stylesheet" href="vta-theme.css?v=0.11.0-alpha.71-nano1">\n  <link rel="stylesheet" href="clean-edition.css?v=0.12.1-r9">\n  <meta name="format-detection" content="telephone=yes">\n  <meta name="vta-runtime" content="capacitor-ios">\n</head>`
+  `${nativeFirebaseVisibilityGuard}\n  <link rel="stylesheet" href="native-ios.css?v=0.11.0-alpha.58-native-ui4">\n  <link rel="stylesheet" href="native-ios-detail-fixes.css?v=0.11.0-alpha.58-native-ui4">\n  <link rel="stylesheet" href="native-ios-integration.css?v=0.11.0-alpha.58-native-integration1">\n  <link rel="stylesheet" href="native-navigation-recovery.css?v=0.11.0-alpha.67-native-navigation-recovery2">\n  <link rel="stylesheet" href="vta-theme.css?v=0.11.0-alpha.71-nano1">\n  <link rel="stylesheet" href="clean-edition.css?v=0.12.1-r11">\n  <meta name="format-detection" content="telephone=yes">\n  <meta name="vta-runtime" content="capacitor-ios">\n</head>`
 );
 
 if (!/id=["']firebaseAuthGate["'][^>]*\shidden(?:\s|>)/i.test(index)) {

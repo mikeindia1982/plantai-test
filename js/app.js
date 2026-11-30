@@ -474,7 +474,7 @@ function employeeDisplayName(){return [employeeProfile.firstName,employeeProfile
 function updateProfileButton(){
   const name=document.querySelector("#profileButtonName"),avatar=document.querySelector("#profileAvatar");
   if(name)name.textContent=employeeDisplayName();
-  if(avatar)avatar.textContent=(employeeProfile.firstName?.[0]||employeeProfile.lastName?.[0]||"👤").toUpperCase();
+  if(avatar)avatar.textContent=(employeeProfile.firstName?.[0]||employeeProfile.lastName?.[0]||"P").toUpperCase();
 }
 function escapeVCard(value=""){return String(value).replace(/\\/g,"\\\\").replace(/\n/g,"\\n").replace(/;/g,"\\;").replace(/,/g,"\\,");}
 function employeeVCard(){
@@ -1448,7 +1448,7 @@ function renderDashboard(){
   const dayKey=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
   const appointments=plants.flatMap(item=>(item.visits||[]).map(visit=>({plant:item,visit,date:isoLocalToDate(visit.start)})))
     .filter(item=>item.date&&item.visit.status!=="cancelled");
-  const visitsToday=appointments.filter(item=>item.visit.start?.slice(0,10)===dayKey);
+  const visitsToday=appointments.filter(item=>item.visit.start?.slice(0,10)===dayKey&&item.visit.status!=="done");
   const upcoming=appointments.filter(item=>item.visit.start?.slice(0,10)>=dayKey&&item.visit.status!=="done")
     .sort((a,b)=>a.date-b.date);
   const openTasks=plants.flatMap(plantItem=>(plantItem.actions||[])
@@ -1621,6 +1621,11 @@ function showGlobalPage(page){
       googleMapsApiPromise=null;showGlobalPage("settings");
     };
     $("#removeGoogleMapsKey").onclick=()=>{localStorage.removeItem(STORAGE_GOOGLE_MAPS_KEY);googleMapsApiPromise=null;showGlobalPage("settings")};
+    appView.insertAdjacentHTML("beforeend",`<section class="form-section"><h2>Daten und System</h2><div class="form-actions"><button type="button" class="button secondary" data-settings-action="backup">Datensicherung</button><button type="button" class="button secondary" data-settings-action="import">Anlage importieren</button><button type="button" class="button secondary" data-settings-action="export">Aktive Anlage exportieren</button><button type="button" class="button secondary" data-settings-action="system">Info &amp; System</button><button type="button" class="button secondary" data-settings-action="favorites">Rechner-Favoriten</button>${$("#installButton").classList.contains("hidden")?"":'<button type="button" class="button secondary" data-settings-action="install">App installieren</button>'}</div></section>`);
+    appView.querySelectorAll("[data-settings-action]").forEach(button=>button.onclick=()=>{
+      const actions={backup:'[data-global-view="backup"]',import:"#importPlantInput",export:"#exportPlantButton",system:'[data-global-view="system"]',favorites:"#favoriteFilter",install:"#installButton"};
+      document.querySelector(actions[button.dataset.settingsAction])?.click();
+    });
   }
   $$('[data-global-open-plant]').forEach(b=>b.onclick=()=>{activePlantId=b.dataset.globalOpenPlant;savePlants();showPlantDashboard(b.dataset.globalPlantPage||"overview");});
 }
@@ -1900,7 +1905,7 @@ function confirmPlantFormExit(){
   queueMicrotask(()=>{plantExitApproved=false});
   return true;
 }
-document.addEventListener("click",event=>{
+window.addEventListener("click",event=>{
   const form=plantFormGuard?.form;
   if(!form?.isConnected)return;
   const target=event.target.closest("button, a, summary");
@@ -3647,7 +3652,7 @@ function renderGlobalTaskCard(plant,action){
         <span>${action.dueDate?`Fällig: ${formatShortDate(action.dueDate)}`:"Ohne Fälligkeit"}</span>
       </div>
     </div>
-    <div class="global-task-actions">${renderTaskActions(plant,action)}<button type="button" data-global-open-plant="${plant.id}" data-global-plant-page="tasks">Anlage öffnen</button></div>
+    <div class="global-task-actions">${renderTaskActions(plant,action)}<button type="button" data-global-open-plant="${plant.id}" data-global-plant-page="tasks">Aufgaben der Anlage</button></div>
   </article>`;
 }
 function renderPlantTimeline(plant){
@@ -4326,6 +4331,7 @@ $$('[data-global-view]').forEach(button=>button.onclick=()=>{showGlobalPage(butt
 const showAllButton=$("#showAllCalculators");if(showAllButton)showAllButton.onclick=()=>{showAllCalculators();closeMobileSidebar()};
 $("#homeButton").onclick=()=>showGlobalPage("today");
 $("#breadcrumbHome").onclick=()=>showGlobalPage("today");$("#profileButton").onclick=showProfile;$("#profileMenuButton").onclick=()=>{showProfile();closeMobileSidebar()};$("#sidebarOpen").onclick=openMobileSidebar;$("#sidebarClose").onclick=closeMobileSidebar;$("#sidebarBackdrop").onclick=closeMobileSidebar;$("#printButton").onclick=()=>window.print();
+$("#workspaceNavButton").onclick=()=>{closeMobileSidebar();$("#profileButton").click()};
 $("#activePlantSelect").onchange=e=>{activePlantId=e.target.value;savePlants();showPlantDashboard()};
 $("#managePlantsButton").onclick=()=>{showApplication("plants");closeMobileSidebar()};
 $("#newPlantButton").onclick=()=>{showPlantForm();closeMobileSidebar()};

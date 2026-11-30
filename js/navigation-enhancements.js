@@ -237,7 +237,7 @@
     closeMoreSheet();
     if(target==='today')clickExisting('[data-global-view="today"]');
     else if(target==='plants')clickExisting('[data-primary-view="plants"]');
-    else if(target==='visit')openVisitShortcut();
+    else if(target==='visit')clickExisting('[data-global-view="appointments"]');
     else if(target==='tasks')clickExisting('[data-global-view="tasks-global"]');
     else if(target==='more')openMoreSheet();
   }
@@ -248,6 +248,7 @@
     ['knowledge','Wissen','◇','[data-knowledge-view="knowledge"]'],
     ['tenders','Ausschreibungen','⚑','[data-global-view="tenders"]'],
     ['appointments','Termine','□','[data-global-view="appointments"]'],
+    ['visit-active','Besuch starten / fortsetzen','○',''],
     ['calculators','Rechner','∑','[data-primary-view="calculators"]'],
     ['profile','Mitarbeiterprofil','○','#profileButton'],
     ['backup','Backup','⇩','[data-global-view="backup"]'],
@@ -267,11 +268,11 @@
     navigation.className='vta-bottom-navigation';
     navigation.setAttribute('aria-label','Mobile Hauptnavigation');
     navigation.innerHTML=`
-      <button type="button" data-vta-bottom="today"><span class="vta-bottom-icon"><svg aria-hidden="true"><use href="#icon-home"/></svg></span><strong>Start</strong></button>
+      <button type="button" data-vta-bottom="today"><span class="vta-bottom-icon"><svg aria-hidden="true"><use href="#icon-home"/></svg></span><strong>Übersicht</strong></button>
       <button type="button" data-vta-bottom="plants"><span class="vta-bottom-icon"><svg aria-hidden="true"><use href="#icon-plant"/></svg></span><strong>Anlagen</strong></button>
-      <button type="button" data-vta-bottom="visit" class="vta-bottom-visit"><span class="vta-bottom-icon"><svg aria-hidden="true"><use href="#icon-calendar"/></svg></span><strong>Besuch</strong></button>
-      <button type="button" data-vta-bottom="tasks"><span class="vta-bottom-icon"><svg aria-hidden="true"><use href="#icon-tasks"/></svg></span><strong>Vorgänge</strong></button>
-      <button type="button" data-vta-bottom="more"><span class="vta-bottom-icon">•••</span><strong>Mehr</strong></button>`;
+      <button type="button" data-vta-bottom="visit"><span class="vta-bottom-icon"><svg aria-hidden="true"><use href="#icon-calendar"/></svg></span><strong>Besuche</strong></button>
+      <button type="button" data-vta-bottom="tasks"><span class="vta-bottom-icon"><svg aria-hidden="true"><use href="#icon-tasks"/></svg></span><strong>Aufgaben</strong></button>
+      <button type="button" data-vta-bottom="more"><span class="vta-bottom-icon"><svg aria-hidden="true"><use href="#icon-more"/></svg></span><strong>Mehr</strong></button>`;
 
     const backdrop=document.createElement('div');
     backdrop.className='vta-more-backdrop';
@@ -283,7 +284,8 @@
     sheet.setAttribute('role','dialog');
     sheet.setAttribute('aria-modal','true');
     sheet.setAttribute('aria-label','Weitere Bereiche');
-    sheet.innerHTML=`<div class="vta-more-handle" aria-hidden="true"></div><div class="vta-more-heading"><div><span>VTA Copilot</span><h2>Weitere Bereiche</h2></div><button type="button" class="vta-more-close" aria-label="Schließen">×</button></div><div class="vta-more-grid">${MORE_ITEMS.map(([id,label,icon])=>`<button type="button" data-vta-more="${id}"><span>${icon}</span><strong>${label}</strong></button>`).join('')}</div>`;
+    const icons={documents:'folder',products:'box',knowledge:'book',tenders:'document',appointments:'calendar','visit-active':'calendar',calculators:'calculator',profile:'user',backup:'database','export-plant':'database','import-plant':'database',favorites:'calculator',settings:'settings',system:'document'};
+    sheet.innerHTML=`<div class="vta-more-handle" aria-hidden="true"></div><div class="vta-more-heading"><div><span>VTA Copilot</span><h2>Weitere Bereiche</h2></div><button type="button" class="vta-more-close" aria-label="Schließen">×</button></div><div class="vta-more-grid">${MORE_ITEMS.map(([id,label])=>`<button type="button" data-vta-more="${id}"><span><svg aria-hidden="true"><use href="#icon-${icons[id]}"/></svg></span><strong>${label}</strong></button>`).join('')}</div>`;
 
     appLayout.append(backdrop,sheet,navigation);
 
@@ -293,7 +295,8 @@
     sheet.querySelectorAll('[data-vta-more]').forEach(button=>button.addEventListener('click',()=>{
       const item=MORE_ITEMS.find(([id])=>id===button.dataset.vtaMore);
       closeMoreSheet();
-      if(item)clickExisting(item[3]);
+      if(item?.[0]==='visit-active')openVisitShortcut();
+      else if(item)clickExisting(item[3]);
     }));
 
     bottomNavigationBound=true;
@@ -330,13 +333,14 @@
   }
 
   function navigationSection(){
-    if(document.querySelector('.visit-mode-header')||document.querySelector('#finishVisit'))return'visit';
+    if(document.querySelector('#applicationView:not(.hidden) .visit-mode-header, #applicationView:not(.hidden) #finishVisit'))return'visit';
     const state=history.state||{};
     const view=String(state.view||'');
     const globalPage=String(state.globalPage||'');
 
     if(view==='dashboard'||globalPage==='today')return'today';
     if(globalPage==='tasks-global'||view==='global-tasks-global')return'tasks';
+    if(globalPage==='appointments'||view==='global-appointments')return'visit';
     if(['plants','plantForm','plantDashboard','limits','traffic'].includes(view))return'plants';
     if(view.startsWith('global-')||globalPage)return'more';
     if(document.querySelector('#applicationView:not(.hidden) .plant-shell-header'))return'plants';
@@ -353,10 +357,6 @@
       button.setAttribute('aria-current',selected?'page':'false');
     });
 
-    const visitId=activeVisitId();
-    const visitLabel=document.querySelector('[data-vta-bottom="visit"] strong');
-    const nextVisitLabel=visitId?'Fortsetzen':'Besuch';
-    if(visitLabel&&visitLabel.textContent!==nextVisitLabel)visitLabel.textContent=nextVisitLabel;
   }
 
   function polishCurrentView(){

@@ -44,6 +44,7 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     await evaluate(`(()=>{
       const plants=JSON.parse(localStorage.getItem('abwasser-plants-v07'));
       for(const plant of plants){plant.actions=[];plant.visits=[]}
+      const second=structuredClone(plants[0]);second.id='dashboard-second-plant';second.master.name='Zweite Testanlage';plants.push(second);
       localStorage.setItem('abwasser-plants-v07',JSON.stringify(plants));
       localStorage.setItem('vta-sales-offers-v01','[]');
     })()`);
@@ -52,6 +53,8 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     assert.ok(await evaluate(`document.querySelector('#dashboard').innerText.includes('Keine offenen Aufgaben vorhanden.')`));
     assert.ok(await evaluate(`document.querySelector('#dashboard').innerText.includes('Keine anstehenden Termine.')`));
     assert.equal(await evaluate(`document.querySelectorAll('#dashboard [data-dashboard-task]').length`),0);
+    assert.equal(await evaluate(`document.querySelector('.sidebar-task-count').hidden`),true);
+    assert.equal(await evaluate(`!!document.querySelector('#sidebarTaskPreview')`),false);
     await evaluate(`(()=>{
       const plants=JSON.parse(localStorage.getItem('abwasser-plants-v07')),plant=plants[0];
       const day=new Date(),date=offset=>{const d=new Date(day);d.setDate(d.getDate()+offset);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
@@ -63,7 +66,8 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
       ];
       plant.visits=[
         {id:'dash-later',title:'Späterer Termin',start:date(2)+'T10:00',appointmentType:'visit',status:'planned'},
-        {id:'dash-visit',title:'Dashboard Termin',start:date(0)+'T10:00',appointmentType:'visit',status:'planned'}
+        {id:'dash-visit',title:'Dashboard Termin',start:date(0)+'T10:00',appointmentType:'visit',status:'planned'},
+        {id:'dash-done',title:'Erledigter Termin',start:date(0)+'T08:00',appointmentType:'visit',status:'done'}
       ];
       localStorage.setItem('abwasser-plants-v07',JSON.stringify(plants));
       localStorage.setItem('vta-sales-offers-v01',JSON.stringify([
@@ -75,6 +79,8 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     await evaluate(`document.querySelector('[data-global-view="today"]').click()`);await sleep(500);
     assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('#dashboard [data-dashboard-task]'),el=>el.dataset.dashboardTask).slice(0,3)`),['dash-overdue','dash-high','dash-normal']);
     assert.equal(await evaluate(`document.querySelectorAll('#dashboard [data-dashboard-task]').length`),28);
+    assert.equal(await evaluate(`document.querySelector('.sidebar-task-count').textContent`),'28');
+    assert.equal(await evaluate(`document.querySelectorAll('.today-kpi-card')[1].querySelector('strong').textContent`),'1');
     assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('#dashboard [data-dashboard-open-page="visits"] strong'),el=>el.textContent)`),['Dashboard Termin','Späterer Termin']);
     for(const title of ['Dashboard normal','Dashboard überfällig','Dashboard dringend'])assert.equal(await evaluate(`document.querySelector('#dashboard').innerText.split(${JSON.stringify(title)}).length-1`),1,title);
     assert.equal(await evaluate(`document.querySelector('#dashboardOpenOffers').textContent`),'1');
@@ -84,6 +90,10 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     assert.equal(await evaluate(`document.querySelector('[data-sales-period="year"]').getAttribute('aria-pressed')`),'true');
     await evaluate(`document.querySelector('[data-dashboard-task="dash-overdue"]').click()`);await sleep(200);
     assert.equal(await evaluate(`document.activeElement.closest('[data-action-id]')?.dataset.actionId`),'dash-overdue');
+    await evaluate(`document.querySelector('[data-global-view="tasks-global"]').click()`);await sleep(200);
+    assert.ok(await evaluate(`Array.from(document.querySelectorAll('.global-task-card')).every(card=>Array.from(card.querySelectorAll('button')).filter(button=>button.textContent.trim()==='Anlage öffnen').length<=1)`));
+    await evaluate(`(()=>{const select=document.querySelector('#activePlantSelect');select.value='dashboard-second-plant';select.dispatchEvent(new Event('change',{bubbles:true}))})()`);await sleep(150);
+    assert.equal(await evaluate(`document.querySelector('.plant-hero h1')?.textContent`),'Zweite Testanlage');
     await evaluate(`(()=>{
       const original=${JSON.stringify(originalDashboardData)};
       for(const [key,value] of [['abwasser-plants-v07',original.plants],['vta-sales-offers-v01',original.offers]])value===null?localStorage.removeItem(key):localStorage.setItem(key,value);
@@ -93,13 +103,19 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     assert.equal(await evaluate(`document.querySelector('#sidebarToggle').getAttribute('aria-expanded')`),'false');
     assert.equal(await evaluate(`document.querySelector('#sidebar').inert`),false);
     assert.equal(await evaluate(`Array.from(document.querySelectorAll('#sidebar .global-nav-item')).every(button=>button.title===button.querySelector('strong').textContent.trim())`),true);
-    assert.equal(await evaluate(`getComputedStyle(document.querySelector('.plant-context')).display`),'none');
+    assert.ok(await evaluate(`document.querySelector('.topbar #activePlantSelect')`));
     await evaluate(`document.querySelector('[data-global-view="products"]').focus()`);
     assert.equal(await evaluate(`document.activeElement.title`),'Produkte');
     await evaluate(`document.activeElement.click()`);await sleep(150);
     assert.equal(await evaluate(`document.querySelector('[data-global-view="products"]').classList.contains('active')`),true);
     await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-    assert.notEqual(await evaluate(`getComputedStyle(document.querySelector('.plant-context')).display`),'none');
+    assert.equal(await evaluate(`document.querySelector('.topbar #activePlantSelect').getBoundingClientRect().width>0`),true);
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[data-vta-bottom] strong'),el=>el.textContent)`),['Übersicht','Anlagen','Besuche','Aufgaben','Mehr']);
+    await evaluate(`document.querySelector('[data-vta-bottom="visit"]').click()`);await sleep(150);
+    assert.equal(await evaluate(`document.querySelector('#applicationView h1')?.textContent`),'Termine');
+    await evaluate(`document.querySelector('[data-vta-bottom="more"]').click()`);await sleep(150);
+    assert.ok(await evaluate(`!!document.querySelector('[data-vta-more="visit-active"]')`));
+    await evaluate(`document.querySelector('.vta-more-close').click()`);
     assert.equal(await evaluate(`document.querySelector('#sidebar').inert`),false);
     await call('Emulation.setDeviceMetricsOverride',{width:1365,height:800,deviceScaleFactor:1,mobile:false});
     await evaluate(`document.querySelector('#sidebarToggle').click()`);
@@ -167,14 +183,20 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     }
     await evaluate(`document.querySelector('[data-edit-record="master"]').click();const field=document.querySelector('[name="master.name"]');field.value='Nicht gespeichert';field.dispatchEvent(new Event('input',{bubbles:true}))`);
     const dialogsBefore=dialogs.length;
+    await evaluate(`document.querySelector('#profileButton').click()`);await sleep(100);
+    assert.equal(await evaluate(`!!document.querySelector('#workspaceSwitcher[open]')`),false);
+    assert.ok(dialogs.length>dialogsBefore);
+    await evaluate(`(()=>{const select=document.querySelector('#activePlantSelect');select.add(new Option('Andere Anlage','other'));select.value='other';select.dispatchEvent(new Event('change',{bubbles:true}))})()`);await sleep(100);
+    assert.notEqual(await evaluate(`document.querySelector('#activePlantSelect').value`),'other');
+    const dialogsAfterProtectedActions=dialogs.length;
     await evaluate(`document.querySelector('#sidebarToggle').click()`);
-    assert.equal(dialogs.length,dialogsBefore);
+    assert.equal(dialogs.length,dialogsAfterProtectedActions);
     assert.equal(await evaluate(`document.querySelector('[name="master.name"]').value`),'Nicht gespeichert');
     await evaluate(`document.querySelector('[data-global-view="documents"]').click()`);await sleep(100);
     assert.equal(await evaluate(`document.querySelector('[name="master.name"]')?.value`),'Nicht gespeichert');
     await evaluate(`document.querySelector('#sidebarToggle').click()`);
     const dialogsAfterNavigation=dialogs.length;
-    await evaluate(`document.querySelector('.sidebar-more > summary').click()`);
+    await evaluate(`document.querySelector('[data-vta-bottom="more"]').click()`);
     assert.equal(dialogs.length,dialogsAfterNavigation);
     await evaluate(`document.querySelector('#cancelPlant').click()`);await sleep(100);
     assert.equal(await evaluate(`document.querySelector('[name="master.name"]')?.value`),'Nicht gespeichert');
@@ -195,7 +217,7 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     await call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
     await call('Page.reload',{ignoreCache:false});await sleep(4000);
     assert.ok(await evaluate(`document.querySelector('#mainContent').innerText.length>0`));
-    assert.ok(await evaluate(`(async()=> (await caches.keys()).includes('abwasser-rechner-v0.12.1-r9'))()`));
+    assert.ok(await evaluate(`(async()=> (await caches.keys()).includes('abwasser-rechner-v0.12.1-r12'))()`));
     await evaluate(`document.querySelector('[data-global-view="today"]').click()`);await sleep(200);
     assert.equal(await evaluate(`document.querySelector('#dashboard h1')?.textContent`),'Übersicht');
     assert.ok(await evaluate(`!!document.querySelector('#dashboardSalesVolume [data-sales-period]')`));

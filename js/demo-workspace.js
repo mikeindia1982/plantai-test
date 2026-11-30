@@ -345,6 +345,7 @@
       <div class="workspace-options">
         <button type="button" class="workspace-option ${demo?'':'active'}" data-workspace="production"><span class="workspace-avatar">${esc((own.firstName?.[0]||own.lastName?.[0]||'P').toUpperCase())}</span><span><strong>${esc(ownName)}</strong><small>Mein Arbeitsbereich · Produktivdaten</small></span><b>${demo?'Wechseln':'Aktiv'}</b></button>
         <button type="button" class="workspace-option ${demo?'active':''}" data-workspace="demo"><span class="workspace-avatar demo">LB</span><span><strong>Lukas Beispiel</strong><small>Demo-Mitarbeiter · Präsentationsdaten</small></span><b>${demo?'Aktiv':'Wechseln'}</b></button>
+        ${demo&&localStorage.getItem('vta-demo-organization-active-v01')!=='1'?'<button id="demoOrganizationLauncher" type="button" class="workspace-option"><span class="workspace-avatar demo">D</span><span><strong>Demo-Organisation</strong><small>Geschäftsführung und Präsentation</small></span><b>Öffnen</b></button>':''}
       </div>
       <div class="workspace-switcher-actions"><button type="button" class="button secondary" data-open-profile>Aktuelles Profil öffnen</button>${demo?'<button type="button" class="button secondary" data-reset-demo>Demo-Daten zurücksetzen</button>':''}</div>
       <p class="workspace-switcher-note">Im Demo-Modus sind lokale Dokumente ausgeblendet, damit Dokumente aus deinem Produktivbereich nicht in einer Präsentation erscheinen.</p>

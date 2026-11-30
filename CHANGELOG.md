@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.1 – Hauptnavigation Minimal Enterprise UI
+
+- Die Desktop-Seitenleiste zeigt die vorhandenen Hauptbereiche und Werkzeuge kompakt; bei Aufgaben erscheint nur die Anzahl offener Aufgaben, ohne Nullwerte oder Aufgabenvorschau. Die einklappbare Navigation mit Tooltips bleibt erhalten.
+- Anlagenauswahl und Suche befinden sich zentral im Kopfbereich. Datensicherung, Import, Export, Systeminformationen und Favoriten sind über die Einstellungen erreichbar. Arbeitsbereich und Profil verwenden den bestehenden Dialog, einschließlich Demo-Organisation im Demo-Modus.
+- Die mobile Navigation bietet Übersicht, Anlagen, Besuche, Aufgaben und Mehr; weitere vorhandene Funktionen bleiben über das Menü erreichbar. Funktionale Navigationssymbole verwenden einheitliche Linienicons.
+- „Termine heute“ und die Terminliste schließen erledigte und stornierte Termine einheitlich aus. In der globalen Aufgabenansicht unterscheidet „Aufgaben der Anlage“ den Zugriff auf die Anlagenaufgaben von „Anlage öffnen“.
+- Der Änderungsschutz wird auch vor dem Öffnen des Arbeitsbereichsdialogs und beim Anlagenwechsel ausgeführt. PWA-Cache und native Asset-Referenzen wurden aktualisiert; offene Seiten werden nicht automatisch neu geladen.
+- Qualitätssicherung: 57 automatisierte Tests bestanden, einschließlich Navigation, Aufgabenzähler, Terminstatus, Anlagenwechsel, Änderungsschutz und Offline-Neustart. iOS-Webbundle-Build erfolgreich. Neun Ansichten wurden in Chromium auf Desktop, Tablet und Smartphone ohne horizontalen Dokumentüberlauf oder JavaScript-Konsolenfehler geprüft; Import/Export und Demo-Organisation wurden zusätzlich isoliert geprüft. Physische Geräte wurden nicht getestet.
+- **Weiterhin offen für 0.12.2:** Das lokale PDF.js-Modul `js/vendor/pdfjs/pdf.min.mjs` fehlt; die Offline-PDF-Anzeige hängt von der Unterstützung des Browsers ab.
+
 ## 0.12.1 – Dashboard Minimal Enterprise UI
 
 - Die Übersicht zeigt vier kompakte Kennzahlen, eine nach Überfälligkeit, Priorität und Fälligkeit sortierte Aufgabenliste sowie chronologische heutige und anstehende Termine. Aufgaben öffnen die vorhandene Bearbeitung direkt; aktive Anlage und vollständige Übersichten bleiben erreichbar.
