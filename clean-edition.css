@@ -235,6 +235,39 @@ input:not([type="checkbox"]):not([type="radio"]), select, textarea {
 .firebase-auth-logo { width: 140px; max-width: 45%; height: auto; }
 footer { border-color: var(--line); color: var(--muted); }
 
+/* Dashboard */
+#dashboard { font-size: 14px; }
+#dashboard .today-dashboard-hero { align-items: baseline; gap: var(--space-2); }
+#dashboard .today-dashboard-hero h1 { margin: 0; font-size: 24px; }
+#dashboard .today-dashboard-hero time { color: var(--muted); text-align: right; }
+#dashboard .today-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); }
+#dashboard .today-kpi-card { display: block; min-width: 0; min-height: 64px; color: var(--text); text-align: left; text-decoration: none; font: inherit; }
+#dashboard .today-kpi-card strong { margin: var(--space-1) 0; font-size: 20px; }
+#dashboard .dashboard-columns { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-6); }
+#dashboard .dashboard-section-list { min-width: 0; padding: var(--space-4) 0; border-bottom: 1px solid var(--line); }
+#dashboard .dashboard-section-list h2, #dashboard .dashboard-section-list h3 { margin: 0; font-size: 16px; }
+#dashboard .panel-title { align-items: center; margin-bottom: var(--space-2); }
+#dashboard .panel-title button { min-height: 44px; }
+#dashboard .dashboard-list { display: grid; }
+#dashboard .dashboard-row { display: grid; gap: var(--space-1); width: 100%; min-height: 44px; padding: var(--space-2) 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--surface); color: var(--text); text-align: left; font: inherit; }
+#dashboard .dashboard-row:hover, #dashboard .sales-offer-dashboard-row:hover { background: var(--surface-soft); }
+#dashboard .dashboard-row span, #dashboard .dashboard-note { margin: 0; color: var(--muted); }
+#dashboard .dashboard-note { padding: var(--space-2) 0; }
+#dashboard .dashboard-reminders { display: grid; gap: var(--space-2); padding: var(--space-4) 0 0; }
+#dashboard .reminder-red strong { color: var(--danger); }
+#dashboard .field-sales-panel, #dashboard .sales-offers-dashboard { margin: 0; padding: var(--space-4) 0; border-bottom: 1px solid var(--line); }
+#dashboard .field-sales-period button { min-height: 44px; }
+#dashboard .sales-offer-dashboard-kpis article { padding: var(--space-2) 0; border: 0; border-radius: 0; }
+#dashboard .sales-offer-dashboard-list { gap: 0; }
+#dashboard .sales-offer-dashboard-row { min-height: 44px; padding: var(--space-2) 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+#dashboard .commercial-dashboard-panel { margin: 0; }
+@media (max-width: 700px) {
+  #dashboard .today-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #dashboard .dashboard-columns { grid-template-columns: 1fr; gap: 0; }
+  #dashboard .today-dashboard-hero { grid-template-columns: 1fr; }
+  #dashboard .today-dashboard-hero time { text-align: left; }
+}
+
 /* Shared enterprise surfaces: separate information with rules rather than cards. */
 .plant-context { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--surface); padding: var(--space-4) var(--space-2); }
 .plant-subnav { gap: var(--space-1); padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--surface); backdrop-filter: none; }

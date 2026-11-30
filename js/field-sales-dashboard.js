@@ -103,7 +103,7 @@ function dailyActivities(allPlants,allOffers){
     const sales=activeSalesState(plant),due=salesDue(plant,sales);if(!sales?.nextStep||!due||due>today)return;
     items.push({type:'sales',rank:due<today?0:1,time:'',title:sales.nextStep,meta:`${plant.master?.name||'Kläranlage'} · ${due<today?'Vertrieb überfällig':'Vertrieb heute'}`,plantId:plant.id,page:'sales'});
   });
-  return items.sort((a,b)=>a.rank-b.rank||String(a.time).localeCompare(String(b.time))||a.title.localeCompare(b.title)).slice(0,8);
+  return items.sort((a,b)=>a.rank-b.rank||String(a.time).localeCompare(String(b.time))||a.title.localeCompare(b.title));
 }
 function actionNeedCount(allPlants,allOffers){
   const today=todayKey();let count=0;
@@ -115,43 +115,31 @@ function actionNeedCount(allPlants,allOffers){
 function fingerprint(allPlants,allOffers,period){
   const profile=session()?.profile||{};
   return JSON.stringify([BUILD,uid(),profile.firstName,period,
-    ...allPlants.map(plant=>[plant.id,plant.updatedAt,(plant.actions||[]).length,(plant.visits||[]).length]),
-    ...allOffers.map(offer=>[offer.id,offer.status,offer.updatedAt,offer.deliveredAt,offer.packageCount,offer.packageSizeKg])]);
+    ...allPlants.map(plant=>[plant.id,plant.updatedAt,plant.actions,plant.visits,plant.salesPipeline,plant.salesFunnel]),
+    ...allOffers.map(offer=>[offer.id,offer.status,offer.updatedAt,offer.deliveredAt,offer.offerDate,offer.validUntil,offer.productName,offer.pricePerKg,offer.actualDeliveredKg,offer.packageCount,offer.packageSizeKg])]);
 }
 function render(){
   if(isDemo())return;
   const dashboard=document.querySelector('#dashboard:not(.hidden)');
   if(!dashboard||!dashboard.querySelector('.today-dashboard-hero'))return;
   const allPlants=plants(),allOffers=offers(),allVisits=visitItems(allPlants),period=currentPeriod();
-  let host=dashboard.querySelector('.field-sales-dashboard');
-  if(!host){host=document.createElement('section');host.className='field-sales-dashboard';dashboard.querySelector('.today-dashboard-hero')?.after(host)}
+  const host=dashboard.querySelector('#dashboardSalesVolume');
+  if(!host)return;
   const fp=fingerprint(allPlants,allOffers,period);if(host.dataset.fingerprint===fp)return;host.dataset.fingerprint=fp;
   const openOffers=allOffers.filter(offer=>offer?.status==='open');
   const openValue=openOffers.reduce((sum,offer)=>sum+offerValue(offer),0);
-  const activities=dailyActivities(allPlants,allOffers);
-  const todayAppointments=allVisits.filter(({visit})=>visit?.status!=='cancelled'&&String(visit?.start||'').slice(0,10)===todayKey()).length;
-  const dueTasks=localTasks(allPlants).filter(({action})=>action.dueDate&&String(action.dueDate)<=todayKey()).length;
+  const activities=dailyActivities(allPlants,allOffers).filter(item=>item.type==='offer'||item.type==='sales').slice(0,8);
   const volumes=salesVolumes(allOffers,period);
   const groups=volumes.groups;
-  const need=actionNeedCount(allPlants,allOffers);
-  const name=firstName();
+  dashboard.querySelector('#dashboardOpenOffers').textContent=String(openOffers.length);
+  dashboard.querySelector('#dashboardOpenOfferValue').textContent=money(openValue);
+  dashboard.querySelector('#dashboardMonthlyVisits').textContent=String(monthlyVisits(allVisits));
   host.innerHTML=`
-    <div class="field-sales-head"><div><p class="eyebrow">Außendienst</p><h2>${name?`Dein Vertriebs-Cockpit, ${esc(name)}`:'Dein Vertriebs-Cockpit'}</h2><p>Aktivitäten, Angebote, Besuche und tatsächlich gelieferte Mengen.</p></div><span class="field-sales-scope">Meine Übersicht</span></div>
-    <div class="field-sales-kpis">
-      <button type="button" data-field-open="tasks-global"><span>Heute fällig</span><strong>${dueTasks}</strong><small>${countLabel(todayAppointments,'Termin','Termine')} heute</small></button>
-      <article><span>Offene Angebote</span><strong>${openOffers.length}</strong><small>${money(openValue)} Angebotswert</small></article>
-      <button type="button" data-field-open="appointments"><span>Besuche Monat</span><strong>${monthlyVisits(allVisits)}</strong><small>${weeklyVisits(allVisits)} diese Woche</small></button>
-      <article class="${need?'needs-attention':''}"><span>Handlungsbedarf</span><strong>${need}</strong><small>Aufgaben, Angebote & Vertrieb</small></article>
-    </div>
-    <div class="field-sales-grid">
-      <section class="field-sales-panel field-sales-activities"><div class="field-sales-panel-head"><div><span>Heute</span><h3>Tägliche Aktivitäten</h3></div><small>${activities.length?`${activities.length} relevant`:'Alles im Plan'}</small></div>
-        <div class="field-sales-activity-list">${activities.length?activities.map(item=>`<button type="button" data-activity-plant="${esc(item.plantId)}" data-activity-page="${esc(item.page)}"><span class="field-sales-activity-type ${esc(item.type)}">${item.type==='task'?'✓':item.type==='visit'?'○':item.type==='offer'?'€':'→'}</span><span><strong>${item.time?`${esc(item.time)} · `:''}${esc(item.title)}</strong><small>${esc(item.meta)}</small></span></button>`).join(''):'<div class="field-sales-empty"><strong>Keine dringenden Aktivitäten</strong><span>Heute sind keine fälligen Aufgaben, Termine oder Angebots-Wiedervorlagen vorhanden.</span></div>'}</div>
-      </section>
-      <section class="field-sales-panel field-sales-volume"><div class="field-sales-panel-head"><div><span>Geliefert</span><h3>Verkaufte Mengen</h3></div><div class="field-sales-period">${PERIODS.map(p=>`<button type="button" data-sales-period="${p}" class="${period===p?'active':''}">${periodLabel(p)}</button>`).join('')}</div></div>
+      <section class="field-sales-panel field-sales-volume"><div class="field-sales-panel-head"><h3>Tatsächlich geliefert</h3><div class="field-sales-period" aria-label="Zeitraum">${PERIODS.map(p=>`<button type="button" data-sales-period="${p}" aria-pressed="${period===p}" class="${period===p?'active':''}">${periodLabel(p)}</button>`).join('')}</div></div>
         <div class="field-sales-volume-total"><span>Gesamt ${periodLabel(period).toLowerCase()}</span><strong>${kg(volumes.totalKg)}</strong><small>${countLabel(volumes.list.length,'Lieferung','Lieferungen')}</small></div>
-        <div class="field-sales-volume-groups">${groups.length?groups.map(group=>`<article><span>${esc(group.label)}</span><strong>${group.key==='tanker'?kg(group.kg):`${new Intl.NumberFormat('de-DE',{maximumFractionDigits:1}).format(group.count)} Stück`}</strong><small>${group.key==='tanker'?countLabel(group.count,'Lieferung','Lieferungen'):kg(group.kg)}</small></article>`).join(''):'<div class="field-sales-empty compact"><span>In diesem Zeitraum sind noch keine Liefermengen erfasst.</span></div>'}</div>
+        <div class="field-sales-volume-groups">${groups.map(group=>`<article><span>${esc(group.label)}</span><strong>${group.key==='tanker'?kg(group.kg):`${new Intl.NumberFormat('de-DE',{maximumFractionDigits:1}).format(group.count)} Stück`}</strong><small>${group.key==='tanker'?countLabel(group.count,'Lieferung','Lieferungen'):kg(group.kg)}</small></article>`).join('')}</div>
       </section>
-    </div>`;
+      ${activities.length?`<div class="field-sales-activity-list"><h3>Vertriebsaktivitäten</h3>${activities.map(item=>`<button type="button" data-activity-plant="${esc(item.plantId)}" data-activity-page="${esc(item.page)}"><span><strong>${esc(item.title)}</strong><small>${esc(item.meta)}</small></span></button>`).join('')}</div>`:''}`;
   host.querySelectorAll('[data-sales-period]').forEach(button=>button.addEventListener('click',()=>{localStorage.setItem(PERIOD_KEY,button.dataset.salesPeriod);host.dataset.fingerprint='';queue()}));
   host.querySelectorAll('[data-field-open]').forEach(button=>button.addEventListener('click',()=>openGlobal(button.dataset.fieldOpen)));
   host.querySelectorAll('[data-activity-plant]').forEach(button=>button.addEventListener('click',()=>openPlant(button.dataset.activityPlant,button.dataset.activityPage||'overview')));

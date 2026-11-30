@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.1 – Dashboard Minimal Enterprise UI
+
+- Die Übersicht zeigt vier kompakte Kennzahlen, eine nach Überfälligkeit, Priorität und Fälligkeit sortierte Aufgabenliste sowie chronologische heutige und anstehende Termine. Aufgaben öffnen die vorhandene Bearbeitung direkt; aktive Anlage und vollständige Übersichten bleiben erreichbar.
+- Liefermengen und offene Angebote stehen gemeinsam im Vertrieb, bleiben aber fachlich getrennt. Bestehende Gebinde-, Wert- und Mengenangaben, Zeitraumwahl, Vertriebsaktivitäten, Versorgungswarnungen und Wiederbestell-Reminder bleiben verfügbar. Der Demo-Modus zeigt keine produktiven Angebotsdaten.
+- Die Dashboard-Gestaltung verwendet weiße Flächen, horizontale Trennlinien und ein responsives Spaltenlayout. Die geänderten Assets sind im PWA-Cache und im nativen Webbundle versioniert; offene Seiten werden nicht automatisch neu geladen.
+- Qualitätssicherung: 57 Tests bestanden, ergänzt um Prüfungen für leere und umfangreich befüllte Dashboards, eindeutige Aufgaben, Sortierung, Direktzugriff, getrennte Angebots- und Liefermengen und Offline-Dashboard. iOS-Webbundle-Build erfolgreich. Browserprüfung auf Desktop, Tablet und Smartphone ohne horizontalen Dokumentüberlauf oder JavaScript-Konsolenfehler; Import/Export und Demo-Datentrennung zusätzlich im isolierten Browser geprüft. Physische Geräte wurden nicht getestet.
+
 ## 0.12.1 – Minimal Enterprise UI
 
 - Das bestehende VTA-Designsystem verwendet kompaktere Überschriften, ein gemeinsames Abstandsraster und mehr weiße, durch Linien gegliederte Informationsbereiche. Dashboard-Kennzahlen und Vertriebsdaten benötigen keine einzelnen Kartenrahmen mehr; Anlagenakten zeigen ihre Daten als kompakte Schlüssel-Wert-Zeilen.

@@ -1,10 +1,10 @@
 const CACHE_PREFIX='abwasser-rechner-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r6`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r9`;
 const FILES=[
   "./",
   "./index.html",
   "./styles.css?v=0.11.0-alpha.19",
-  "./clean-edition.css?v=0.12.1-r6",
+  "./clean-edition.css?v=0.12.1-r9",
   "./images/vta-logo.png",
   "./images/products/chemical/lab-bottle-base.png",
   "./document-fixes.css?v=0.11.0-alpha.23",
@@ -39,7 +39,7 @@ const FILES=[
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/navigation-enhancements.js?v=0.12.1-r5",
-  "./js/app.js?v=0.12.1-r4",
+  "./js/app.js?v=0.12.1-r8",
   "./js/plant-record.js?v=0.12.1-r4",
   "./js/knowledge-entry.js?v=0.11.0-alpha.77-knowledge1",
   "./js/components/knowledge-base.js",
@@ -62,9 +62,9 @@ const FILES=[
   "./js/firebase-task-global-view.js?v=0.11.0-alpha.54",
   "./js/firebase-task-assignment-ui.js?v=0.11.0-alpha.47",
   "./js/sales-workspace-ui.js?v=0.11.0-alpha.52",
-  "./js/sales-offers-ui.js?v=0.11.0-alpha.52",
-  "./js/field-sales-dashboard.js?v=0.11.0-alpha.53",
-  "./js/customer-supply-intelligence.js?v=0.12.1",
+  "./js/sales-offers-ui.js?v=0.12.1-r7",
+  "./js/field-sales-dashboard.js?v=0.12.1-r8",
+  "./js/customer-supply-intelligence.js?v=0.12.1-r7",
   "./js/customer-supply-ui-guard.js?v=0.11.0-alpha.56",
   "./js/startup-dashboard-guard.js?v=0.11.0-alpha.37",
   "./js/sidebar-tasks.js?v=0.11.0-alpha.39",
