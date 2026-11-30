@@ -1,245 +1,77 @@
-name: PWA Deploy
+name: PlantAI test PWA
 
-# GitHub Pages source is configured to GitHub Actions.
 on:
-  push:
-    branches:
-      - develop
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy only after test isolation is confirmed
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: github-pages
-  cancel-in-progress: true
 
 jobs:
   build:
-    name: Validate and package PWA
+    if: github.repository == 'mikeindia1982/plantai-test' && github.ref == 'refs/heads/test-deploy'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout develop
-        uses: actions/checkout@v6
-
-      - name: Validate PWA source
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -f index.html
-          test -f manifest.webmanifest
-          test -f service-worker.js
-          test -f vta-theme.css
-          test -f plant-location-imagery.css
-          test -f plant-gps-summary.css
-          test -f newsletter-consent.css
-          test -f page-transitions.css
-          test -f influent-dosing-calculator.css
-          test -f knowledge.css
-          test -f demo-management-dashboard.css
-          test -f demo-carbon-nano.css
-          test -f js/plant-location-imagery.js
-          test -f js/plant-gps-summary.js
-          test -f js/newsletter-consent.js
-          test -f js/page-transitions.js
-          test -f js/influent-dosing-calculator.js
-          test -f js/product-dosing-profiles.js
-          test -f js/product-dosing-profile-ui.js
-          test -f js/knowledge-entry.js
-          test -f js/components/knowledge-base.js
-          test -f js/repositories/knowledge-repository.js
-          test -f js/knowledge/knowledge-seed-data.js
-          test -f js/knowledge/knowledge-seed-vta-v1.js
-          test -f js/services/knowledge-seed-service.js
-          test -f js/open-map-provider.js
-          test -f js/sales-territory-config.js
-          test -f js/demo-i18n.js
-          test -f js/demo-management-dashboard.js
-          test -f js/demo-management-map.js
-          test -f assets/data/bundeslaender-vg250.geojson
-          test -f assets/data/demo-sales-regions.geojson
-          test -f tests/influent-dosing.test.mjs
-          test -f tests/knowledge-seed-vta-v1.test.mjs
-          test -f tests/sales-territory-map.test.mjs
-          test -f tests/demo-international-pilot.test.mjs
-          test -f tests/demo-carbon-nano.test.mjs
-          test -d js
-          node --check js/plant-location-imagery.js
-          node --check js/plant-gps-summary.js
-          node --check js/newsletter-consent.js
-          node --check js/page-transitions.js
-          node --check js/influent-dosing-calculator.js
-          node --check js/product-dosing-profiles.js
-          node --check js/product-dosing-profile-ui.js
-          node --input-type=module --check < js/knowledge-entry.js
-          node --input-type=module --check < js/components/knowledge-base.js
-          node --input-type=module --check < js/repositories/knowledge-repository.js
-          node --input-type=module --check < js/knowledge/knowledge-seed-data.js
-          node --input-type=module --check < js/knowledge/knowledge-seed-vta-v1.js
-          node --input-type=module --check < js/services/knowledge-seed-service.js
-          node --input-type=module --check < js/open-map-provider.js
-          node --input-type=module --check < js/sales-territory-config.js
-          node --check js/demo-i18n.js
-          node --check js/demo-management-dashboard.js
-          node --input-type=module --check < js/demo-management-map.js
-          node tests/influent-dosing.test.mjs
-          node --test tests/knowledge-seed-vta-v1.test.mjs
-          node --test tests/sales-territory-map.test.mjs
-          node --test tests/demo-international-pilot.test.mjs
-          node --test tests/demo-carbon-nano.test.mjs
-          grep -q 'vta-theme.css?v=0.11.0-alpha.71-nano1' index.html
-          grep -q 'plant-location-imagery.css?v=0.11.0-alpha.69' index.html
-          grep -q 'plant-gps-summary.css?v=0.11.0-alpha.73-gps-summary1' index.html
-          grep -q 'newsletter-consent.css?v=0.11.0-alpha.74-newsletter-consent1' index.html
-          grep -q 'page-transitions.css?v=0.11.0-alpha.75-page-transitions2' index.html
-          grep -q 'influent-dosing-calculator.css?v=0.11.0-alpha.76-influent-dosing1' index.html
-          grep -q 'knowledge.css' index.html
-          grep -q 'js/plant-location-imagery.js?v=0.11.0-alpha.69' index.html
-          grep -q 'js/plant-gps-summary.js?v=0.11.0-alpha.73-gps-summary1' index.html
-          grep -q 'js/newsletter-consent.js?v=0.11.0-alpha.74-newsletter-consent1' index.html
-          grep -q 'js/page-transitions.js?v=0.11.0-alpha.75-page-transitions2' index.html
-          grep -q 'js/product-dosing-profile-ui.js?v=0.11.0-alpha.76-influent-dosing1' index.html
-          grep -q 'js/knowledge-entry.js' index.html
-          grep -q 'js/open-map-provider.js?v=0.11.0-alpha.82-demo-international1' index.html
-          grep -q 'js/demo-i18n.js?v=0.11.0-alpha.82-demo-i18n1' index.html
-          grep -q 'js/demo-organization-loader.js?v=0.11.0-alpha.83-carbon-nano1' index.html
-          grep -q 'js/demo-workspace.js?v=0.11.0-alpha.83-carbon-nano1' index.html
-          grep -q 'demo-carbon-nano.css?v=0.11.0-alpha.83-carbon-nano1' index.html
-          grep -q 'demo-management-dashboard.css?v=0.11.0-alpha.83-carbon-nano1' index.html
-          grep -q 'js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1' index.html
-          grep -q 'js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1' index.html
-          node -e 'const fs=require("fs"); const sw=fs.readFileSync("service-worker.js","utf8"); if(!/const CACHE=`\$\{CACHE_PREFIX\}v[^`]+`;/.test(sw)){throw new Error("Service-worker cache version missing or invalid")}'
-          grep -q 'plant-gps-summary.css?v=0.11.0-alpha.73-gps-summary1' service-worker.js
-          grep -q 'js/plant-gps-summary.js?v=0.11.0-alpha.73-gps-summary1' service-worker.js
-          grep -q 'newsletter-consent.css?v=0.11.0-alpha.74-newsletter-consent1' service-worker.js
-          grep -q 'js/newsletter-consent.js?v=0.11.0-alpha.74-newsletter-consent1' service-worker.js
-          grep -q 'page-transitions.css?v=0.11.0-alpha.75-page-transitions2' service-worker.js
-          grep -q 'js/page-transitions.js?v=0.11.0-alpha.75-page-transitions2' service-worker.js
-          grep -q 'influent-dosing-calculator.css?v=0.11.0-alpha.76-influent-dosing1' service-worker.js
-          grep -q 'js/influent-dosing-calculator.js' service-worker.js
-          grep -q 'js/product-dosing-profiles.js' service-worker.js
-          grep -q 'js/product-dosing-profile-ui.js?v=0.11.0-alpha.76-influent-dosing1' service-worker.js
-          grep -q 'vta-theme.css?v=0.11.0-alpha.71-nano1' service-worker.js
-          grep -q 'knowledge.css' service-worker.js
-          grep -q 'js/knowledge-entry.js' service-worker.js
-          grep -q 'js/components/knowledge-base.js' service-worker.js
-          grep -q 'js/repositories/knowledge-repository.js' service-worker.js
-          grep -q 'js/knowledge/knowledge-seed-data.js' service-worker.js
-          grep -q 'js/knowledge/knowledge-seed-vta-v1.js' service-worker.js
-          grep -q 'js/services/knowledge-seed-service.js' service-worker.js
-          grep -q 'js/open-map-provider.js?v=0.11.0-alpha.82-demo-international1' service-worker.js
-          grep -q 'js/demo-i18n.js?v=0.11.0-alpha.82-demo-i18n1' service-worker.js
-          grep -q 'js/demo-organization-loader.js?v=0.11.0-alpha.83-carbon-nano1' service-worker.js
-          grep -q 'js/demo-organization.js?v=0.11.0-alpha.83-carbon-nano1' service-worker.js
-          grep -q 'js/demo-workspace.js?v=0.11.0-alpha.83-carbon-nano1' service-worker.js
-          grep -q 'demo-carbon-nano.css?v=0.11.0-alpha.83-carbon-nano1' service-worker.js
-          grep -q 'demo-management-dashboard.css?v=0.11.0-alpha.83-carbon-nano1' service-worker.js
-          grep -q 'js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1' service-worker.js
-          grep -q 'js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1' service-worker.js
-          grep -q 'js/sales-territory-config.js' service-worker.js
-          grep -q 'assets/data/bundeslaender-vg250.geojson' service-worker.js
-          grep -q 'assets/data/demo-sales-regions.geojson' service-worker.js
-          grep -q 'Nano Water Technology Theme' vta-theme.css
-          grep -q -- '--nano-grid:' vta-theme.css
-          grep -q 'schema3d-section::before' vta-theme.css
-          grep -q 'plant-location-imagery-head' vta-theme.css
-          grep -q 'SCHRITT 1 · STANDORT' plant-location-imagery.css
-          grep -q 'form-section:has(.location-capture-card)' plant-location-imagery.css
-          grep -q 'Standort übernommen' js/plant-gps-summary.js
-          grep -q 'Betreiber / Verband' js/plant-gps-summary.js
-          grep -q 'plant-gps-summary-grid' plant-gps-summary.css
-          grep -q 'CONSENT_TEXT_VERSION' js/newsletter-consent.js
-          grep -q 'in-person-device-confirmation' js/newsletter-consent.js
-          grep -q 'Double-Opt-In' js/newsletter-consent.js
-          grep -q 'newsletter-consent-panel' newsletter-consent.css
-          grep -q 'startViewTransition' js/page-transitions.js
-          grep -q 'prefers-reduced-motion' js/page-transitions.js
-          grep -q 'view-transition-name:vta-main' page-transitions.css
-          grep -q "id:'influent-dosing'" js/influent-dosing-calculator.js
-          grep -q 'calculateInfluentDose' js/influent-dosing-calculator.js
-          grep -q 'activePlantContext' js/influent-dosing-calculator.js
-          grep -q 'vta-product-dosing-profiles' js/product-dosing-profiles.js
-          grep -q 'Im Dosierrechner verwenden' js/product-dosing-profile-ui.js
-          grep -q 'influentDosingCalculator' js/calculators.js
-          grep -q 'influent-dose-result-grid' influent-dosing-calculator.css
-          grep -q '"theme_color": "#071d2a"' manifest.webmanifest
-          grep -q '"name": "VTA Copilot"' manifest.webmanifest
-
-      - name: Prepare static PWA artifact
-        shell: bash
-        run: |
-          set -euo pipefail
-          rm -rf _site
-          mkdir -p _site
-
-          find . -maxdepth 1 -type f \
-            \( -name '*.html' \
-            -o -name '*.css' \
-            -o -name '*.webmanifest' \
-            -o -name '*.png' \
-            -o -name '*.webp' \
-            -o -name '*.svg' \
-            -o -name '*.ico' \) \
-            -exec cp '{}' _site/ \;
-
-          cp service-worker.js _site/service-worker.js
-          cp -R js _site/js
-          if [ -d assets ]; then cp -R assets _site/assets; fi
-          if [ -d images ]; then cp -R images _site/images; fi
-          if [ -d products ]; then cp -R products _site/products; fi
-          touch _site/.nojekyll
-
-          test -f _site/index.html
-          test -f _site/vta-theme.css
-          test -f _site/plant-location-imagery.css
-          test -f _site/plant-gps-summary.css
-          test -f _site/newsletter-consent.css
-          test -f _site/page-transitions.css
-          test -f _site/influent-dosing-calculator.css
-          test -f _site/knowledge.css
-          test -f _site/demo-management-dashboard.css
-          test -f _site/demo-carbon-nano.css
-          test -f _site/service-worker.js
-          test -f _site/js/app.js
-          test -f _site/js/plant-location-imagery.js
-          test -f _site/js/plant-gps-summary.js
-          test -f _site/js/newsletter-consent.js
-          test -f _site/js/page-transitions.js
-          test -f _site/js/influent-dosing-calculator.js
-          test -f _site/js/product-dosing-profiles.js
-          test -f _site/js/product-dosing-profile-ui.js
-          test -f _site/js/knowledge-entry.js
-          test -f _site/js/components/knowledge-base.js
-          test -f _site/js/repositories/knowledge-repository.js
-          test -f _site/js/knowledge/knowledge-seed-data.js
-          test -f _site/js/knowledge/knowledge-seed-vta-v1.js
-          test -f _site/js/services/knowledge-seed-service.js
-          test -f _site/js/open-map-provider.js
-          test -f _site/js/sales-territory-config.js
-          test -f _site/js/demo-i18n.js
-          test -f _site/js/demo-management-dashboard.js
-          test -f _site/js/demo-management-map.js
-          test -f _site/assets/data/bundeslaender-vg250.geojson
-          test -f _site/assets/data/demo-sales-regions.geojson
-
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload PWA artifact
-        uses: actions/upload-pages-artifact@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
+          node-version: '22'
+      - name: Run regression tests including isolated browser and offline restart
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 5501 --bind 127.0.0.1 > /tmp/plantai-http.log 2>&1 &
+          server_pid=$!
+          google-chrome --headless=new --no-sandbox --disable-gpu --remote-debugging-port=9224 --user-data-dir=/tmp/plantai-chrome about:blank > /tmp/plantai-chrome.log 2>&1 &
+          browser_pid=$!
+          trap 'kill "$server_pid" "$browser_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5501/ >/dev/null && curl -fsS http://127.0.0.1:9224/json/version >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:9224/json/version >/dev/null
+          VTA_TEST_CDP=http://127.0.0.1:9224 node --test tests/*.test.mjs tests/*.test.js
+      - name: Build native web bundle
+        run: npm run native:build
+      - name: Build isolated test PWA
+        run: node scripts/build-test-pwa.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plantai-test-pwa
           path: _site
+          include-hidden-files: true
 
   deploy:
-    name: Deploy PWA
+    if: inputs.deploy && vars.PLANTAI_ISOLATION_CONFIRMED == 'true'
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
-      name: github-pages
+      name: plantai-test
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy to GitHub Pages
+      - uses: actions/download-artifact@v4
+        with:
+          name: plantai-test-pwa
+          path: _site
+      - uses: actions/configure-pages@v5
+        id: pages
+      - name: Verify configured origin is explicitly isolated
+        env:
+          ACTUAL_URL: ${{ steps.pages.outputs.base_url }}
+          TEST_ORIGIN: ${{ vars.PLANTAI_TEST_ORIGIN }}
+          PRODUCTION_ORIGIN: ${{ vars.PLANTAI_PRODUCTION_ORIGIN }}
+        run: |
+          node -e "const [actual,test,prod]=[process.env.ACTUAL_URL,process.env.TEST_ORIGIN,process.env.PRODUCTION_ORIGIN].map(x=>new URL(x)); if(actual.protocol!=='https:' || test.protocol!=='https:' || prod.protocol!=='https:' || actual.origin!==test.origin || test.origin===prod.origin) throw Error('Separate HTTPS test origin not confirmed');"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - uses: actions/deploy-pages@v4
         id: deployment
-        uses: actions/deploy-pages@v4

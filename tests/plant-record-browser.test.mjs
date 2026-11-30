@@ -12,7 +12,7 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
   const socket=new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{socket.onopen=resolve;socket.onerror=reject});
   let sequence=0,accept=false;
-  const pending=new Map(),errors=[],dialogs=[];
+  const pending=new Map(),errors=[],dialogs=[],firebaseRequests=[];
   const call=(method,params={})=>new Promise((resolve,reject)=>{
     const id=++sequence;
     pending.set(id,{resolve,reject});
@@ -29,6 +29,9 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
       call('Page.handleJavaScriptDialog',{accept}).catch(error=>errors.push(error.message));
     }else if(message.method==='Runtime.exceptionThrown'){
       errors.push(message.params.exceptionDetails.exception?.description||message.params.exceptionDetails.text);
+    }else if(message.method==='Network.requestWillBeSent'){
+      const url=message.params.request.url;
+      if((/https:\/\/(?:[^/]+\.)?(?:googleapis\.com|firebaseio\.com|firebaseapp\.com)\//.test(url)&&/firestore|identitytoolkit|firebase/i.test(url))||url.startsWith('https://www.gstatic.com/firebasejs/'))firebaseRequests.push(url);
     }
   };
   const evaluate=async expression=>{
@@ -270,13 +273,14 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     await call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
     await call('Page.reload',{ignoreCache:false});await sleep(4000);
     assert.ok(await evaluate(`document.querySelector('#mainContent').innerText.length>0`));
-    assert.ok(await evaluate(`(async()=> (await caches.keys()).includes('abwasser-rechner-v0.12.1-r14'))()`));
+    assert.ok(await evaluate(`(async()=> (await caches.keys()).includes('plantai-test-v0.12.1-r14'))()`));
     await evaluate(`document.querySelector('[data-global-view="today"]').click()`);await sleep(200);
     assert.equal(await evaluate(`document.querySelector('#dashboard h1')?.textContent`),'Übersicht');
     assert.ok(await evaluate(`!!document.querySelector('#dashboardSalesVolume [data-sales-period]')`));
     await evaluate(`document.querySelector('[data-primary-view="plants"]').click();document.querySelector('[data-open-plant]').click();document.querySelector('[data-plant-page="record"]').click()`);
     assert.equal(await evaluate(`document.querySelectorAll('.record-disclosure').length`),10);
     assert.deepEqual(errors,[]);
+    assert.deepEqual(firebaseRequests,[],'Firebase requests must remain disabled in the pilot');
   }finally{
     await call('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
     socket.close();

@@ -1,4 +1,4 @@
-import {FIREBASE_SDK_VERSION,firebaseConfig} from './firebase-config.js?v=0.11.0-alpha.42';
+import {FIREBASE_ENABLED,FIREBASE_SDK_VERSION,firebaseConfig} from './firebase-config.js?v=0.11.0-alpha.42';
 
 const BUILD='0.11.0-alpha.61-native-auth3';
 const MODE_KEY='vta-workspace-mode-v01';
@@ -472,6 +472,10 @@ async function loadFirebaseSdk(){
 }
 
 async function initializeFirebase({openLoginWhenReady=false,force=false}={}){
+  if(!FIREBASE_ENABLED){
+    useLocalFallback();
+    return;
+  }
   if(isDemo()){
     hideGate();
     updateDiagnostics({stage:'demo',authReady:false,authenticated:false,profileLoaded:false,role:'',offline:false,lastError:''});

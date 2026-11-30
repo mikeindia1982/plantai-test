@@ -1,4 +1,4 @@
-const CACHE_PREFIX='abwasser-rechner-';
+const CACHE_PREFIX='plantai-test-';
 const CACHE=`${CACHE_PREFIX}v0.12.1-r14`;
 const FILES=[
   "./",
@@ -56,11 +56,6 @@ const FILES=[
   "./js/plant-gps-summary.js?v=0.11.0-alpha.73-gps-summary1",
   "./js/firebase-config.js?v=0.11.0-alpha.42",
   "./js/firebase-auth.js?v=0.11.0-alpha.42",
-  "./js/firebase-auth-live.js?v=0.11.0-alpha.80-firebase-test-access1",
-  "./js/firebase-plant-migration.js?v=0.11.0-alpha.43",
-  "./js/firebase-task-sync.js?v=0.11.0-alpha.45",
-  "./js/firebase-task-global-view.js?v=0.11.0-alpha.54",
-  "./js/firebase-task-assignment-ui.js?v=0.11.0-alpha.47",
   "./js/sales-workspace-ui.js?v=0.11.0-alpha.52",
   "./js/sales-offers-ui.js?v=0.12.1-r7",
   "./js/field-sales-dashboard.js?v=0.12.1-r8",
@@ -129,13 +124,13 @@ self.addEventListener("fetch",event=>{
           caches.open(CACHE).then(cache=>cache.put("./index.html",copy));
           return response;
         })
-        .catch(()=>caches.match("./index.html"))
+        .catch(()=>caches.open(CACHE).then(cache=>cache.match("./index.html")))
     );
     return;
   }
 
   event.respondWith(
-    caches.match(event.request).then(cached=>{
+    caches.open(CACHE).then(cache=>cache.match(event.request)).then(cached=>{
       if(cached) return cached;
       return fetch(event.request).then(response=>{
         if(response.ok){

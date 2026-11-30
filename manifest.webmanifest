@@ -1,7 +1,9 @@
 {
-  "name": "VTA Copilot",
-  "short_name": "VTA Copilot",
+  "id": "./",
+  "name": "PlantAI by VTA – Test",
+  "short_name": "PlantAI Test",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#FFFFFF",
   "theme_color": "#006CA0",
