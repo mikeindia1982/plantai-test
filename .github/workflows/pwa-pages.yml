@@ -1,4 +1,5 @@
 name: PlantAI test PWA
+run-name: PlantAI test PWA · isolated deployment
 
 on:
   workflow_dispatch:
