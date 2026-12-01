@@ -36,8 +36,6 @@ jobs:
           done
           curl -fsS http://127.0.0.1:9224/json/version >/dev/null
           VTA_TEST_CDP=http://127.0.0.1:9224 node --test tests/*.test.mjs tests/*.test.js
-      - name: Build native web bundle
-        run: npm run native:build
       - name: Build isolated test PWA
         run: node scripts/build-test-pwa.mjs
       - uses: actions/upload-artifact@v4
