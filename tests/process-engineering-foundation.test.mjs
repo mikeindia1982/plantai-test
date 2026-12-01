@@ -21,6 +21,7 @@ test('plant record exposes procedure engineering with all calculator groups',asy
     assert.ok(app.includes(`"${id}"`),id);
   }
   assert.match(app,/data-process-calculator/);
+  assert.match(app,/group\.ids\.filter\(id=>!replacedCalculators\.has\(id\)\)/);
   assert.match(app,/Datenbasis dieser Anlage/);
 });
 

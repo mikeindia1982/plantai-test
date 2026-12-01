@@ -418,3 +418,19 @@ body .commercial-supply-metrics div { padding: var(--space-1) 0; border-radius: 
   .vta-bottom-navigation .vta-bottom-visit strong { color: #fff; }
   .vta-bottom-icon svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 }
+@media (max-width: 520px) {
+  .topbar-actions { flex-wrap: nowrap; gap: var(--space-2); }
+  .topbar-actions .sidebar-search { display: none; }
+  .topbar-plant { flex: 1 1 auto; }
+  .topbar-plant select { min-height: 48px; }
+  .process-engineering-intro, .process-data-basis { padding: var(--space-4) 0; }
+  .process-engineering-intro p { margin-bottom: 0; }
+  .process-engineering-group { gap: var(--space-2); padding: var(--space-4) 0; }
+  .process-group-heading p { margin: var(--space-1) 0 0; font-size: .9rem; line-height: 1.4; }
+  .process-calculator-list button { display: grid; grid-template-columns: minmax(0,1fr) 32px; min-height: 64px; padding: 12px 0; gap: var(--space-2); }
+  .process-calculator-list button span { min-width: 0; }
+  .process-calculator-list button strong { font-size: 1rem; line-height: 1.25; }
+  .process-calculator-list button small { display: -webkit-box; overflow: hidden; font-size: .85rem; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .process-calculator-list button b { display: grid; place-items: center; align-self: stretch; font-size: 0; }
+  .process-calculator-list button b::after { content: "›"; font-size: 1.75rem; font-weight: 500; line-height: 1; }
+}
