@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {
   DEMO_INTERNATIONAL_TERRITORIES,
   internationalTerritoryForFeature,
@@ -40,4 +41,33 @@ test('demo seed is versioned and includes plants in all pilot countries',()=>{
   assert.match(demoWorkspace,/target:30,existing:1/);
   assert.match(demoWorkspace,/target:16,existing:1/);
   assert.match(demoWorkspace,/target:18,existing:1/);
+});
+
+test('all populated demo inlet TS pairs use the same water-density approximation',()=>{
+  for(const path of ['../js/demo-workspace.js','../preview-alpha47/js/demo-workspace.js']){
+    const source=fs.readFileSync(new URL(path,import.meta.url),'utf8');
+    const start=source.indexOf('  function nowIso()');
+    const end=source.indexOf('  function reportFor(',start);
+    assert.ok(start>=0&&end>start,path);
+    const plants=runInNewContext(`${source.slice(start,end)}\nbuildDemoPlants()`);
+    const paired=plants.filter(plant=>plant.parameters?.sludgeTs&&plant.sludgeDewatering?.inletTsPercent);
+    assert.equal(paired.length,5,path);
+    for(const plant of paired){
+      assert.ok(Math.abs(Number(plant.parameters.sludgeTs)-10*Number(plant.sludgeDewatering.inletTsPercent))<1e-9,`${path}: ${plant.master.name}`);
+    }
+  }
+});
+
+test('existing current-version demo snapshot is reused rather than overwritten',()=>{
+  const start=demoWorkspace.indexOf('  function ensureDemoSnapshot()');
+  const end=demoWorkspace.indexOf('  function isDemo()',start);
+  assert.ok(start>=0&&end>start);
+  const saved={values:{'abwasser-plants-v07':'user-edited demo data'}};
+  const storage=new Map([['version','3']]);
+  const result=runInNewContext(`${demoWorkspace.slice(start,end)}\nensureDemoSnapshot()`,{
+    DEMO_VERSION_KEY:'version',DEMO_SNAPSHOT_KEY:'snapshot',DEMO_VERSION:'3',
+    localStorage:{getItem:key=>storage.get(key),setItem(){assert.fail('snapshot must not be overwritten');}},
+    readJson:()=>saved,seedSnapshot(){assert.fail('snapshot must not be regenerated');},saveSnapshot(){assert.fail('snapshot must not be saved');}
+  });
+  assert.equal(result,saved);
 });

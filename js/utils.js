@@ -17,6 +17,15 @@ export const number=(value,digits=3)=>new Intl.NumberFormat("de-DE",{maximumFrac
 export const money=value=>new Intl.NumberFormat("de-DE",{style:"currency",currency:"EUR"}).format(value);
 export const metric=(label,value)=>`<div class="metric"><small>${label}</small><strong>${value}</strong></div>`;
 export const hint=(title,text,kind="")=>`<div class="hint ${kind}"><h4>${title}</h4><p>${text}</p></div>`;
+export const dailyLoad=(flow,concentration)=>flow*concentration/1000;
+export const concentrationForLoad=(load,flow)=>load*1000/flow;
+export const flowForLoad=(load,concentration)=>load*1000/concentration;
+export const doseVolume=(flow,dose)=>flow*dose/1000;
+export const specificDose=(volume,flow)=>volume*1000/flow;
+export const costForMass=(mass,price)=>mass*price;
+export const volumeForMass=(mass,density)=>mass/density;
+export const volumePerHour=(volume,hours)=>volume/hours;
+export const tankDays=(stock,dailyUse)=>stock/dailyUse;
 
 export function numberField(id,label,unit,min=0,max=Infinity,value=""){
   return {type:"number",id,label,unit,min,max,value};

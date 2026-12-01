@@ -1,5 +1,5 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r14`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r14-process8`;
 const FILES=[
   "./",
   "./index.html",
@@ -79,6 +79,9 @@ const FILES=[
   "./js/qrcode-offline.js",
   "./js/utils.js",
   "./js/calculators.js",
+  "./js/calculation-prefill.js",
+  "./js/frachtbilanz-core.js",
+  "./js/frachtbilanz-ui.js",
   "./js/influent-dosing-calculator.js",
   "./js/product-dosing-profiles.js",
   "./js/chemistry.js",

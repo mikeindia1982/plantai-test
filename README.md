@@ -37,6 +37,13 @@ in diesem Browserprofil und darf nicht mit einem Profil mit echten Daten laufen:
 VTA_TEST_CDP=http://127.0.0.1:9224 node --test tests/plant-record-browser.test.mjs
 ```
 
+Der Layouttest für das Frachtbilanzmodul benötigt zusätzlich eine isolierte
+lokale Test-URL, deren Browserdaten verändert werden dürfen:
+
+```bash
+VTA_TEST_CDP=http://127.0.0.1:9224 VTA_LAYOUT_TEST_URL=http://127.0.0.1:5501/ node --test tests/fracht-layout-browser.test.mjs
+```
+
 Offener Punkt für 0.12.2: Die lokale Datei `js/vendor/pdfjs/pdf.min.mjs` fehlt.
 Die PDF-Anzeige nutzt online einen CDN-Fallback und offline gegebenenfalls die
 browserabhängige native PDF-Darstellung; die Offline-Anzeige ist deshalb nicht

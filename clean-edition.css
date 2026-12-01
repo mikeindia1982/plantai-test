@@ -343,6 +343,22 @@ body .commercial-supply-metrics div { padding: var(--space-1) 0; border-radius: 
 .visits-ui-tabs { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--surface); }
 .visits-ui-tabs button { min-height: 44px; border-radius: var(--radius-small); }
 .product-card dl div { background: transparent; border-radius: 0; padding: var(--space-1) 0; }
+.process-engineering-intro { display: flex; justify-content: space-between; gap: var(--space-5); align-items: end; padding: var(--space-5) 0; border-bottom: 1px solid var(--line); }
+.process-engineering-intro h2, .process-engineering-group h3, .process-data-basis h3 { margin: 0; }
+.process-engineering-intro p, .process-engineering-group p { color: var(--muted); }
+.process-data-basis { padding: var(--space-5) 0; border-bottom: 1px solid var(--line); }
+.process-data-basis dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: var(--space-3); margin: var(--space-3) 0 0; }
+.process-data-basis dl div { display: grid; gap: var(--space-1); }
+.process-data-basis dt { color: var(--muted); font-size: .8rem; }
+.process-data-basis dd { margin: 0; font-weight: 700; }
+.process-engineering-groups { display: grid; gap: 0; }
+.process-engineering-group { display: grid; grid-template-columns: minmax(190px,.65fr) minmax(0,1.35fr); gap: var(--space-6); padding: var(--space-5) 0; border-bottom: 1px solid var(--line); }
+.process-calculator-list { display: grid; gap: 0; }
+.process-calculator-list button { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); width: 100%; min-height: 56px; padding: var(--space-2); border: 0; border-bottom: 1px solid var(--line); background: var(--surface); color: var(--text); text-align: left; }
+.process-calculator-list button:hover { background: var(--surface-soft); }
+.process-calculator-list button span { display: grid; gap: 3px; }
+.process-calculator-list button small { color: var(--muted); }
+.process-calculator-list button b { color: var(--primary); font-size: .8rem; }
 
 @media (min-width: 1051px) {
   .sidebar-toggle { display: inline-grid; place-items: center; }
@@ -364,6 +380,7 @@ body .commercial-supply-metrics div { padding: var(--space-1) 0; border-radius: 
   .sidebar-close { color: var(--text); }
 }
 @media (max-width: 700px) {
+  .process-engineering-intro, .process-engineering-group { grid-template-columns: 1fr; flex-direction: column; align-items: stretch; gap: var(--space-3); }
   .topbar { flex-wrap: wrap; min-height: 60px; padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
   .topbar-left { flex: 1 0 100%; width: 100%; }
   .topbar-actions { flex: 1 0 100%; width: 100%; justify-content: flex-end; }

@@ -64,7 +64,7 @@ function render(workspace){
           <label>Zulaufmenge pro Tag<div class="influent-dose-input"><input name="q" type="number" min="0" step="any" inputmode="decimal" value="${esc(initialFlow)}" required><span>m³/d</span></div></label>
           <label>Dosierung<div class="influent-dose-input"><input name="ppm" type="number" min="0" step="any" inputmode="decimal" placeholder="z. B. 15" required><span>ppm</span></div></label>
         </div>
-        <p class="influent-dose-note">Für Wasser gilt näherungsweise: 1 ppm = 1 mg/L = 1 g/m³.</p>
+        <p class="influent-dose-note">Auf Wasserbasis gilt näherungsweise: 1 ppm = 1 mg/l = 1 g/m³. Bei Dosierbezug „Wirkstoff“ sind dies mg/l Wirkstoff; bei „Handelsprodukt“ mg/l Produkt.</p>
       </section>
 
       <section class="influent-dose-section">

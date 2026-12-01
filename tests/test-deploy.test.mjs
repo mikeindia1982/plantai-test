@@ -9,6 +9,9 @@ test('pilot disables production Firebase in web and native runtimes',async()=>{
   assert.equal(FIREBASE_ENABLED,false);
   assert.deepEqual(firebaseConfig,{});
   const html=await read('index.html');
+  assert.match(html,/<body data-cloud-mode="disabled">/);
+  assert.match(html,/id="firebaseAuthGate"[^>]* hidden/);
+  assert.doesNotMatch(html,/<div class="app-layout" inert>/);
   for(const name of ['firebase-plant-migration','firebase-task-sync','firebase-task-global-view','firebase-task-assignment-ui'])
     assert.doesNotMatch(html,new RegExp(`<script[^>]+src="js/${name}\\.js`));
   assert.match(await read('js/native-firebase-auth.js'),/if\(!FIREBASE_ENABLED\)\{\s*useLocalFallback\(\)/);

@@ -1,5 +1,7 @@
 import {$,$$} from "./utils.js";
-import {calculators} from "./calculators.js";
+import {calculators as individualCalculators} from "./calculators.js";
+import {renderFrachtbilanz} from "./frachtbilanz-ui.js";
+import {prefillValuesForCalculator} from "./calculation-prefill.js";
 import {documentRepository} from "./repositories/document-repository.js";
 import {recentAudit} from "./services/audit-service.js";
 import {operatorLookupService} from "./services/operator-lookup-service.js";
@@ -10,6 +12,10 @@ import {renderPlantRecordSections} from "./plant-record.js?v=0.12.1-r4";
 import * as requestModule from "./product-requests.js";
 import {renderTenderRadarPage,getTenderUnreadCount} from "./tenders/tender-radar-ui.js";
 import {tenderScanService} from "./tenders/services/tender-scan-service.js";
+
+const calculators=[{id:"frachtbilanz",category:"Phosphor & Chemie",name:"Frachtbilanz & Fällmitteloptimierung",short:"Gemeinsame Frachtbilanz, Soll-Ist-Bewertung und Produktvergleich.",render:renderFrachtbilanz},...individualCalculators];
+const replacedCalculators=new Set(["load","concentration","precipitation","dose","tank","cost"]);
+const visibleCalculators=calculators.filter(item=>!replacedCalculators.has(item.id));
 
 const VERSION="0.12.1";
 const STORAGE_FAVORITES="abwasser-favorites-v07";
@@ -424,6 +430,7 @@ function createBuiltInDemoPlant(){
       name:"VTA Testanlage Musterstadt",internalNumber:"DEMO-001",type:"municipal",mainProcess:"activated-sludge",
       processStages:["screening","grit-grease","pre-denitrification","nitrification","simultaneous-precipitation","secondary-clarification","sludge-dewatering"]
     },
+    parameters:{flow:"2400",pOut:"1.8",pTarget:"0.8",cakeTs:"25",polymer:"7",precipitantPrice:"380"},
     address:{street:"Musterstraße 1",postalCode:"12345",city:"Musterstadt",country:"Deutschland",latitude:"51.1657",longitude:"10.4515"},
     access:{parking:"Besucherparkplatz vor dem Betriebsgebäude",gate:"Haupttor",registration:"Im Betriebsgebäude beim Betriebsleiter anmelden"},
     operator:{name:"Zweckverband Musterwasser",customerNumber:"DEMO-KD-001",phone:"+49 30 12345678",email:"demo-betreiber@example.com"},
@@ -450,12 +457,19 @@ function createBuiltInDemoPlant(){
   });
 }
 function ensureBuiltInDemoPlant(){
-  const existing=plants.some(plant=>plant.id===BUILT_IN_DEMO_PLANT_ID);
-  if(existing)return;
+  const existing=plants.find(plant=>plant.id===BUILT_IN_DEMO_PLANT_ID);
+  if(existing){
+    if(!String(existing.parameters?.precipitantPrice??"").trim()){
+      existing.parameters=existing.parameters||{};
+      existing.parameters.precipitantPrice="380";
+      savePlants({builtInDemoOnly:true});
+    }
+    return;
+  }
   const demoPlant=createBuiltInDemoPlant();
   plants.push(demoPlant);
   if(!activePlantId||!plants.some(p=>p.id===activePlantId))activePlantId=demoPlant.id;
-  savePlants();
+  savePlants({builtInDemoOnly:true});
 }
 
 
@@ -812,7 +826,7 @@ const state={
 let isRestoringHistoryNavigation=false;
 let historyNavigationInitialized=false;
 
-const categories=[...new Set(calculators.map(item=>item.category))];
+const categories=[...new Set(visibleCalculators.map(item=>item.category))];
 const workspace=$("#workspace");
 const cards=$("#calculatorCards");
 const menu=$("#categoryMenu");
@@ -825,10 +839,20 @@ function loadPlants(){
     return Array.isArray(parsed)?parsed.map(normalizePlant):[];
   }catch{return []}
 }
-function savePlants(){
+function savePlants({builtInDemoOnly=false}={}){
   try{
-    const payload=JSON.stringify(plants);
     const previous=localStorage.getItem(STORAGE_PLANTS);
+    let savedPlants=plants;
+    if(builtInDemoOnly){
+      savedPlants=JSON.parse(previous||"[]");
+      if(!Array.isArray(savedPlants))throw new Error("Anlagendaten sind ungültig");
+      const demo=plants.find(plant=>plant.id===BUILT_IN_DEMO_PLANT_ID);
+      if(!demo)throw new Error("Testanlage nicht gefunden");
+      const index=savedPlants.findIndex(plant=>plant.id===BUILT_IN_DEMO_PLANT_ID);
+      if(index<0)savedPlants.push(demo);
+      else savedPlants[index]={...savedPlants[index],parameters:{...savedPlants[index].parameters,precipitantPrice:demo.parameters.precipitantPrice}};
+    }
+    const payload=JSON.stringify(savedPlants);
     if(previous)localStorage.setItem(STORAGE_BACKUP,previous);
     localStorage.setItem(STORAGE_PLANTS,payload);
     if(localStorage.getItem(STORAGE_PLANTS)!==payload)throw new Error("Speicherprüfung fehlgeschlagen");
@@ -1146,13 +1170,13 @@ function enableDecimalInputs(root=document){
 function persistMenu(){localStorage.setItem(STORAGE_MENU,JSON.stringify([...state.openCategories]))}
 function filtered(){
   const query=state.query.trim().toLowerCase();
-  return calculators.filter(item=>
+  return visibleCalculators.filter(item=>
     (!state.category||item.category===state.category)&&
     (!state.favoritesOnly||state.favorites.has(item.id))&&
     (!query||`${item.name} ${item.short} ${item.category}`.toLowerCase().includes(query))
   );
 }
-function categoryCount(category){return calculators.filter(item=>item.category===category).length}
+function categoryCount(category){return visibleCalculators.filter(item=>item.category===category).length}
 function renderPlantSelector(){
   const select=$("#activePlantSelect");
   select.innerHTML=plants.length
@@ -1209,7 +1233,7 @@ function toggleFavorite(id){
 }
 function renderCards(){
   const list=filtered();
-  count.textContent=`${list.length} von ${calculators.length}`;
+  count.textContent=`${list.length} von ${visibleCalculators.length}`;
   cards.innerHTML=list.length?list.map(item=>`<article class="calculator-card ${state.selected===item.id?"active":""}" data-id="${item.id}" role="button" tabindex="0">
     <span class="category">${item.category}</span>
     <button type="button" class="favorite ${state.favorites.has(item.id)?"active":""}" data-favorite="${item.id}">★</button>
@@ -1229,9 +1253,12 @@ function setView(view){
   state.view=view;
   $("#dashboard").classList.toggle("hidden",view!=="dashboard");
   $("#calculatorView").classList.toggle("hidden",view!=="calculators");
+  const moduleFocus=view==="calculators"&&state.selected==="frachtbilanz";
+  $("#calculatorView").classList.toggle("module-focus",moduleFocus);
+  $("#mainContent").classList.toggle("module-focus",moduleFocus);
   const applicationVisible=["plants","plantForm","plantDashboard","limits","traffic","profile","profileForm","product-editor","product-detail","product-import"].includes(view)||view.startsWith("global-");
   appView.classList.toggle("hidden",!applicationVisible);
-  $("#printButton").classList.toggle("hidden",view!=="calculators"||!state.selected);
+  $("#printButton").classList.toggle("hidden",view!=="calculators"||!state.selected||moduleFocus);
   updatePrimaryNavigation();
   syncBrowserHistory(view);
 }
@@ -1323,7 +1350,7 @@ function showCategory(category){
 function showAllCalculators(){
   state.category=null;state.favoritesOnly=false;state.selected=null;state.query="";
   $("#searchInput").value="";$("#favoriteFilter").textContent="★ Favoriten";setView("calculators");
-  $("#catalogEyebrow").textContent="Werkzeuge";$("#catalogTitle").textContent="Alle Rechner";
+  $("#catalogEyebrow").textContent="Verfahrenstechnik";$("#catalogTitle").textContent="Alle Rechner";
   $("#catalogDescription").textContent="Alle verfügbaren Rechner, gegliedert nach Fachgebiet.";
   workspace.innerHTML=`<div class="empty-state"><h2>Rechner auswählen</h2><p>Wähle ein Werkzeug aus den Karten.</p></div>`;
   setBreadcrumb("Alle Rechner");renderCards();renderCategoryMenu();
@@ -1351,21 +1378,57 @@ function selectCalculator(id){
   $("#catalogEyebrow").textContent="Kategorie";$("#catalogTitle").textContent=calculator.category;
   $("#catalogDescription").textContent=meta.description||"Verfügbare Rechner";
   setBreadcrumb(`${calculator.category} › ${calculator.name}`);renderCards();renderCategoryMenu();
-  calculator.render(workspace);injectProfileHelper(workspace);
-  $("#printButton").classList.remove("hidden");
+  if(calculator.id==="frachtbilanz")calculator.render(workspace,activePlant(),{onBack:()=>showAllCalculators()});
+  else{calculator.render(workspace,activePlant());injectProfileHelper(workspace,calculator.id);}
   if(innerWidth<1051)workspace.scrollIntoView({behavior:"smooth",block:"start"});
 }
-function injectProfileHelper(container){
+function applyPlantPrefill(container,calculatorId,plant,{replaceDefaults=false}={}){
+  const applied=[];
+  for(const entry of prefillValuesForCalculator(calculatorId,plant)){
+    const input=container.querySelector(`#field-${CSS.escape(entry.fieldId)}`);
+    if(!input||(!replaceDefaults&&String(input.value??'').trim()))continue;
+    input.value=String(entry.value).replace('.',',');
+    input.dataset.plantSource=entry.sourceKey;
+    const label=input.closest('.field-label');
+    label?.classList.add('plant-prefilled-field');
+    if(calculatorId==="precipitation"&&entry.fieldId==="price"&&label){
+      const [sourceUnit,targetUnit]=entry.note.split(' → ');
+      const note=label.querySelector('.plant-price-source')||document.createElement('small');
+      note.className='plant-price-source';
+      note.textContent=`Aus Anlagenakte: ${String(plant.parameters[entry.sourceKey]).trim().replace('.',',')} ${sourceUnit} → ${input.value} ${targetUnit}`;
+      if(!note.parentNode)label.append(note);
+      input.addEventListener('input',()=>{
+        note.remove();
+        label.classList.remove('plant-prefilled-field');
+        delete input.dataset.plantSource;
+      },{once:true});
+    }
+    applied.push(entry);
+  }
+  return applied;
+}
+function injectProfileHelper(container,calculatorId){
   const plant=activePlant();if(!plant)return;
   const header=container.querySelector("h2");
   if(!header)return;
+  const applied=applyPlantPrefill(container,calculatorId,plant,{replaceDefaults:true});
   const box=document.createElement("div");
   box.className="profile-helper";
   box.innerHTML=`<strong>Aktive Anlage: ${esc(plant.master.name||"Unbenannte Anlage")}</strong>
-    <span>Profilwerte stehen zentral zur Verfügung. Eine automatische Feldzuordnung wird schrittweise je Rechner ergänzt.</span>
-    <button type="button">Anlagenprofil öffnen</button>`;
-  box.querySelector("button").onclick=()=>showPlantDashboard();
+    <span>${applied.length?`${applied.length} Anlagenwert${applied.length===1?' wurde':'e wurden'} übernommen: ${applied.map(entry=>`${esc(entry.sourceLabel)}${entry.note?` (${esc(entry.note)})`:''}`).join(', ')}.`:'Für diesen Rechner sind keine passenden freien Eingabefelder belegt worden.'} Alle Werte bleiben editierbar.</span>
+    <div><button type="button" data-prefill-repeat>Freie Felder übernehmen</button><button type="button" data-prefill-open>Anlagenprofil öffnen</button></div>`;
+  box.querySelector('[data-prefill-repeat]').onclick=()=>{
+    const repeated=applyPlantPrefill(container,calculatorId,plant);
+    box.querySelector('span').textContent=repeated.length?`${repeated.length} freie Felder wurden aus der Anlagenakte übernommen.`:'Keine weiteren freien Felder verfügbar.';
+  };
+  box.querySelector('[data-prefill-open]').onclick=()=>showPlantDashboard("process-engineering");
   header.insertAdjacentElement("afterend",box);
+  const reset=container.querySelector("#resetForm");
+  const resetCalculator=reset?.onclick;
+  if(resetCalculator)reset.onclick=event=>{
+    resetCalculator.call(reset,event);
+    injectProfileHelper(container,calculatorId);
+  };
 }
 function quickCard({icon,title,text,action,label,status}){
   return `<article class="dashboard-card ${status==="planned"?"planned":""}">
@@ -3755,7 +3818,7 @@ function plantHeader(plant){
   </section>`;
 }
 function plantPageNavigation(active){
-  const pages=[["overview","Übersicht"],["record","Akte"],["technology","Technik"],["visits","Einsätze"],["sales","Vertrieb"],["tasks","Aufgaben"]];
+  const pages=[["overview","Übersicht"],["record","Akte"],["technology","Technik"],["process-engineering","Verfahrenstechnik"],["visits","Einsätze"],["sales","Vertrieb"],["tasks","Aufgaben"]];
   return `<nav class="plant-subnav" aria-label="Bereiche der Anlagenakte">${pages.map(([id,label],i)=>`<button type="button" data-plant-page="${id}" class="${active===id?'active':''} ${i>3?'plant-subnav-more':''}">${label}</button>`).join('')}</nav>`;
 }
 function formatShortDate(value){
@@ -3810,9 +3873,26 @@ function renderPlantMasterDataSummary(plant){
   </div></section>`;
 }
 function renderPlantTechnologyPage(plant){
-  return `<details class="technical-disclosure" open><summary>Technische Komponenten</summary>${renderTechnicalAssets(plant)}</details><details class="technical-disclosure"><summary>Bewertung</summary>${renderTrafficSummary(plant)}</details><details class="technical-disclosure"><summary>Betriebswerte</summary>${renderOperationsDataSection(plant)}</details>
-  <section class="dashboard-section"><div class="section-heading"><div><p class="eyebrow">Kontextbezogene Werkzeuge</p><h2>Berechnungen für diese Anlage</h2><p class="form-note">Technik ohne Ampelansicht: Fokus auf Komponenten, Prüfstatus und Angebotschancen.</p></div></div>
-  <div class="dashboard-grid">${["Phosphor","Biologie","Schlammentwässerung","Wirtschaftlichkeit"].map(category=>{const meta=categoryMeta[category];return quickCard({icon:meta.icon,title:category,text:meta.description,action:category,label:"Rechner öffnen"})}).join("")}</div></section>`;
+  return `<details class="technical-disclosure" open><summary>Technische Komponenten</summary>${renderTechnicalAssets(plant)}</details><details class="technical-disclosure"><summary>Bewertung</summary>${renderTrafficSummary(plant)}</details><details class="technical-disclosure"><summary>Betriebswerte</summary>${renderOperationsDataSection(plant)}</details>`;
+}
+const processEngineeringGroups=[
+  {title:"Zulauf & Hydraulik",description:"Frachten, Konzentrationen und Aufenthaltszeiten.",ids:["load","concentration","hrt"]},
+  {title:"Biologie",description:"Biomasse, Schlammalter und Absetzverhalten.",ids:["loading","sludge-age","svi"]},
+  {title:"Phosphor & Chemie",description:"Fällmittel, Dosierströme und Produktbedarf.",ids:["frachtbilanz","precipitation","influent-dosing","dose","tank","cost"]},
+  {title:"Schlammentwässerung",description:"Durchsatz, Rückhalt, Polymer, Kuchenmenge und Kosten.",ids:["dw-throughput","dw-cake","dw-retention","dw-polymer","dw-disposal","dw-compare"]}
+];
+function renderPlantProcessEngineeringPage(plant){
+  const parameters=plant.parameters||{};
+  const available=[
+    ["Volumenstrom",parameters.flow,"m³/d"],
+    ["Pges Ablauf",parameters.pOut,"mg/l"],
+    ["SVI",parameters.svi,"ml/g"],
+    ["Kuchen-TS",parameters.cakeTs,"%"],
+    ["Polymerverbrauch",parameters.polymer,"kg/t TS"]
+  ].filter(([,value])=>String(value??"").trim());
+  return `<section class="process-engineering-intro"><div><p class="eyebrow">Anlagenbezogene Verfahrenstechnik</p><h2>Berechnen, vergleichen und dokumentieren</h2><p>Die Rechner verwenden denselben zentralen Berechnungskern wie die Schnellberechnung. Vorhandene Betriebswerte der Anlage werden als Datenbasis sichtbar gemacht.</p></div><button type="button" class="button secondary" data-process-all>Alle Rechner öffnen</button></section>
+  <section class="process-data-basis"><div class="section-heading"><div><h3>Datenbasis dieser Anlage</h3><p class="form-note">Die automatische Feldzuordnung wird je Rechner schrittweise ergänzt.</p></div><button type="button" class="button secondary" data-process-edit>Betriebswerte bearbeiten</button></div>${available.length?`<dl>${available.map(([label,value,unit])=>`<div><dt>${label}</dt><dd>${esc(value)} ${unit}</dd></div>`).join("")}</dl>`:`<div class="empty-panel compact"><p>Noch keine zentralen Betriebswerte hinterlegt.</p></div>`}</section>
+  <div class="process-engineering-groups">${processEngineeringGroups.map(group=>`<section class="process-engineering-group"><div><h3>${group.title}</h3><p>${group.description}</p></div><div class="process-calculator-list">${group.ids.map(id=>{const item=calculators.find(calculator=>calculator.id===id);return item?`<button type="button" data-process-calculator="${item.id}"><span><strong>${item.name}</strong><small>${item.short}</small></span><b>Öffnen</b></button>`:""}).join("")}</div></section>`).join("")}</div>`;
 }
 function requestProductFilterOptions(query="",productType=""){
   const q=String(query||"").trim().toLowerCase();
@@ -4233,14 +4313,14 @@ function renderPlantSystemPage(plant){
   <article class="release-notes"><h2>Release Notes 0.9.1a</h2><h3>Neu</h3><ul><li>Unterseiten für Übersicht, Technik, Einsätze, Vertrieb, Aufgaben und Akte</li><li>Persistente Anlagen-Navigation mit mobilem horizontalem Scrollen</li><li>Info-&-System-Bereich mit Copyright und Datenschutz</li></ul><h3>Verbessert</h3><ul><li>Deutlich kürzere Seiten und weniger Scrollen</li><li>Klare Trennung von Überblick, Bearbeitung und Historie</li><li>Vorbereitung für Dokumenten- und Produktbibliothek</li></ul></article></section>`;
 }
 function renderPlantPage(plant,page){
-  const renderers={overview:renderPlantOverviewPage,technology:renderPlantTechnologyPage,visits:renderPlantVisitsPage,sales:renderPlantSalesPage,tasks:renderPlantTasksPage,record:plant=>renderPlantRecordSections(plant,{processLabel,processStageLabels})};
+  const renderers={overview:renderPlantOverviewPage,technology:renderPlantTechnologyPage,"process-engineering":renderPlantProcessEngineeringPage,visits:renderPlantVisitsPage,sales:renderPlantSalesPage,tasks:renderPlantTasksPage,record:plant=>renderPlantRecordSections(plant,{processLabel,processStageLabels})};
   return (renderers[page]||renderers.overview)(plant);
 }
 function showPlantDashboard(page){
   const plant=activePlant();if(!plant)return showPlantForm();
   const createdTankFollowUps=ensureTankOfferFollowUps(plant);
   if(createdTankFollowUps) savePlants();
-  const valid=new Set(["overview","technology","visits","sales","tasks","record"]);
+  const valid=new Set(["overview","technology","process-engineering","visits","sales","tasks","record"]);
   const storedPage=localStorage.getItem(STORAGE_PLANT_PAGE);
   page=valid.has(page)?page:(valid.has(storedPage)?storedPage:"overview");
   localStorage.setItem(STORAGE_PLANT_PAGE,page);
@@ -4248,6 +4328,9 @@ function showPlantDashboard(page){
   appView.innerHTML=`${plantHeader(plant)}${plantPageNavigation(page)}<div class="plant-page" data-current-page="${page}">${renderPlantPage(plant,page)}</div>`;
   $$('[data-plant-page]').forEach(b=>b.onclick=()=>showPlantDashboard(b.dataset.plantPage));
   $$('[data-jump-page]').forEach(b=>b.onclick=()=>showPlantDashboard(b.dataset.jumpPage));
+  $$('[data-process-calculator]').forEach(button=>button.onclick=()=>selectCalculator(button.dataset.processCalculator));
+  $('[data-process-all]')?.addEventListener('click',showAllCalculators);
+  $('[data-process-edit]')?.addEventListener('click',()=>showPlantForm(plant.id));
   $$('[data-edit-record]').forEach(button=>button.onclick=()=>{
     const section=button.dataset.editRecord;
     if(section==="sludgeDewatering")return showDewateringForm();

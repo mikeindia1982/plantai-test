@@ -273,7 +273,7 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     await call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
     await call('Page.reload',{ignoreCache:false});await sleep(4000);
     assert.ok(await evaluate(`document.querySelector('#mainContent').innerText.length>0`));
-    assert.ok(await evaluate(`(async()=> (await caches.keys()).includes('plantai-test-v0.12.1-r14'))()`));
+    assert.ok(await evaluate(`(async()=> (await caches.keys()).includes('plantai-test-v0.12.1-r14-process8'))()`));
     await evaluate(`document.querySelector('[data-global-view="today"]').click()`);await sleep(200);
     assert.equal(await evaluate(`document.querySelector('#dashboard h1')?.textContent`),'Übersicht');
     assert.ok(await evaluate(`!!document.querySelector('#dashboardSalesVolume [data-sales-period]')`));

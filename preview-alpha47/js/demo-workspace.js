@@ -125,7 +125,7 @@
       access:{parking:'Besucherparkplätze am Betriebsgebäude',gate:'Haupttor mit Klingel',accessCode:'DEMO',openingHours:'Mo–Fr 07:00–16:00',registration:'Beim Betriebsleiter im Betriebsgebäude anmelden',ppe:'Sicherheitsschuhe, Warnweste, Schutzbrille',truckAccess:'Tankzugzufahrt über Nordtor, Wendemöglichkeit vorhanden',deliveryNotes:'Vor Anlieferung telefonisch anmelden',siteNotes:'Fotografieren nach Rücksprache erlaubt.'},
       operatorLookup:{status:'found',provider:'demo',checkedAt:nowIso(),coordinates:`${lat},${long}`,error:'',found:true},
       contacts:[],visits:[],dosingSystems:[],tankSystems:[],actions:[],communications:[],
-      parameters:{flow:'',pIn:'',pOut:'',pTarget:'0.8',nh4Out:'',basinVolume:'',mlss:'',svi:'',sludgeAge:'',sludgeFlow:'',sludgeTs:'',cakeTs:'',retention:'',polymer:'',disposalPrice:'115',precipitantPrice:'0.38',operatingDays:'365'}
+      parameters:{flow:'',pIn:'',pOut:'',pTarget:'0.8',nh4Out:'',basinVolume:'',mlss:'',svi:'',sludgeAge:'',sludgeFlow:'',sludgeTs:'',cakeTs:'',retention:'',polymer:'',disposalPrice:'115',precipitantPrice:'380',operatingDays:'365'}
     };
   }
   function buildDemoPlants(){
@@ -133,7 +133,7 @@
     p1.master.processStages=['screening','grit-grease','primary-clarification','pre-denitrification','nitrification','simultaneous-precipitation','secondary-clarification','sludge-digestion','sludge-dewatering'];
     p1.operator=operator('Abwasserverband Lindenstadt','DEMO-KD-101','Lindenstadt');
     p1.contacts=[contact('Anna Muster','Betriebsleiterin','anna.muster@example.com','+49 170 5550201'),contact('Jonas Beispiel','Elektromeister','jonas.beispiel@example.com','+49 170 5550202')];
-    p1.parameters={...p1.parameters,flow:'6200',pIn:'7.1',pOut:'0.72',nh4Out:'1.4',basinVolume:'11800',mlss:'3.6',svi:'118',sludgeAge:'15',sludgeFlow:'95',sludgeTs:'2.8',cakeTs:'27.2',retention:'97.5',polymer:'7.8'};
+    p1.parameters={...p1.parameters,flow:'6200',pIn:'7.1',pOut:'0.72',nh4Out:'1.4',basinVolume:'11800',mlss:'3.6',svi:'118',sludgeAge:'15',sludgeFlow:'95',sludgeTs:'28',cakeTs:'27.2',retention:'97.5',polymer:'7.8'};
     p1.sludgeDewatering=dewatering('screw-press','Demo Maschinenbau','SP-220',2022,9.5,2.8,27.2,7.8);
     p1.tankSystems=[tank('vta-demo-tank-101','PAC-Lagertank','PAC',22000,2020),tank('vta-demo-tank-102','Polymer-Vorrat','Flüssigpolymer',5000,2022)];
     p1.dosingSystems=[dosing('vta-demo-dose-101','Phosphatfällung','precipitant','PAC Demo 18',140,'Zulaufmenge / P-Wert'),dosing('vta-demo-dose-102','Polymerdosierung Entwässerung','polymer','Polymer Demo P-42',45,'Schlammdurchsatz')];
@@ -147,7 +147,7 @@
     p2.master.processStages=['screening','grit-grease','intermittent-aeration','biological-p-removal','simultaneous-precipitation','sludge-dewatering'];
     p2.operator=operator('Kommunalbetriebe Seeblick','DEMO-KD-102','Seeblick');
     p2.contacts=[contact('Tobias Beispiel','Abwassermeister','tobias.beispiel@example.com','+49 170 5550301')];
-    p2.parameters={...p2.parameters,flow:'2450',pIn:'6.4',pOut:'0.58',nh4Out:'0.9',basinVolume:'4800',mlss:'4.1',svi:'104',sludgeAge:'19',sludgeFlow:'42',sludgeTs:'3.1',cakeTs:'25.4',retention:'96.8',polymer:'8.6'};
+    p2.parameters={...p2.parameters,flow:'2450',pIn:'6.4',pOut:'0.58',nh4Out:'0.9',basinVolume:'4800',mlss:'4.1',svi:'104',sludgeAge:'19',sludgeFlow:'42',sludgeTs:'31',cakeTs:'25.4',retention:'96.8',polymer:'8.6'};
     p2.sludgeDewatering=dewatering('centrifuge','Demo Separation','C-300',2019,7.2,3.1,25.4,8.6);
     p2.tankSystems=[tank('vta-demo-tank-201','Fällmitteltank','Eisen(III)-chlorid',16000,2017,'GFK')];
     p2.dosingSystems=[dosing('vta-demo-dose-201','SBR-Fällmitteldosierung','precipitant','FeCl3 Demo',95,'SBR-Zyklus / P-Wert')];
@@ -160,7 +160,7 @@
     p3.master.processStages=['screening','grit-grease','pre-denitrification','nitrification','ultrafiltration','activated-carbon','sludge-dewatering'];
     p3.operator=operator('Wasserwerke Bergtal','DEMO-KD-103','Bergtal');
     p3.contacts=[contact('Sophie Muster','Betriebsingenieurin','sophie.muster@example.com','+49 170 5550401'),contact('Felix Demo','Schichtleiter','felix.demo@example.com','+49 170 5550402')];
-    p3.parameters={...p3.parameters,flow:'3900',pIn:'5.8',pOut:'0.42',nh4Out:'0.4',basinVolume:'7200',mlss:'7.8',svi:'92',sludgeAge:'24',sludgeFlow:'68',sludgeTs:'3.5',cakeTs:'29.1',retention:'98.2',polymer:'6.9'};
+    p3.parameters={...p3.parameters,flow:'3900',pIn:'5.8',pOut:'0.42',nh4Out:'0.4',basinVolume:'7200',mlss:'7.8',svi:'92',sludgeAge:'24',sludgeFlow:'68',sludgeTs:'35',cakeTs:'29.1',retention:'98.2',polymer:'6.9'};
     p3.sludgeDewatering=dewatering('filter-press','Demo Pressentechnik','FP-450',2021,5.5,3.5,29.1,6.9);
     p3.tankSystems=[tank('vta-demo-tank-301','Kohlenstoffquelle','Kohlenstoffquelle',12000,2021),tank('vta-demo-tank-302','Reinigungschemie MBR','Citronensäure',8000,2021)];
     p3.dosingSystems=[dosing('vta-demo-dose-301','Externe C-Quelle','carbon','Carbon Demo C-12',75,'NO3-N'),dosing('vta-demo-dose-302','MBR-Reinigung','other','CIP Demo',60,'Reinigungsprogramm')];
@@ -173,7 +173,7 @@
     p4.master.processStages=['screening','primary-clarification','simultaneous-precipitation','nitrification','secondary-clarification','sludge-dewatering'];
     p4.operator={...operator('Demo Food Processing GmbH','DEMO-KD-104','Industriepark West'),legalForm:'GmbH',association:'',owner:'Demo Holding GmbH',operatingCompany:'Demo Food Processing GmbH'};
     p4.contacts=[contact('Miriam Beispiel','Umweltmanagerin','miriam.beispiel@example.com','+49 170 5550501'),contact('Nico Muster','Technischer Leiter','nico.muster@example.com','+49 170 5550502')];
-    p4.parameters={...p4.parameters,flow:'1800',pIn:'12.5',pOut:'0.88',nh4Out:'2.1',basinVolume:'3600',mlss:'4.8',svi:'136',sludgeAge:'13',sludgeFlow:'58',sludgeTs:'4.2',cakeTs:'31.0',retention:'98.7',polymer:'9.2'};
+    p4.parameters={...p4.parameters,flow:'1800',pIn:'12.5',pOut:'0.88',nh4Out:'2.1',basinVolume:'3600',mlss:'4.8',svi:'136',sludgeAge:'13',sludgeFlow:'58',sludgeTs:'42',cakeTs:'31.0',retention:'98.7',polymer:'9.2'};
     p4.sludgeDewatering=dewatering('belt-press','Demo Filtration','BP-600',2018,10.0,4.2,31.0,9.2);
     p4.tankSystems=[tank('vta-demo-tank-401','Koagulant','PAC',18000,2019),tank('vta-demo-tank-402','Neutralisation','Natronlauge',12000,2020)];
     p4.dosingSystems=[dosing('vta-demo-dose-401','DAF-Koagulant','precipitant','PAC Demo Industrial',180,'Trübung / Durchfluss'),dosing('vta-demo-dose-402','pH-Regelung','neutralization','NaOH Demo 25%',120,'pH')];
@@ -185,7 +185,7 @@
     p5.master.processStages=['screening','grit-grease','nitrification','simultaneous-precipitation','secondary-clarification','sludge-dewatering'];
     p5.operator=operator('Gemeindewerke Sonnenfeld','DEMO-KD-105','Sonnenfeld');
     p5.contacts=[contact('Daniel Demo','Klärwärter','daniel.demo@example.com','+49 170 5550601')];
-    p5.parameters={...p5.parameters,flow:'1250',pIn:'6.9',pOut:'0.66',nh4Out:'1.7',basinVolume:'2100',mlss:'2.9',svi:'126',sludgeAge:'12',sludgeFlow:'24',sludgeTs:'2.4',cakeTs:'23.8',retention:'95.4',polymer:'10.4'};
+    p5.parameters={...p5.parameters,flow:'1250',pIn:'6.9',pOut:'0.66',nh4Out:'1.7',basinVolume:'2100',mlss:'2.9',svi:'126',sludgeAge:'12',sludgeFlow:'24',sludgeTs:'24',cakeTs:'23.8',retention:'95.4',polymer:'10.4'};
     p5.sludgeDewatering=dewatering('mobile','Demo Entwässerungsservice','Mobil-01',2023,6.0,2.4,23.8,10.4);
     p5.sludgeDewatering.operationMode='mobile';
     p5.sludgeDewatering.notes='Mobile Entwässerung ca. alle sechs Wochen; Demo-Daten.';

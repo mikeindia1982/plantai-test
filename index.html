@@ -34,8 +34,8 @@
   <link rel="stylesheet" href="clean-edition.css?v=0.12.1-r14">
   <title>PlantAI by VTA – Testversion</title>
 </head>
-<body>
-<div id="firebaseAuthGate" class="firebase-auth-gate" aria-live="polite">
+<body data-cloud-mode="disabled">
+<div id="firebaseAuthGate" class="firebase-auth-gate" aria-live="polite" hidden>
   <section class="firebase-auth-card" aria-labelledby="firebaseAuthTitle">
     <div class="firebase-auth-brand"><img class="firebase-auth-logo" src="images/vta-logo.png" alt="VTA – we clean water"><span><strong>PlantAI by VTA</strong><small>Lokaler Testbetrieb</small></span></div>
     <p class="eyebrow">Anmeldung</p>
@@ -70,7 +70,7 @@
   </section>
 </div>
 
-<div class="app-layout" inert>
+<div class="app-layout">
   <aside id="sidebar" class="sidebar" aria-label="Hauptnavigation">
     <div class="brand-row">
       <button id="homeButton" class="brand-button" type="button" aria-label="Zur Startseite"><img src="images/vta-logo.png" alt="VTA – we clean water"></button>
@@ -84,7 +84,7 @@
       <button class="global-nav-item" type="button" data-global-view="appointments"><svg aria-hidden="true"><use href="#icon-calendar"/></svg><strong>Besuche</strong></button>
       <button class="global-nav-item" type="button" data-global-view="tasks-global"><svg aria-hidden="true"><use href="#icon-tasks"/></svg><strong>Aufgaben</strong></button>
       <p class="nav-group-label">Werkzeuge</p>
-      <button class="global-nav-item" type="button" data-primary-view="calculators"><svg aria-hidden="true"><use href="#icon-calculator"/></svg><strong>Berechnungen</strong></button>
+      <button class="global-nav-item" type="button" data-primary-view="calculators"><svg aria-hidden="true"><use href="#icon-calculator"/></svg><strong>Verfahrenstechnik</strong></button>
       <button class="global-nav-item" type="button" data-global-view="products"><svg aria-hidden="true"><use href="#icon-box"/></svg><strong>Produkte</strong></button>
       <button class="global-nav-item" type="button" data-global-view="documents"><svg aria-hidden="true"><use href="#icon-folder"/></svg><strong>Dokumente</strong></button>
       <button class="global-nav-item" type="button" data-knowledge-view="knowledge"><svg aria-hidden="true"><use href="#icon-book"/></svg><strong>Wissen</strong></button>
@@ -118,7 +118,7 @@
         <span id="breadcrumbCurrent" class="breadcrumb-current"></span>
       </div>
       <div class="topbar-actions">
-        <div class="sidebar-search"><input id="searchInput" type="search" aria-label="Rechner suchen" placeholder="Rechner suchen"><button id="clearSearch" type="button" aria-label="Suche löschen">×</button></div>
+        <div class="sidebar-search"><input id="searchInput" type="search" aria-label="Verfahrenstechnik durchsuchen" placeholder="Rechner suchen"><button id="clearSearch" type="button" aria-label="Suche löschen">×</button></div>
         <label class="topbar-plant"><span class="sr-only">Aktive Anlage wechseln</span><select id="activePlantSelect" aria-label="Aktive Anlage wechseln"></select></label>
         <span id="activePlantBadge" class="hidden"></span>
         <button id="profileButton" class="profile-button" type="button" aria-label="Mitarbeiterprofil öffnen"><span id="profileAvatar">P</span><span id="profileButtonName">Profil</span></button>
@@ -134,7 +134,7 @@
         <div class="catalog-column">
           <div class="catalog-header">
             <div>
-              <p class="eyebrow" id="catalogEyebrow">Werkzeuge</p>
+              <p class="eyebrow" id="catalogEyebrow">Verfahrenstechnik</p>
               <h1 id="catalogTitle">Rechner</h1>
               <p id="catalogDescription" class="subtitle">Wähle einen Rechner aus.</p>
             </div>
