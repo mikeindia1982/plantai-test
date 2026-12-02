@@ -13,11 +13,11 @@ const mappings={
   precipitation:[['q','flow','Volumenstrom'],['pCurrent','pOut','Pges Ablauf'],['pTarget','pTarget','betriebliches P-Ziel'],['price','precipitantPrice','Fällmittelpreis',value=>value/1000,'€/t → €/kg']],
   dose:[['q','flow','Volumenstrom',value=>value/24,'m³/d → m³/h']],
   'dw-throughput':[['flow','sludgeFlow','Schlammstrom'],['ts','sludgeTs','TS Zulauf Entwässerung'],['days','operatingDays','Betriebstage']],
-  'dw-cake':[['retention','retention','Feststoffrückhalt'],['cakeTs','cakeTs','Kuchen-TS'],['days','operatingDays','Betriebstage']],
+  'dw-cake':[['retention','retention','Feststoffabscheidegrad'],['cakeTs','cakeTs','Trockenrückstand des entwässerten Schlamms'],['days','operatingDays','Betriebstage']],
   'dw-retention':[['feedFlow','sludgeFlow','Schlammstrom'],['feedTs','sludgeTs','TS Zulauf Entwässerung']],
   'dw-polymer':[['dose','polymer','Polymerverbrauch'],['days','operatingDays','Betriebstage']],
   'dw-disposal':[['days','operatingDays','Betriebstage'],['disposalPrice','disposalPrice','Entsorgungspreis']],
-  'dw-compare':[['retention','retention','Feststoffrückhalt'],['disposal','disposalPrice','Entsorgungspreis'],['cakeBefore','cakeTs','Kuchen-TS'],['doseBefore','polymer','Polymerverbrauch']]
+  'dw-compare':[['retention','retention','Feststoffabscheidegrad'],['disposal','disposalPrice','Entsorgungspreis'],['cakeBefore','cakeTs','Trockenrückstand des entwässerten Schlamms'],['doseBefore','polymer','Flockungsmittelverbrauch']]
 };
 
 export function prefillValuesForCalculator(calculatorId,plant){

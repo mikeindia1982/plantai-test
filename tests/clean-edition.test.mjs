@@ -30,9 +30,9 @@ test('schema rendering is inactive while source and persisted data remain availa
 
 test('precache contains every local dependency and excludes inactive schema assets',async()=>{
   const worker=await read('service-worker.js');
-  assert.match(worker,/v0\.12\.1-r15/);
+  assert.match(worker,/v0\.12\.1-r18/);
   assert.doesNotMatch(worker,/client\.navigate\(/);
-  for(const name of ['clean-edition.css?v=0.12.1-r15','js/navigation-enhancements.js?v=0.12.1-r11','images/vta-logo.png','js/process/flow-schema.js','images/products/chemical/lab-bottle-base.png']){
+  for(const name of ['clean-edition.css?v=0.12.1-r16','js/navigation-enhancements.js?v=0.12.1-r11','images/vta-logo.png','js/process/flow-schema.js','images/products/chemical/lab-bottle-base.png','js/biologie-core.js?v=0.12.1-r18','js/biologie-ui.js?v=0.12.1-r18']){
     assert.ok(worker.includes(`"./${name}"`),name);
   }
   for(const name of ['plant-hero-base.png','plant-schema-photorealistic.webp','js/process/process-schema-3d.js','js/page-transitions.js']){

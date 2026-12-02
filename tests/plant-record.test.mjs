@@ -15,7 +15,7 @@ test('record provides read-only sections, complete values, and safe contact link
     dosingSystems:[{name:'Dosierung',calibrationDevice:true,notes:'Dosiernotiz'}],
     tankSystems:[{name:'Tank',volume:'42'}],parameters:{flow:'0'}
   },transforms);
-  for(const text of ['&lt;Anlage&gt;','Verfahren A','Stufe B','Teststraße','Schutzbrille','Betreiber','Person 1','Person 2','Ablauf','Kalibriereinrichtung','Dosiernotiz','42','Volumenstrom [m³/d]']){
+  for(const text of ['&lt;Anlage&gt;','Verfahren A','Stufe B','Teststraße','Schutzbrille','Betreiber','Person 1','Person 2','Ablauf','Kalibriereinrichtung','Dosiernotiz','42','Abwasserzufluss [m³/d]']){
     assert.ok(html.includes(text),text);
   }
   assert.match(html,/href="tel:\+49123"/);

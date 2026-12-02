@@ -131,14 +131,14 @@ async function calculatorHarness(t,plant){
 test('model assumptions and important units are visible before calculation',async t=>{
   const {open,workspace}=await calculatorHarness(t,null);
   const expected={
-    'sludge-age':[/gesamte relevante TS-Austrag/,/kg TS\/d/],
+    'sludge-age':[/gesamten täglichen Feststoffaustrag/,/kg TS\/d/],
     precipitation:[/Pges-Differenz, Molverhältnis und Produktdaten anlagenbezogen validieren/,/mol\/mol/,/mg P\/l/],
     'influent-dosing':[/Wasserbasis/,/1 ppm = 1 mg\/l = 1 g\/m³/,/„Wirkstoff“ sind dies mg\/l Wirkstoff/,/„Handelsprodukt“ mg\/l Produkt/],
-    'dw-throughput':[/Massenkonzentration in kg\/m³, numerisch gleich g\/l/],
+    'dw-throughput':[/Massenkonzentration in kg TS\/m³, numerisch gleich g TS\/l/],
     'dw-retention':[/Zusammengehörige Ströme und Probenahmezeitpunkte verwenden/,/kg\/m³/],
-    'dw-polymer':[/kg Wirksubstanz je t TS/,/kg WS\/t TS/],
-    'dw-disposal':[/Tagesmenge und Entsorgungstage müssen dieselbe zeitliche Basis haben/,/d\/a/],
-    'dw-compare':[/konstante TS-Jahresfracht und ein konstanter Feststoffrückhalt angenommen/,/t TS\/a/]
+    'dw-polymer':[/kg Wirksubstanz je Mg Trockensubstanz/,/kg WS\/Mg TS/],
+    'dw-disposal':[/Tagesmasse und Entsorgungstage müssen dieselbe zeitliche Basis haben/,/d\/a/],
+    'dw-compare':[/konstante Feststofffracht und ein konstanter Feststoffabscheidegrad angenommen/,/Mg TS\/a/]
   };
   for(const [id,patterns] of Object.entries(expected)){
     open(id);
@@ -287,7 +287,8 @@ test('built-in demo plant supplies calculator values without changing saved user
   assert.equal(demo.id,'vta-demo-plant-001');
   assert.equal(demo.master.name,'VTA Testanlage Musterstadt');
   assert.deepEqual(demo.parameters,{
-    flow:'2400',pOut:'1.8',pTarget:'0.8',cakeTs:'25',polymer:'7',precipitantPrice:'380'
+    flow:'2400',pOut:'1.8',pTarget:'0.8',basinVolume:'4800',mlss:'3.5',svi:'110',sludgeFlow:'55',sludgeTs:'8',
+    bodIn:'180',codIn:'420',biodegradableCod:'280',nitrogenIn:'32',phosphorusIn:'5.2',effluentSolids:'8',cakeTs:'25',polymer:'7',precipitantPrice:'380'
   });
   const {open,workspace}=await calculatorHarness(t,demo);
   open('precipitation');
@@ -302,7 +303,10 @@ test('existing built-in demo price is filled only when empty, preserving other s
   harness.context.ensureBuiltInDemoPlant();
   const [storedUser,storedDemo]=JSON.parse(harness.storage.get('plants'));
   assert.deepEqual(storedUser,userPlant);
-  assert.deepEqual(storedDemo,{...demo,parameters:{...demo.parameters,precipitantPrice:'380'}});
+  assert.equal(storedDemo.parameters.flow,'123');
+  assert.equal(storedDemo.parameters.precipitantPrice,'380');
+  assert.equal(storedDemo.parameters.basinVolume,'4800');
+  assert.equal(storedDemo.custom,'kept');
   const writes=harness.writes;
   harness.context.ensureBuiltInDemoPlant();
   assert.equal(harness.writes,writes);
@@ -321,8 +325,10 @@ test('missing demo parameters are repaired and existing prices are retained',asy
     const stored=[{id:'vta-demo-plant-001',parameters:{precipitantPrice:price}}];
     const harness=await builtInDemoHarness(stored);
     harness.context.ensureBuiltInDemoPlant();
-    assert.deepEqual(JSON.parse(harness.storage.get('plants')),stored);
-    assert.equal(harness.writes,0);
+    const repaired=JSON.parse(harness.storage.get('plants'))[0];
+    assert.equal(repaired.parameters.precipitantPrice,price);
+    assert.equal(repaired.parameters.basinVolume,'4800');
+    assert.equal(harness.writes,2);
   }
 });
 
@@ -465,7 +471,7 @@ test('zero feed solids cannot produce a non-finite retention result',async t=>{
   assert.ok(!workspace.querySelector('#result').innerHTML);
 });
 
-test('comparison describes an increase in sludge cake as more, not less',async t=>{
+test('comparison describes an increase in dewatered sludge as more, not less',async t=>{
   const {open,workspace}=await calculatorHarness(t,{master:{name:'Testanlage'},parameters:{}});
   open('dw-compare');
   for(const [field,value] of Object.entries(calculatorCases['dw-compare'].values)){
@@ -473,7 +479,7 @@ test('comparison describes an increase in sludge cake as more, not less',async t
   }
   workspace.querySelector('#field-cakeAfter').value='20';
   workspace.querySelector('#calculatorForm').onsubmit({preventDefault(){}});
-  assert.match(workspace.querySelector('#result').innerHTML,/t\/a mehr Schlammkuchen/);
+  assert.match(workspace.querySelector('#result').innerHTML,/t\/a mehr entwässerter Schlamm/);
 });
 
 const referenceCases={
@@ -499,32 +505,32 @@ const referenceCases={
   },
   'dw-throughput':{
     values:{flow:10,ts:20,hours:8,days:250},result:[200,0.0051],
-    metrics:{'TS pro Tag':[1600,0.0051],'TS pro Jahr':[400,0.0051]}
+    metrics:{'Feststofffracht pro Tag':[1600,0.0051],'Feststofffracht pro Jahr':[400,0.0051]}
   },
   'dw-cake':{
     values:{tsLoad:1000,retention:90,cakeTs:30,days:300},result:[3,0.00051],
-    metrics:{'Abgeschiedene TS':[900,0.0051],'Feststoffverlust':[100,0.0051],
-      'Wasser im Kuchen':[2.1,0.00051],'Schlammkuchen pro Jahr':[900,0.05]}
+    metrics:{'Abgeschiedene Trockensubstanz':[900,0.0051],'Feststoffverlust':[100,0.0051],
+      'Wasser im entwässerten Schlamm':[2.1,0.00051],'Entwässerter Schlamm pro Jahr':[900,0.05]}
   },
   'dw-retention':{
     values:{feedFlow:10,feedTs:20,liquidFlow:9,liquidTs:1},result:[95.5,0.0051],
-    metrics:{'TS-Fracht Zulauf':[200,0.00051],'Abgeschiedene TS':[191,0.00051],
+    metrics:{'Feststofffracht Zulauf':[200,0.00051],'Abgeschiedene Trockensubstanz':[191,0.00051],
       'Feststoffverlust':[4.5,0.0051]}
   },
   'dw-polymer':{
     values:{tsHour:1000,dose:5,active:50,density:1.25,hours:8,days:250,price:2},result:[10,0.00051],
     metrics:{Wirksubstanz:[5,0.00051],Produktvolumen:[8,0.00051],'Produkt pro Jahr':[20,0.0051],
-      'Kosten je t TS':[20,0.0051],'Kosten pro Stunde':[20,0.0051],'Kosten pro Jahr':[40000,0.0051]}
+      'Kosten je Mg TS':[20,0.0051],'Kosten pro Stunde':[20,0.0051],'Kosten pro Jahr':[40000,0.0051]}
   },
   'dw-disposal':{
     values:{cakeDay:2,days:250,disposalPrice:100,transportPrice:20,fixed:1000},result:[61000,0.0051],
     metrics:{Entsorgung:[50000,0.0051],Transport:[10000,0.0051],
-      'Kosten pro Tonne':[122,0.0051],'Kosten pro Betriebstag':[244,0.0051],Jahresmenge:[500,0.05]}
+      'Kosten pro Tonne':[122,0.0051],'Kosten pro Betriebstag':[244,0.0051],Jahresmasse:[500,0.05]}
   },
   'dw-compare':{
     values:{tsAnnual:1000,retention:90,disposal:100,polyActive:50,polyPrice:2,cakeBefore:30,doseBefore:5,cakeAfter:40,doseAfter:3},
-    result:[83000,0.0051],metrics:{'Kuchen vorher':[3000,0.05],'Kuchen nachher':[2250,0.05],
-      'Polymer vorher':[20000,0.0051],'Polymer nachher':[12000,0.0051],
+    result:[83000,0.0051],metrics:{'Entwässerter Schlamm vorher':[3000,0.05],'Entwässerter Schlamm nachher':[2250,0.05],
+      'Flockungsmittel vorher':[20000,0.0051],'Flockungsmittel nachher':[12000,0.0051],
       'Gesamtkosten vorher':[320000,0.0051],'Gesamtkosten nachher':[237000,0.0051]}
   }
 };

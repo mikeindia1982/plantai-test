@@ -1,0 +1,60 @@
+import {parseNumber,number} from './utils.js';
+import {evaluateBiology} from './biologie-core.js?v=0.12.1-r18';
+
+const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const defaults={flow:'',basinVolume:'',bod:'',cod:'',biodegradableCod:'',mlss:'',sv30:'',wasteFlow:'',wasteTs:'',effluentSolids:'',nitrogen:'',phosphorus:'',targetCod:'100',targetN:'10',targetP:'1',ureaPercent:'',ureaDensity:'',ureaHours:'24',ureaPrice:'',acidPercent:'',acidDensity:'',acidHours:'24',acidPrice:'',nh4Oxidized:'',no3Denitrified:'',acidCapacity:'',precipitantAcid:'',alkalineAddition:'',organicOxygen:''};
+const labels={flow:'Abwasserzufluss',basinVolume:'Belebungsbeckenvolumen',bod:'BSB₅ im Zulauf zur biologischen Stufe',cod:'CSB im Zulauf zur biologischen Stufe',biodegradableCod:'Biologisch abbaubarer CSB',mlss:'Trockensubstanzkonzentration im Belebungsbecken',sv30:'Schlammvolumen nach 30 min (SV₃₀)',wasteFlow:'Überschussschlammvolumenstrom',wasteTs:'Trockensubstanzkonzentration im Überschussschlamm',effluentSolids:'Abfiltrierbare Stoffe im Ablauf',nitrogen:'Biologisch verfügbarer Stickstoff',phosphorus:'Biologisch verfügbarer Phosphor'};
+const units={flow:'m³/d',basinVolume:'m³',bod:'mg BSB₅/l',cod:'mg CSB/l',biodegradableCod:'mg CSB/l',mlss:'kg TS/m³',sv30:'ml/l',wasteFlow:'m³/d',wasteTs:'kg TS/m³',effluentSolids:'mg AFS/l',nitrogen:'mg N/l',phosphorus:'mg P/l'};
+const originBadge=name=>`<small class="fracht-origin" data-origin="${name}">Aus Anlagenakte</small>`;
+
+function initialState(plant){
+  const p=plant?.parameters||{},state={...defaults},origins={};
+  const map={flow:'flow',basinVolume:'basinVolume',mlss:'mlss',sv30:'svi',wasteFlow:'sludgeFlow',wasteTs:'sludgeTs',bod:'bodIn',cod:'codIn',biodegradableCod:'biodegradableCod',nitrogen:'nitrogenIn',phosphorus:'phosphorusIn',effluentSolids:'effluentSolids'};
+  for(const [field,key] of Object.entries(map))if(String(p[key]??'').trim()){state[field]=String(p[key]);origins[field]=true;}
+  return {state,origins};
+}
+function storageKey(plant){const mode=localStorage.getItem('vta-workspace-mode-v01')==='demo'?'demo':'production';return `vta-biologie-v1:${mode}:${encodeURIComponent(plant.id)}`;}
+function numeric(state){return Object.fromEntries(Object.entries(state).map(([key,value])=>{if(String(value).trim()==='')return [key,null];const parsed=parseNumber(value);return [key,parsed===null?NaN:parsed];}));}
+const q=(label,value,unit,digits=2)=>value===null||value===undefined?'':`<div><dt>${label}</dt><dd>${number(value,digits)} ${unit}</dd></div>`;
+
+function results(result){
+  const notices=[result.errors.length?`<div class="hint warning"><h4>Eingaben prüfen</h4><p>${result.errors.map(esc).join('<br>')}</p></div>`:'',result.warnings.length?`<div class="hint"><h4>Datengrundlage</h4><p>${result.warnings.map(esc).join('<br>')}</p></div>`:''].join('');
+  const process=q('Hydraulische Aufenthaltszeit',result.retentionHours,'h',1)+q('BSB₅-Raumbelastung',result.volumetricLoading,'kg BSB₅/(m³·d)',3)+q('Trockensubstanzmasse im Belebungsbecken',result.inventory,'kg TS',1)+q('Schlammbelastung',result.sludgeLoading,'kg BSB₅/(kg TS·d)',3)+q('Schlammalter',result.sludgeAge,'d',1)+q('Schlammvolumenindex (ISV)',result.svi,'ml/g',1);
+  const ratio=result.actualRatio.cod===null?'':`<p><strong>Ist-Verhältnis:</strong> 100 : ${result.actualRatio.n===null?'–':number(result.actualRatio.n,2)} : ${result.actualRatio.p===null?'–':number(result.actualRatio.p,2)}</p><p><strong>Richtwert:</strong> ${number(result.targetRatio.cod,0)} : ${number(result.targetRatio.n,1)} : ${number(result.targetRatio.p,1)}</p>`;
+  const nutrients=q('Erforderlicher Stickstoff',result.requiredN,'kg N/d',2)+q('N-Defizit',result.nDeficit,'kg N/d',2)+q('N-Überschuss',result.nSurplus,'kg N/d',2)+q('Erforderlicher Phosphor',result.requiredP,'kg P/d',2)+q('P-Defizit',result.pDeficit,'kg P/d',2)+q('P-Überschuss',result.pSurplus,'kg P/d',2);
+  const products=q('Harnstofflösung',result.urea.kg,'kg/d',2)+q('Harnstofflösung',result.urea.liters,'l/d',2)+q('Harnstoff-Dosierstrom',result.urea.litersHour,'l/h',2)+q('Harnstoffkosten',result.urea.costDay,'€/d',2)+q('Phosphorsäure',result.phosphoricAcid.kg,'kg/d',2)+q('Phosphorsäure',result.phosphoricAcid.liters,'l/d',2)+q('Phosphorsäure-Dosierstrom',result.phosphoricAcid.litersHour,'l/h',2)+q('Phosphorsäurekosten',result.phosphoricAcid.costDay,'€/d',2);
+  const acid=q('Verbleibende Säurekapazität',result.acidBalance.remainingMmolL,'mmol/l',2)+q('Netto-Sauerstoffbedarf',result.oxygenBalance.net,'kg O₂/d',1);
+  const assessment=[];
+  if(result.nDeficit>0)assessment.push(`Rechnerisches N-Defizit: ${number(result.nDeficit,2)} kg N/d. Produktdaten und Bioverfügbarkeit vor einer Dosierung prüfen.`);
+  else if(result.nDeficit===0)assessment.push('Kein rechnerisches N-Defizit gegenüber dem eingestellten Richtwert.');
+  if(result.pDeficit>0)assessment.push(`Rechnerisches P-Defizit: ${number(result.pDeficit,2)} kg P/d. Produktdaten und Bioverfügbarkeit vor einer Dosierung prüfen.`);
+  else if(result.pDeficit===0)assessment.push('Kein rechnerisches P-Defizit gegenüber dem eingestellten Richtwert.');
+  if(result.sludgeAge!==null||result.svi!==null)assessment.push('Schlammalter und Schlammvolumenindex (ISV) sind anlagen-, temperatur- und verfahrensbezogen zu bewerten; das Modul setzt dafür keine universelle Freigabegrenze.');
+  return `${notices}<section><h3>Prozesskennzahlen</h3>${process?`<dl>${process}</dl>`:'<p class="form-note">Volumenstrom und Beckenvolumen ergänzen; weitere Kennzahlen erscheinen mit den jeweiligen Betriebswerten.</p>'}</section><section><h3>Nährstoffbewertung</h3>${ratio}${nutrients?`<dl>${nutrients}</dl>`:'<p class="form-note">CSB sowie verfügbare N- und P-Konzentrationen ergänzen.</p>'}${products?`<h4>Ergänzungsmittel</h4><dl>${products}</dl>`:''}</section>${acid?`<section><h3>Optionale Zusatzbilanzen</h3><dl>${acid}</dl><p class="form-note">Der Sauerstoffwert ist eine Stoffbilanz und keine Belüftungsenergie.</p></section>`:''}${assessment.length?`<section><h3>Bewertung</h3><ul>${assessment.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></section>`:''}`;
+}
+
+export function renderBiologie(workspace,plant,{onBack}={}){
+  let {state,origins}=initialState(plant),latest;
+  const message=text=>{const el=workspace.querySelector('[data-module-message]');if(el)el.textContent=text;};
+  const field=(name,label,unit='')=>`<label class="field-label">${label}<div class="input-row"><input name="${name}" value="${esc(state[name])}" inputmode="decimal">${unit?`<span class="unit">${unit}</span>`:''}</div>${origins[name]?originBadge(name):''}</label>`;
+  const render=()=>{
+    workspace.innerHTML=`<div class="fracht-module biologie-module"><header class="fracht-header"><button type="button" class="button secondary" data-module-back>← Anderen Rechner wählen</button><div><p class="eyebrow">Verfahrenstechnik · Modul 2</p><h2>Biologische Prozessbewertung</h2><p>Aktive Anlage: ${esc(plant?.master?.name||'Keine Anlage ausgewählt')}</p></div><div class="fracht-header-actions"><button type="button" data-header-save>Speichern</button><button type="button" class="button secondary" data-module-print>Drucken</button></div><p class="form-note" data-module-message aria-live="polite"></p></header>
+    <nav class="fracht-nav"><a href="#bio-basis">1. Datengrundlage</a><a href="#bio-prozess">2. Prozess</a><a href="#bio-naehrstoffe">3. Nährstoffe</a><a href="#bio-zusatz">4. Zusatzbilanzen</a><a href="#bio-abschluss">5. Abschluss</a></nav>
+    <div class="fracht-layout"><form data-module-form><section id="bio-basis"><h3>1. Datengrundlage</h3><div class="fields">${Object.keys(labels).slice(0,6).map(k=>field(k,labels[k],units[k])).join('')}</div><details><summary>Erweiterte Feststoffdaten</summary><div class="fields">${Object.keys(labels).slice(6).map(k=>field(k,labels[k],units[k])).join('')}</div></details></section>
+    <section id="bio-prozess"><h3>2. Belastung und Biomasse</h3><p class="form-note">Berechnet werden Aufenthaltszeit, BSB₅-Raumbelastung, Trockensubstanzmasse im Belebungsbecken, Schlammbelastung, Schlammalter und Schlammvolumenindex (ISV). Fehlende Werte unterdrücken nur die jeweils abhängige Kennzahl.</p></section>
+    <section id="bio-naehrstoffe"><h3>3. Nährstoffverhältnis</h3><div class="fields">${field('targetCod','Richtwert CSB')}${field('targetN','Richtwert N')}${field('targetP','Richtwert P')}</div><p class="form-note">Orientierungswert CSB:N:P = 100:10:1; anlagen- und substratbezogen validieren.</p><details><summary>Harnstofflösung berechnen</summary><div class="fields">${field('ureaPercent','Harnstoffgehalt','Gew.-%')}${field('ureaDensity','Dichte','kg/l')}${field('ureaHours','Dosierdauer','h/d')}${field('ureaPrice','Preis','€/kg')}</div></details><details><summary>Phosphorsäure berechnen</summary><div class="fields">${field('acidPercent','H₃PO₄-Gehalt','Gew.-%')}${field('acidDensity','Dichte','kg/l')}${field('acidHours','Dosierdauer','h/d')}${field('acidPrice','Preis','€/kg')}</div></details></section>
+    <section id="bio-zusatz"><h3>4. Optionale Zusatzbilanzen</h3><details><summary>Säurekapazität und Sauerstoff</summary><div class="fields">${field('nh4Oxidized','Oxidiertes NH₄-N','kg N/d')}${field('no3Denitrified','Denitrifiziertes NO₃-N','kg N/d')}${field('acidCapacity','Säurekapazität Zulauf','mmol/l')}${field('precipitantAcid','Verbrauch durch Fällmittel','kmol/d')}${field('alkalineAddition','Alkalische Zugabe','kmol/d')}${field('organicOxygen','Organischer Sauerstoffbedarf','kg O₂/d')}</div><p class="form-note">Fällmittelwirkung nur als validierte Stoffmenge eingeben. Keine automatische pH- oder Energieprognose.</p></details></section>
+    <section id="bio-abschluss"><h3>5. Abschluss</h3><div class="form-actions"><button type="button" data-save>Stand speichern</button><button type="button" data-load>Gespeicherten Stand laden</button><button type="button" data-reset>Zurücksetzen</button></div></section></form><aside class="fracht-results" data-module-results></aside></div></div>`;
+    const form=workspace.querySelector('[data-module-form]');
+    const update=()=>{latest=evaluateBiology(numeric(state));workspace.querySelector('[data-module-results]').innerHTML=results(latest);};
+    form.addEventListener('submit',e=>e.preventDefault());
+    form.addEventListener('input',e=>{if(!e.target.name)return;state[e.target.name]=e.target.value;delete origins[e.target.name];workspace.querySelector(`[data-origin="${e.target.name}"]`)?.remove();update();});
+    workspace.querySelectorAll('.fracht-nav a').forEach(link=>link.onclick=e=>{e.preventDefault();workspace.querySelector(link.getAttribute('href'))?.scrollIntoView({behavior:'smooth',block:'start'});});
+    const save=()=>{if(!plant?.id)return message('Bitte zuerst eine Anlage auswählen.');update();if(latest.errors.length)return message('Bitte ungültige Eingaben korrigieren.');localStorage.setItem(storageKey(plant),JSON.stringify({schemaVersion:1,plantId:String(plant.id),savedAt:new Date().toISOString(),inputs:state,results:latest}));message('Modulstand lokal gespeichert.');};
+    workspace.querySelector('[data-save]').onclick=save;workspace.querySelector('[data-header-save]').onclick=save;
+    workspace.querySelector('[data-load]').onclick=()=>{try{const saved=JSON.parse(localStorage.getItem(storageKey(plant))||'null');if(saved?.schemaVersion!==1||saved.plantId!==String(plant.id)||!saved.inputs)throw new Error('Für diese Anlage ist kein gültiger Modulstand gespeichert.');state={...defaults,...saved.inputs};origins={};render();message(`Modulstand vom ${new Date(saved.savedAt).toLocaleString('de-DE')} geladen.`);}catch(error){message(error.message);}};
+    workspace.querySelector('[data-reset]').onclick=()=>{({state,origins}=initialState(plant));render();message('Eingaben zurückgesetzt.');};
+    workspace.querySelector('[data-module-back]').onclick=()=>onBack?.();workspace.querySelector('[data-module-print]').onclick=()=>window.print();update();
+  };
+  render();
+}

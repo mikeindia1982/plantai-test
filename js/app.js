@@ -1,7 +1,8 @@
 import {$,$$} from "./utils.js";
-import {calculators as individualCalculators} from "./calculators.js";
-import {renderFrachtbilanz} from "./frachtbilanz-ui.js";
-import {prefillValuesForCalculator} from "./calculation-prefill.js";
+import {calculators as individualCalculators} from "./calculators.js?v=0.12.1-r18";
+import {renderFrachtbilanz} from "./frachtbilanz-ui.js?v=0.12.1-r18";
+import {renderBiologie} from "./biologie-ui.js?v=0.12.1-r18";
+import {prefillValuesForCalculator} from "./calculation-prefill.js?v=0.12.1-r18";
 import {documentRepository} from "./repositories/document-repository.js";
 import {recentAudit} from "./services/audit-service.js";
 import {operatorLookupService} from "./services/operator-lookup-service.js";
@@ -13,8 +14,12 @@ import * as requestModule from "./product-requests.js";
 import {renderTenderRadarPage,getTenderUnreadCount} from "./tenders/tender-radar-ui.js";
 import {tenderScanService} from "./tenders/services/tender-scan-service.js";
 
-const calculators=[{id:"frachtbilanz",category:"Phosphor & Chemie",name:"Frachtbilanz & Fällmitteloptimierung",short:"Gemeinsame Frachtbilanz, Soll-Ist-Bewertung und Produktvergleich.",render:renderFrachtbilanz},...individualCalculators];
-const replacedCalculators=new Set(["load","concentration","precipitation","dose","tank","cost"]);
+const calculators=[
+  {id:"frachtbilanz",category:"Phosphor & Chemie",name:"Frachtbilanz & Fällmitteloptimierung",short:"Gemeinsame Frachtbilanz, Soll-Ist-Bewertung und Produktvergleich.",render:renderFrachtbilanz},
+  {id:"biologie",category:"Biologie",name:"Biologische Prozessbewertung",short:"Hydraulik, Biomasse, Schlammalter und Nährstoffverhältnis gemeinsam bewerten.",render:renderBiologie},
+  ...individualCalculators
+];
+const replacedCalculators=new Set(["load","concentration","hrt","loading","sludge-age","svi","precipitation","dose","tank","cost"]);
 const visibleCalculators=calculators.filter(item=>!replacedCalculators.has(item.id));
 
 const VERSION="0.12.1";
@@ -38,10 +43,10 @@ let googleMapsApiPromise=null;
 
 const categoryMeta={
   "Phosphor":{icon:"P",description:"Fällmittelbedarf, molare Stoffdaten und Handelsprodukte"},
-  "Schlammentwässerung":{icon:"TS",description:"Durchsatz, Kuchenmenge, Polymer und Wirtschaftlichkeit"},
+  "Schlammentwässerung":{icon:"TR",description:"Feststofffracht, entwässerter Schlamm, Flockungsmittel und Wirtschaftlichkeit"},
   "Grundlagen":{icon:"∑",description:"Frachten, Konzentrationen und grundlegende Umrechnungen"},
   "Biologie":{icon:"BIO",description:"Schlammalter, Schlammbelastung und biologische Kennwerte"},
-  "Schlamm":{icon:"SVI",description:"Schlammkennwerte und Absetzverhalten"},
+  "Schlamm":{icon:"ISV",description:"Schlammkennwerte und Absetzverhalten"},
   "Hydraulik":{icon:"Q",description:"Volumen, Durchfluss und Aufenthaltszeiten"},
   "Chemikalien":{icon:"CH",description:"Dosierströme, Bestände und Chemikalienverbrauch"},
   "Wirtschaftlichkeit":{icon:"€",description:"Kosten, Vergleiche und Einsparpotenziale"}
@@ -223,10 +228,10 @@ function exportVisitIcs(plant,visit){
 const defaultLimits=[
   {key:"pOut",label:"Ablauf Pges",unit:"mg/l",direction:"max",target:0.8,warning:1.0,legal:2.0},
   {key:"nh4Out",label:"Ablauf NH₄-N",unit:"mg/l",direction:"max",target:2.0,warning:4.0,legal:10.0},
-  {key:"svi",label:"SVI",unit:"ml/g",direction:"range",greenMin:80,greenMax:150,warningMin:60,warningMax:180},
+  {key:"svi",label:"Schlammvolumenindex (ISV)",unit:"ml/g",direction:"range",greenMin:80,greenMax:150,warningMin:60,warningMax:180},
   {key:"sludgeAge",label:"Schlammalter",unit:"d",direction:"min",target:10,warning:8,legal:null},
-  {key:"cakeTs",label:"Kuchen-TS",unit:"%",direction:"min",target:25,warning:22,legal:null},
-  {key:"retention",label:"Feststoffrückhalt",unit:"%",direction:"min",target:96,warning:94,legal:null},
+  {key:"cakeTs",label:"Trockenrückstand entwässerter Schlamm",unit:"% TR",direction:"min",target:25,warning:22,legal:null},
+  {key:"retention",label:"Feststoffabscheidegrad",unit:"%",direction:"min",target:96,warning:94,legal:null},
   {key:"polymer",label:"Polymerverbrauch",unit:"kg WS/t TS",direction:"max",target:8,warning:11,legal:null}
 ];
 
@@ -344,7 +349,7 @@ const emptyPlant=()=>({
   salesFunnel:defaultSalesFunnel(),
   salesPipeline:defaultSalesPipeline(),
   parameters:{
-    flow:"",pIn:"",pOut:"",pTarget:"",nh4Out:"",basinVolume:"",mlss:"",svi:"",
+    flow:"",pIn:"",pOut:"",pTarget:"",nh4Out:"",basinVolume:"",mlss:"",svi:"",bodIn:"",codIn:"",biodegradableCod:"",nitrogenIn:"",phosphorusIn:"",effluentSolids:"",
     sludgeAge:"",sludgeFlow:"",sludgeTs:"",cakeTs:"",retention:"",polymer:"",
     disposalPrice:"",precipitantPrice:"",operatingDays:"365"
   },
@@ -430,7 +435,7 @@ function createBuiltInDemoPlant(){
       name:"VTA Testanlage Musterstadt",internalNumber:"DEMO-001",type:"municipal",mainProcess:"activated-sludge",
       processStages:["screening","grit-grease","pre-denitrification","nitrification","simultaneous-precipitation","secondary-clarification","sludge-dewatering"]
     },
-    parameters:{flow:"2400",pOut:"1.8",pTarget:"0.8",cakeTs:"25",polymer:"7",precipitantPrice:"380"},
+    parameters:{flow:"2400",pOut:"1.8",pTarget:"0.8",basinVolume:"4800",mlss:"3.5",svi:"110",sludgeFlow:"55",sludgeTs:"8",bodIn:"180",codIn:"420",biodegradableCod:"280",nitrogenIn:"32",phosphorusIn:"5.2",effluentSolids:"8",cakeTs:"25",polymer:"7",precipitantPrice:"380"},
     address:{street:"Musterstraße 1",postalCode:"12345",city:"Musterstadt",country:"Deutschland",latitude:"51.1657",longitude:"10.4515"},
     access:{parking:"Besucherparkplatz vor dem Betriebsgebäude",gate:"Haupttor",registration:"Im Betriebsgebäude beim Betriebsleiter anmelden"},
     operator:{name:"Zweckverband Musterwasser",customerNumber:"DEMO-KD-001",phone:"+49 30 12345678",email:"demo-betreiber@example.com"},
@@ -451,7 +456,7 @@ function createBuiltInDemoPlant(){
       {id:makeId(),title:"Fällmitteltank und Dosierung kontrollieren",status:"open",priority:"high",dueDate:isoDateOffset(14),component:"",sourceVisitId:"",createdAt,completedAt:"",autoGenerated:false,followUpType:"",followUpSourceId:""}
     ],
     visits:[
-      {title:"Prozessoptimierung Schlammentwässerung",start:demoDateTime(3,9,0),end:demoDateTime(3,11,0),visitType:"process-optimization",processArea:"dewatering",purpose:"Polymerverbrauch und Kuchen-TS überprüfen",contact:"Max Mustermann",status:"planned"},
+      {title:"Prozessoptimierung Schlammentwässerung",start:demoDateTime(3,9,0),end:demoDateTime(3,11,0),visitType:"process-optimization",processArea:"dewatering",purpose:"Flockungsmittelverbrauch und Trockenrückstand des entwässerten Schlamms überprüfen",contact:"Max Mustermann",status:"planned"},
       {title:"Nachkontrolle Phosphatfällung",start:demoDateTime(10,10,0),end:demoDateTime(10,11,0),visitType:"follow-up",processArea:"phosphorus",purpose:"Dosierung und Ablaufwerte kontrollieren",contact:"Max Mustermann",status:"planned"}
     ]
   });
@@ -459,9 +464,14 @@ function createBuiltInDemoPlant(){
 function ensureBuiltInDemoPlant(){
   const existing=plants.find(plant=>plant.id===BUILT_IN_DEMO_PLANT_ID);
   if(existing){
-    if(!String(existing.parameters?.precipitantPrice??"").trim()){
-      existing.parameters=existing.parameters||{};
-      existing.parameters.precipitantPrice="380";
+    const demoParameters=createBuiltInDemoPlant().parameters;
+    let changed=false;
+    existing.parameters=existing.parameters||{};
+    for(const [key,value] of Object.entries(demoParameters))if(!String(existing.parameters[key]??"").trim()&&String(value).trim()){
+      existing.parameters[key]=value;
+      changed=true;
+    }
+    if(changed){
       savePlants({builtInDemoOnly:true});
     }
     return;
@@ -850,7 +860,11 @@ function savePlants({builtInDemoOnly=false}={}){
       if(!demo)throw new Error("Testanlage nicht gefunden");
       const index=savedPlants.findIndex(plant=>plant.id===BUILT_IN_DEMO_PLANT_ID);
       if(index<0)savedPlants.push(demo);
-      else savedPlants[index]={...savedPlants[index],parameters:{...savedPlants[index].parameters,precipitantPrice:demo.parameters.precipitantPrice}};
+      else{
+        const parameters={...(savedPlants[index].parameters||{})};
+        for(const [key,value] of Object.entries(demo.parameters||{}))if(!String(parameters[key]??"").trim()&&String(value??"").trim())parameters[key]=value;
+        savedPlants[index]={...savedPlants[index],parameters};
+      }
     }
     const payload=JSON.stringify(savedPlants);
     if(previous)localStorage.setItem(STORAGE_BACKUP,previous);
@@ -1253,7 +1267,7 @@ function setView(view){
   state.view=view;
   $("#dashboard").classList.toggle("hidden",view!=="dashboard");
   $("#calculatorView").classList.toggle("hidden",view!=="calculators");
-  const moduleFocus=view==="calculators"&&state.selected==="frachtbilanz";
+  const moduleFocus=view==="calculators"&&["frachtbilanz","biologie"].includes(state.selected);
   $("#calculatorView").classList.toggle("module-focus",moduleFocus);
   $("#mainContent").classList.toggle("module-focus",moduleFocus);
   const applicationVisible=["plants","plantForm","plantDashboard","limits","traffic","profile","profileForm","product-editor","product-detail","product-import"].includes(view)||view.startsWith("global-");
@@ -1378,7 +1392,7 @@ function selectCalculator(id){
   $("#catalogEyebrow").textContent="Kategorie";$("#catalogTitle").textContent=calculator.category;
   $("#catalogDescription").textContent=meta.description||"Verfügbare Rechner";
   setBreadcrumb(`${calculator.category} › ${calculator.name}`);renderCards();renderCategoryMenu();
-  if(calculator.id==="frachtbilanz")calculator.render(workspace,activePlant(),{onBack:()=>showAllCalculators()});
+  if(["frachtbilanz","biologie"].includes(calculator.id))calculator.render(workspace,activePlant(),{onBack:()=>showAllCalculators()});
   else{calculator.render(workspace,activePlant());injectProfileHelper(workspace,calculator.id);}
   if(innerWidth<1051)workspace.scrollIntoView({behavior:"smooth",block:"start"});
 }
@@ -1961,7 +1975,7 @@ function tankOfferSignals(plant){
 }
 function renderOperationsDataSection(plant){
   return `<section class="dashboard-section compact-section"><div class="section-heading"><div><p class="eyebrow">Zentrale Datenbasis</p><h2>Betriebswerte</h2><p class="form-note">Zentrale Kennwerte für Außendienst, Technik und Vertrieb auf einen Blick.</p></div><button class="text-button" id="editParameters">Werte bearbeiten</button></div>
-  <div class="kpi-grid">${[["Volumenstrom",plant.parameters.flow,"m³/d"],["Pges Ablauf",plant.parameters.pOut,"mg/l"],["NH₄-N Ablauf",plant.parameters.nh4Out,"mg/l"],["SVI",plant.parameters.svi,"ml/g"],["Schlammalter",plant.parameters.sludgeAge,"d"],["Kuchen-TS",plant.parameters.cakeTs,"%"],["Feststoffrückhalt",plant.parameters.retention,"%"],["Polymer",plant.parameters.polymer,"kg WS/t TS"]].map(([l,v,u])=>`<article class="kpi-card"><span>${l}</span><strong>${fmt(v)}</strong><small>${u}</small></article>`).join("")}</div></section>`;
+  <div class="kpi-grid">${[["Abwasserzufluss",plant.parameters.flow,"m³/d"],["Pges Ablauf",plant.parameters.pOut,"mg/l"],["NH₄-N Ablauf",plant.parameters.nh4Out,"mg/l"],["Schlammvolumenindex (ISV)",plant.parameters.svi,"ml/g"],["Schlammalter",plant.parameters.sludgeAge,"d"],["Trockenrückstand entwässerter Schlamm",plant.parameters.cakeTs,"% TR"],["Feststoffabscheidegrad",plant.parameters.retention,"%"],["Flockungsmittel",plant.parameters.polymer,"kg WS/Mg TS"]].map(([l,v,u])=>`<article class="kpi-card"><span>${l}</span><strong>${fmt(v)}</strong><small>${u}</small></article>`).join("")}</div></section>`;
 }
 function renderTechnicalAssets(plant){
   const d=dewateringDefaults(plant.sludgeDewatering||{});
@@ -2123,7 +2137,7 @@ function showPlantForm(id=null,section=null){
         ${field("sludgeDewatering.year","Baujahr",p.sludgeDewatering.year,"number")} ${field("sludgeDewatering.unitCount","Anzahl Aggregate",p.sludgeDewatering.unitCount,"number")}
         ${selectField("sludgeDewatering.operationMode","Betriebsweise",p.sludgeDewatering.operationMode,[["continuous","Kontinuierlich"],["batch","Chargenweise"],["mobile","Mobil / extern"]])}
         ${field("sludgeDewatering.throughputM3h","Schlammdurchsatz [m³/h]",p.sludgeDewatering.throughputM3h,"number")}
-        ${field("sludgeDewatering.inletTsPercent","Zulauf-TS [%]",p.sludgeDewatering.inletTsPercent,"number")} ${field("sludgeDewatering.outletTsPercent","Austrags-TS [%]",p.sludgeDewatering.outletTsPercent,"number")}
+        ${field("sludgeDewatering.inletTsPercent","Trockenrückstand Zulauf (TR) [%]",p.sludgeDewatering.inletTsPercent,"number")} ${field("sludgeDewatering.outletTsPercent","Trockenrückstand entwässerter Schlamm (TRentw) [%]",p.sludgeDewatering.outletTsPercent,"number")}
         ${field("sludgeDewatering.polymerKgPerTds","Polymer [kg WS/t TS]",p.sludgeDewatering.polymerKgPerTds,"number")} ${field("sludgeDewatering.operatingHours","Betriebsstunden [h/a]",p.sludgeDewatering.operatingHours,"number")}
         ${field("sludgeDewatering.sludgeQuantity","Schlammmenge [t/a oder m³/a]",p.sludgeDewatering.sludgeQuantity)} ${field("sludgeDewatering.filtrateRouting","Filtrat-/Zentratführung",p.sludgeDewatering.filtrateRouting)}
         <div class="span-2 check-grid">${checkboxField("sludgeDewatering.polymerStation","Polymerstation",p.sludgeDewatering.polymerStation)}${checkboxField("sludgeDewatering.feedPump","Beschickungspumpe",p.sludgeDewatering.feedPump)}${checkboxField("sludgeDewatering.conveyor","Fördertechnik",p.sludgeDewatering.conveyor)}${checkboxField("sludgeDewatering.container","Schlammcontainer",p.sludgeDewatering.container)}</div>
@@ -2141,13 +2155,13 @@ function showPlantForm(id=null,section=null){
       ${field("parameters.nh4Out","NH₄-N Ablauf mg/l",p.parameters.nh4Out,"number")}
       ${field("parameters.basinVolume","Belebungsvolumen m³",p.parameters.basinVolume,"number")}
       ${field("parameters.mlss","TS Belebung kg/m³",p.parameters.mlss,"number")}
-      ${field("parameters.svi","SVI ml/g",p.parameters.svi,"number")}
+      ${field("parameters.svi","Schlammvolumenindex (ISV) ml/g",p.parameters.svi,"number")}
       ${field("parameters.sludgeAge","Schlammalter d",p.parameters.sludgeAge,"number")}
       ${field("parameters.sludgeFlow","Schlammstrom m³/h",p.parameters.sludgeFlow,"number")}
-      ${field("parameters.sludgeTs","TS Zulauf Entwässerung g/l",p.parameters.sludgeTs,"number")}
-      ${field("parameters.cakeTs","Kuchen-TS %",p.parameters.cakeTs,"number")}
-      ${field("parameters.retention","Feststoffrückhalt %",p.parameters.retention,"number")}
-      ${field("parameters.polymer","Polymerverbrauch kg WS/t TS",p.parameters.polymer,"number")}
+      ${field("parameters.sludgeTs","Trockensubstanzkonzentration Zulauf Entwässerung g TS/l",p.parameters.sludgeTs,"number")}
+      ${field("parameters.cakeTs","Trockenrückstand entwässerter Schlamm (TRentw) %",p.parameters.cakeTs,"number")}
+      ${field("parameters.retention","Feststoffabscheidegrad %",p.parameters.retention,"number")}
+      ${field("parameters.polymer","Spezifischer Flockungsmittelverbrauch kg WS/Mg TS",p.parameters.polymer,"number")}
       ${field("parameters.disposalPrice","Entsorgungspreis €/t",p.parameters.disposalPrice,"number")}
       ${field("parameters.precipitantPrice","Fällmittelpreis €/t",p.parameters.precipitantPrice,"number")}
       ${field("parameters.operatingDays","Betriebstage pro Jahr",p.parameters.operatingDays,"number")}
@@ -3520,7 +3534,7 @@ function showVisitMode(visitId=null){
     <section class="visit-overview"><article><span>Fortschritt</span><strong>${done}/${VISIT_CHECKLIST.length}</strong><div class="visit-progress large"><span style="width:${Math.round(done/VISIT_CHECKLIST.length*100)}%"></span></div></article><article><span>Ansprechpartner</span><strong>${esc(visit.contact||"Nicht gewählt")}</strong></article><article><span>Beginn</span><strong>${formatDateTime(visit.startedAt||visit.start)}</strong></article></section>
     <div class="visit-workspace">
       <section class="visit-panel"><div class="section-heading"><div><p class="eyebrow">Rundgang</p><h2>Besuchscheckliste</h2></div></div><div class="visit-checklist">${VISIT_CHECKLIST.map(([key,label])=>`<label><input type="checkbox" data-check="${key}" ${visit.checklist[key]?"checked":""}><span>${label}</span></label>`).join("")}</div></section>
-      <section class="visit-panel"><div class="section-heading"><div><p class="eyebrow">Messwerte</p><h2>Vor-Ort-Werte</h2></div></div><div class="form-grid visit-measurements">${field("vm.flow","Volumenstrom [m³/d]",visit.measurements.flow,"number")}${field("vm.pOut","Pges Ablauf [mg/l]",visit.measurements.pOut,"number")}${field("vm.nh4Out","NH₄-N Ablauf [mg/l]",visit.measurements.nh4Out,"number")}${field("vm.cakeTs","Kuchen-TS [%]",visit.measurements.cakeTs,"number")}${field("vm.polymer","Polymer [kg WS/t TS]",visit.measurements.polymer,"number")}<label class="field-label">Weitere Messwerte<textarea name="vm.custom">${esc(visit.measurements.custom)}</textarea></label></div><button class="button secondary" id="saveMeasurements" type="button">Messwerte speichern</button></section>
+      <section class="visit-panel"><div class="section-heading"><div><p class="eyebrow">Messwerte</p><h2>Vor-Ort-Werte</h2></div></div><div class="form-grid visit-measurements">${field("vm.flow","Abwasserzufluss [m³/d]",visit.measurements.flow,"number")}${field("vm.pOut","Pges Ablauf [mg/l]",visit.measurements.pOut,"number")}${field("vm.nh4Out","NH₄-N Ablauf [mg/l]",visit.measurements.nh4Out,"number")}${field("vm.cakeTs","Trockenrückstand entwässerter Schlamm (TRentw) [%]",visit.measurements.cakeTs,"number")}${field("vm.polymer","Flockungsmittel [kg WS/Mg TS]",visit.measurements.polymer,"number")}<label class="field-label">Weitere Messwerte<textarea name="vm.custom">${esc(visit.measurements.custom)}</textarea></label></div><button class="button secondary" id="saveMeasurements" type="button">Messwerte speichern</button></section>
       <section class="visit-panel span-full"><div class="section-heading"><div><p class="eyebrow">Besuchsbericht</p><h2>Strukturierte Dokumentation</h2><p class="form-note">Diese Angaben bilden den späteren OneNote-Ersatz und bleiben auswertbar.</p></div></div><div class="form-grid">
         <label class="field-label span-2">Ausgangssituation<textarea name="vr.initialSituation">${esc(visit.initialSituation)}</textarea></label>
         <label class="field-label span-2">Durchgeführte Tätigkeiten<textarea name="vr.workPerformed">${esc(visit.workPerformed)}</textarea></label>
@@ -3561,7 +3575,7 @@ function showDewateringForm(){
   const plant=activePlant();if(!plant)return showPlantForm();
   const d=dewateringDefaults(plant.sludgeDewatering||{});
   setView("plantDashboard");setBreadcrumb(`Anlagen › ${plant.master.name||"Unbenannte Anlage"} › Schlammentwässerung`);
-  appView.innerHTML=`<form id="dewateringForm" class="record-form"><section class="page-header"><div><p class="eyebrow">Technikakte</p><h1>Schlammentwässerung</h1><p class="subtitle">${esc(plant.master.name||"")}</p></div></section><section class="form-section"><div class="toggle-panel">${checkboxField("enabled","Schlammentwässerung vorhanden",d.enabled)}</div><div class="form-grid" id="standaloneDewateringFields">${selectField("status","Betriebsstatus",d.status,[["active","In Betrieb"],["inactive","Außer Betrieb"],["reserve","Reserve"],["planned","Geplant"]])}${selectField("process","Verfahren",d.process,[["screw-press","Schneckenpresse"],["belt-press","Siebbandpresse"],["filter-press","Kammerfilterpresse"],["centrifuge","Zentrifuge"],["mobile","Mobile Entwässerung"],["dryingBed","Trockenbeet"],["other","Sonstiges"]])}${field("manufacturer","Hersteller",d.manufacturer)}${field("model","Typ / Modell",d.model)}${field("year","Baujahr",d.year,"number")}${field("unitCount","Anzahl Aggregate",d.unitCount,"number")}${selectField("operationMode","Betriebsweise",d.operationMode,[["continuous","Kontinuierlich"],["batch","Chargenweise"],["mobile","Mobil / extern"]])}${field("throughputM3h","Schlammdurchsatz [m³/h]",d.throughputM3h,"number")}${field("inletTsPercent","Zulauf-TS [%]",d.inletTsPercent,"number")}${field("outletTsPercent","Austrags-TS [%]",d.outletTsPercent,"number")}${field("polymerKgPerTds","Polymer [kg WS/t TS]",d.polymerKgPerTds,"number")}${field("operatingHours","Betriebsstunden [h/a]",d.operatingHours,"number")}${field("sludgeQuantity","Schlammmenge",d.sludgeQuantity)}${field("filtrateRouting","Filtrat-/Zentratführung",d.filtrateRouting)}<div class="span-2 check-grid">${checkboxField("polymerStation","Polymerstation",d.polymerStation)}${checkboxField("feedPump","Beschickungspumpe",d.feedPump)}${checkboxField("conveyor","Fördertechnik",d.conveyor)}${checkboxField("container","Schlammcontainer",d.container)}</div><label class="field-label span-2">Bemerkungen<textarea name="notes">${esc(d.notes)}</textarea></label></div></section><div class="sticky-form-actions"><button type="button" class="button secondary" id="cancelTechnical">Abbrechen</button><button type="submit" class="button primary">Speichern</button></div></form>`;
+  appView.innerHTML=`<form id="dewateringForm" class="record-form"><section class="page-header"><div><p class="eyebrow">Technikakte</p><h1>Schlammentwässerung</h1><p class="subtitle">${esc(plant.master.name||"")}</p></div></section><section class="form-section"><div class="toggle-panel">${checkboxField("enabled","Schlammentwässerung vorhanden",d.enabled)}</div><div class="form-grid" id="standaloneDewateringFields">${selectField("status","Betriebsstatus",d.status,[["active","In Betrieb"],["inactive","Außer Betrieb"],["reserve","Reserve"],["planned","Geplant"]])}${selectField("process","Verfahren",d.process,[["screw-press","Schneckenpresse"],["belt-press","Siebbandpresse"],["filter-press","Kammerfilterpresse"],["centrifuge","Zentrifuge"],["mobile","Mobile Entwässerung"],["dryingBed","Trockenbeet"],["other","Sonstiges"]])}${field("manufacturer","Hersteller",d.manufacturer)}${field("model","Typ / Modell",d.model)}${field("year","Baujahr",d.year,"number")}${field("unitCount","Anzahl Aggregate",d.unitCount,"number")}${selectField("operationMode","Betriebsweise",d.operationMode,[["continuous","Kontinuierlich"],["batch","Chargenweise"],["mobile","Mobil / extern"]])}${field("throughputM3h","Schlammvolumenstrom [m³/h]",d.throughputM3h,"number")}${field("inletTsPercent","Trockenrückstand Zulauf (TR) [%]",d.inletTsPercent,"number")}${field("outletTsPercent","Trockenrückstand entwässerter Schlamm (TRentw) [%]",d.outletTsPercent,"number")}${field("polymerKgPerTds","Flockungsmittel [kg WS/Mg TS]",d.polymerKgPerTds,"number")}${field("operatingHours","Betriebsstunden [h/a]",d.operatingHours,"number")}${field("sludgeQuantity","Schlammmenge",d.sludgeQuantity)}${field("filtrateRouting","Filtrat-/Zentratführung",d.filtrateRouting)}<div class="span-2 check-grid">${checkboxField("polymerStation","Flockungsmittelstation",d.polymerStation)}${checkboxField("feedPump","Beschickungspumpe",d.feedPump)}${checkboxField("conveyor","Fördertechnik",d.conveyor)}${checkboxField("container","Schlammcontainer",d.container)}</div><label class="field-label span-2">Bemerkungen<textarea name="notes">${esc(d.notes)}</textarea></label></div></section><div class="sticky-form-actions"><button type="button" class="button secondary" id="cancelTechnical">Abbrechen</button><button type="submit" class="button primary">Speichern</button></div></form>`;
   guardPlantForm($("#dewateringForm"));
   enableDecimalInputs(appView);$("#cancelTechnical").onclick=showPlantDashboard;
   $("#dewateringForm").onsubmit=e=>{e.preventDefault();const form=e.currentTarget,fd=new FormData(form),out=dewateringDefaults(plant.sludgeDewatering||{});for(const k of Object.keys(out)){if(!form.elements.namedItem(k))continue;out[k]=typeof out[k]==="boolean"?fd.has(k):(fd.get(k)||"");}plant.sludgeDewatering=out;plant.updatedAt=new Date().toISOString();if(savePlants()){plantFormGuard.dirty=false;showPlantDashboard();}};
@@ -3604,7 +3618,7 @@ function plantDiagnostics(plant){
     if(Number(d.pumpCount||0)===1&&!d.standbyPump)items.push({level:"yellow",title:"Keine Reservepumpe dokumentiert",text:`${d.name||"Dosierstation"}`,component:"Dosiertechnik"});
   });
   const dw=plant.sludgeDewatering||{};
-  if(dw.enabled&&(!dw.outletTsPercent||!dw.polymerKgPerTds))items.push({level:"yellow",title:"Entwässerungsdaten unvollständig",text:"Kuchen-TS oder Polymerverbrauch fehlen.",component:"Schlammentwässerung"});
+  if(dw.enabled&&(!dw.outletTsPercent||!dw.polymerKgPerTds))items.push({level:"yellow",title:"Entwässerungsdaten unvollständig",text:"Trockenrückstand des entwässerten Schlamms oder Flockungsmittelverbrauch fehlen.",component:"Schlammentwässerung"});
   return items;
 }
 function openPlantActions(plant){return (plant.actions||[]).filter(a=>a.status!=="done");}
@@ -3777,7 +3791,7 @@ function plantPassData(plant){
     {key:"location",label:"Standort & Zugang",weight:16,score:scoreFields([[plant.address.street,"Straße"],[plant.address.postalCode,"Postleitzahl"],[plant.address.city,"Ort"],[plant.address.latitude||plant.address.gps,"GPS-Koordinaten"],[plant.access.parking,"Parkhinweis"],[plant.access.registration,"Anmeldung vor Ort"]])},
     {key:"contacts",label:"Betreiber & Kontakte",weight:16,score:scoreFields([[plant.operator.name,"Betreiber"],[plant.operator.customerNumber,"Kundennummer"],[plant.operator.phone||plant.operator.email,"Kontakt Betreiber"],[plant.contacts?.[0]?.name,"Hauptansprechpartner"],[plant.contacts?.[0]?.mobile||plant.contacts?.[0]?.phone||plant.contacts?.[0]?.email,"Kontaktdaten Ansprechpartner"]])},
     {key:"technology",label:"Technik",weight:22,score:scoreFields(technicalDetails)},
-    {key:"operations",label:"Betriebswerte",weight:12,score:scoreFields([[plant.parameters.flow,"Volumenstrom"],[plant.parameters.pOut,"Pges Ablauf"],[plant.parameters.nh4Out,"NH₄-N Ablauf"],[plant.parameters.svi,"SVI"],[plant.parameters.cakeTs,"Kuchen-TS"],[plant.parameters.polymer,"Polymerverbrauch"]])},
+    {key:"operations",label:"Betriebswerte",weight:12,score:scoreFields([[plant.parameters.flow,"Abwasserzufluss"],[plant.parameters.pOut,"Pges Ablauf"],[plant.parameters.nh4Out,"NH₄-N Ablauf"],[plant.parameters.svi,"Schlammvolumenindex (ISV)"],[plant.parameters.cakeTs,"Trockenrückstand entwässerter Schlamm"],[plant.parameters.polymer,"Flockungsmittelverbrauch"]])},
     {key:"history",label:"Dokumentation",weight:10,score:scoreFields([[completedVisits.length,"abgeschlossener Besuch"],[visitPhotos,"Fotodokumentation"],[(plant.actions||[]).length,"Aufgabenhistorie"]])}
   ];
   const overall=Math.round(sections.reduce((sum,s)=>sum+s.score.percent*s.weight,0)/sections.reduce((sum,s)=>sum+s.weight,0));
@@ -3877,18 +3891,18 @@ function renderPlantTechnologyPage(plant){
 }
 const processEngineeringGroups=[
   {title:"Zulauf & Hydraulik",description:"Frachten, Konzentrationen und Aufenthaltszeiten.",ids:["load","concentration","hrt"]},
-  {title:"Biologie",description:"Biomasse, Schlammalter und Absetzverhalten.",ids:["loading","sludge-age","svi"]},
+  {title:"Biologie",description:"Hydraulik, Biomasse, Schlammalter und Nährstoffverhältnis.",ids:["biologie","loading","sludge-age","svi","hrt"]},
   {title:"Phosphor & Chemie",description:"Fällmittel, Dosierströme und Produktbedarf.",ids:["frachtbilanz","precipitation","influent-dosing","dose","tank","cost"]},
-  {title:"Schlammentwässerung",description:"Durchsatz, Rückhalt, Polymer, Kuchenmenge und Kosten.",ids:["dw-throughput","dw-cake","dw-retention","dw-polymer","dw-disposal","dw-compare"]}
+  {title:"Schlammentwässerung",description:"Feststofffracht, Feststoffabscheidegrad, Flockungsmittel, entwässerter Schlamm und Kosten.",ids:["dw-throughput","dw-cake","dw-retention","dw-polymer","dw-disposal","dw-compare"]}
 ];
 function renderPlantProcessEngineeringPage(plant){
   const parameters=plant.parameters||{};
   const available=[
     ["Volumenstrom",parameters.flow,"m³/d"],
     ["Pges Ablauf",parameters.pOut,"mg/l"],
-    ["SVI",parameters.svi,"ml/g"],
-    ["Kuchen-TS",parameters.cakeTs,"%"],
-    ["Polymerverbrauch",parameters.polymer,"kg/t TS"]
+    ["Schlammvolumenindex (ISV)",parameters.svi,"ml/g"],
+    ["Trockenrückstand entwässerter Schlamm",parameters.cakeTs,"% TR"],
+    ["Flockungsmittelverbrauch",parameters.polymer,"kg WS/Mg TS"]
   ].filter(([,value])=>String(value??"").trim());
   return `<section class="process-engineering-intro"><div><p class="eyebrow">Anlagenbezogene Verfahrenstechnik</p><h2>Berechnen, vergleichen und dokumentieren</h2><p>Die Rechner verwenden denselben zentralen Berechnungskern wie die Schnellberechnung. Vorhandene Betriebswerte der Anlage werden als Datenbasis sichtbar gemacht.</p></div><button type="button" class="button secondary" data-process-all>Alle Rechner öffnen</button></section>
   <section class="process-data-basis"><div class="section-heading"><div><h3>Datenbasis dieser Anlage</h3><p class="form-note">Die automatische Feldzuordnung wird je Rechner schrittweise ergänzt.</p></div><button type="button" class="button secondary" data-process-edit>Betriebswerte bearbeiten</button></div>${available.length?`<dl>${available.map(([label,value,unit])=>`<div><dt>${label}</dt><dd>${esc(value)} ${unit}</dd></div>`).join("")}</dl>`:`<div class="empty-panel compact"><p>Noch keine zentralen Betriebswerte hinterlegt.</p></div>`}</section>

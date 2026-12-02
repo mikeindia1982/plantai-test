@@ -308,7 +308,7 @@ test('daily load retains the four decimal places of the replaced calculator',t=>
 
 test('offline cache and responsive module layout are present',async()=>{
   const [worker,css]=await Promise.all(['service-worker.js','styles.css'].map(path=>readFile(new URL(`../${path}`,import.meta.url),'utf8')));
-  for(const path of ['js/frachtbilanz-ui.js','js/frachtbilanz-core.js'])assert.ok(worker.includes(`"./${path}"`));
+  for(const path of ['js/frachtbilanz-ui.js?v=0.12.1-r18','js/frachtbilanz-core.js'])assert.ok(worker.includes(`"./${path}"`));
   assert.match(css,/@container \(min-width:820px\)/);
 });
 
