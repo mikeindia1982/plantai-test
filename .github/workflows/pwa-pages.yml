@@ -35,7 +35,9 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:9224/json/version >/dev/null
-          VTA_TEST_CDP=http://127.0.0.1:9224 node --test tests/*.test.mjs tests/*.test.js
+          curl -fsS http://localhost:5501/ >/dev/null
+          # Separate origins isolate browser storage; serial execution avoids CDP test interference.
+          VTA_TEST_CDP=http://127.0.0.1:9224 VTA_LAYOUT_TEST_URL=http://localhost:5501/ node --test --test-concurrency=1 tests/*.test.mjs tests/*.test.js
       - name: Build isolated test PWA
         run: node scripts/build-test-pwa.mjs
       - uses: actions/upload-artifact@v4

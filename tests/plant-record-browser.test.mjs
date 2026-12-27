@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 
 const endpoint=process.env.VTA_TEST_CDP;
 const baseUrl=process.env.VTA_TEST_URL||'http://127.0.0.1:5501/';
@@ -273,7 +274,14 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     await call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
     await call('Page.reload',{ignoreCache:false});await sleep(4000);
     assert.ok(await evaluate(`document.querySelector('#mainContent').innerText.length>0`));
-    assert.ok(await evaluate(`(async()=> (await caches.keys()).includes('plantai-test-v0.12.1-r15-process9'))()`));
+    const workerSource=await readFile(new URL('../service-worker.js',import.meta.url),'utf8');
+    const prefix=workerSource.match(/^const CACHE_PREFIX='([^']+)';$/m);
+    const version=workerSource.match(/^const CACHE=`\$\{CACHE_PREFIX\}([^`]+)`;$/m);
+    assert.ok(prefix&&version,'Service worker cache version contract not found');
+    const expectedCache=prefix[1]+version[1];
+    const cacheState=await evaluate(`(async()=>{const keys=await caches.keys();const name=${JSON.stringify(expectedCache)};if(!keys.includes(name))return {keys,hasIndex:false};const cache=await caches.open(name);return {keys,hasIndex:!!(await cache.match(new URL('./index.html',location.href)))}})()`);
+    assert.ok(cacheState.keys.includes(expectedCache),`Expected current cache ${expectedCache}; found ${cacheState.keys.join(', ')}`);
+    assert.ok(cacheState.hasIndex,'Current cache must contain the application shell');
     await evaluate(`document.querySelector('[data-global-view="today"]').click()`);await sleep(200);
     assert.equal(await evaluate(`document.querySelector('#dashboard h1')?.textContent`),'Übersicht');
     assert.ok(await evaluate(`!!document.querySelector('#dashboardSalesVolume [data-sales-period]')`));
