@@ -57,3 +57,64 @@ export async function run(){
  const tamperRejected=!(await verifySnapshot(backup));
  return {stores:stores.length,records:stores.reduce((n,s)=>n+s.records.length,0),pdfBytes:pdf.length,legacyBytes:legacy.length,unchanged,checksum,tamperRejected,unknownReported,secretsExcluded,absentNotCreated,calculationKeys,offline:true};
 }
+
+ // Independent fresh context for the real schema; no application startup.
+export async function runIntegration(){
+ assert(location.hostname==='127.0.0.1'||location.hostname==='localhost'||location.hostname==='[::1]','Loopback required');
+ assert(localStorage.length===0&&(await indexedDB.databases()).length===0,'Fresh context required');
+ const {openDatabase,STORES}=await import('../../js/db/database.js');
+ const {validateBackup}=await import('../../js/services/backup-validator.js');
+ const {LIMITS}=await import('../../js/services/backup-limits.js');
+ const db=await openDatabase();
+ const tx=db.transaction(Object.values(STORES),'readwrite'),finished=complete(tx);
+ // Valid minimal PDF with byte offsets and cross-reference table.
+ let text='%PDF-1.4\n';
+ const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> >>'];
+ const offsets=[0];for(let i=0;i<objects.length;i++){offsets.push(text.length);text+=(i+1)+' 0 obj\n'+objects[i]+'\nendobj\n';}
+ const xref=text.length;text+='xref\n0 4\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+ const pdfBytes=new TextEncoder().encode(text);
+ const imageBytes=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1sAAAAASUVORK5CYII='),c=>c.charCodeAt(0));
+ const pdfBlob=new Blob([pdfBytes],{type:'application/pdf'}),imageBlob=new Blob([imageBytes],{type:'image/png'});
+ const put=(store,row)=>tx.objectStore(store).put(row);
+ put('plants',{id:'p1'});put('products',{id:'pr1'});
+ put('documents',{id:'d1',plantId:'p1',productIds:['pr1'],fileName:'synthetic.pdf'});
+ put('documents',{id:'d2',plantId:'p1',fileName:'synthetic.png'});
+ put('files',{id:'d1',blob:pdfBlob,size:pdfBlob.size,mimeType:pdfBlob.type});
+ put('files',{id:'d2',blob:imageBlob,size:imageBlob.size,mimeType:imageBlob.type});
+ put('knowledgeEntries',{id:'k1'});put('knowledgeTags',{id:'tag1'});
+ put('knowledgeEntryTags',{id:'kt1',knowledgeEntryId:'k1',tagId:'tag1'});
+ put('knowledgeLinks',{id:'kl1',knowledgeEntryId:'k1',entityId:'p1'});
+ put('knowledgeSources',{id:'ks1',knowledgeEntryId:'k1'});
+ put('tenderNotices',{id:'n1',uniqueKey:'synthetic-notice',source:'fixture'});
+ put('tenderMatches',{id:'m1',tenderNoticeId:'n1',status:'new'});
+ put('tenderFeedback',{id:'f1',tenderMatchId:'m1'});
+ await finished;
+ const old=await open('abwasser-product-documents-v1',1,d=>d.createObjectStore('files'));
+ const lt=old.transaction('files','readwrite'),ld=complete(lt);lt.objectStore('files').add({blob:pdfBlob,fileName:'legacy.pdf',size:pdfBlob.size},'legacy-pr1');await ld;old.close();
+ const local=[['abwasser-plants-v07','[{"id":"p1"}]'],['abwasser-products-v092','[{"id":"pr1"}]'],['abwasser-active-plant-v07','p1'],['vta-workspace-mode-v01','demo'],['vta-production-workspace-snapshot-v01','{"abwasser-plants-v07":"[]"}'],['vta-demo-workspace-snapshot-v01','{"abwasser-plants-v07":"[]"}'],['vta-google-maps-api-key-v01','synthetic-excluded']];
+ for(const [k,v] of local)localStorage.setItem(k,v);
+ const before=await collectSnapshot(),archive=await createBackup(),serialized=JSON.stringify(archive);
+ const result=await validateBackup(serialized);
+ assert(result.valid&&result.restoreReady===false,JSON.stringify(result));
+ assert(!result.warnings.includes('INCOMPLETE_INVENTORY'),'Incomplete inventory');
+ assert(archive.payload.databases.length===2&&archive.manifest.stores.length===22,'Schema inventory mismatch');
+ assert(same(before,await collectSnapshot())&&local.every(([k,v])=>localStorage.getItem(k)===v),'Source changed');
+ assert(!serialized.includes('synthetic-excluded'),'Excluded key leaked');
+ const main=archive.payload.databases.find(d=>d.name==='abwasser-rechner-v011');
+ const files=main.stores.find(s=>s.name==='files').records;
+ for(const [id,expected] of [['d1',pdfBytes],['d2',imageBytes]]){
+  const value=objectField(files.find(([k])=>k[1]===id)[1],'blob')[1];
+  assert(same(Array.from(atob(value.base64),c=>c.charCodeAt(0)),Array.from(expected)),'Binary changed');
+ }
+ const legacyRow=archive.payload.databases.find(d=>d.name==='abwasser-product-documents-v1').stores[0].records[0];
+ assert(legacyRow[0][1]==='legacy-pr1'&&same(Array.from(atob(objectField(legacyRow[1],'blob')[1].base64),c=>c.charCodeAt(0)),Array.from(pdfBytes)),'Legacy mismatch');
+ // Deliberately tamper with a file in memory only, then recompute outer hash.
+ objectField(files[0][1],'blob')[1].sha256='0'.repeat(64);
+ archive.manifest.sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(archive.payload)))),b=>b.toString(16).padStart(2,'0')).join('');
+ const invalid=await validateBackup(JSON.stringify(archive));assert(!invalid.valid&&invalid.errors.includes('BINARY_HASH'),'Tamper accepted');
+ // Prove early rejection through the actual IndexedDB cursor path.
+ const over=db.transaction('files','readwrite'),od=complete(over);over.objectStore('files').add({id:'oversize',blob:new Blob([new Uint8Array(LIMITS.binaryBytes+1)])});await od;
+ let rejected=false;try{await createBackup()}catch(e){rejected=e.message==='BINARY_SIZE';}
+ assert(rejected,'Oversized IDB blob accepted');
+ db.close();return {valid:true,stores:22,legacy:true,unchanged:true,tamperRejected:true,oversizeRejected:true};
+}
