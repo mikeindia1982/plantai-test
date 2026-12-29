@@ -42,11 +42,17 @@ async function writeDatabase(schema,fault){
  try{
   await new Promise((resolve,reject)=>{
    const tx=db.transaction(schema.stores.map(s=>s.name),'readwrite');
-   tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error('IDB_ABORT'));tx.onerror=()=>reject(tx.error||Error('IDB_ERROR'));
+   let injected=false,requestError=null,synchronousError=null;
+   // Request errors bubble before the transaction's terminal abort event.
+   // Preserve the actual error, but settle only after commit/abort.
+   tx.onerror=e=>{if(!injected&&!requestError)requestError=e.target?.error||tx.error;};
+   tx.oncomplete=()=>{if(injected||synchronousError||requestError)reject(Error('UNEXPECTED_COMMIT'));else resolve();};
+   tx.onabort=()=>reject(synchronousError||(injected?Error('IDB_ABORT'):requestError||tx.error||Error('IDB_ABORT')));
+   const injectAbort=()=>{injected=true;tx.abort();};
    try{
-    for(const s of schema.stores){const store=tx.objectStore(s.name);for(const [key,val] of s.records){const v=decode(val);if(s.keyPath===null)store.add(v,decode(key));else store.add(v);if(fault==='file'&&s.name==='files'){tx.abort();return;}}}
-    if(fault==='idb')tx.abort();
-   }catch(e){tx.abort();reject(e);}
+    for(const s of schema.stores){const store=tx.objectStore(s.name);for(const [key,val] of s.records){const v=decode(val);if(s.keyPath===null)store.add(v,decode(key));else store.add(v);if(fault==='file'&&s.name==='files'){injectAbort();return;}}}
+    if(fault==='idb')injectAbort();
+   }catch(e){synchronousError=e;try{tx.abort();}catch{reject(e);}}
   });
  }finally{db.close();}
 }
