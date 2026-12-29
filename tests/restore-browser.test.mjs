@@ -50,7 +50,7 @@ test('isolated synthetic restore roundtrip and fault rejection',{skip:!endpoint,
   const reopened=await page(target,'http://localhost:5501','target');
   assert.equal(await reopened.evaluate("import('../../js/services/backup-service.js').then(async m=>(await m.createBackup()).manifest.sha256)"),expected);
   await assert.rejects(restore(reopened),/NONEMPTY_TARGET/);
-  assert.deepEqual(await reopened.evaluate("import('./restore-target.mjs').then(m=>m.inspectRestoredFiles())"),{imageDecoded:true,pdfStructure:true,legacyPdfEqual:true});
+  assert.deepEqual(await reopened.evaluate("import('./restore-target.mjs').then(m=>m.inspectRestoredFiles())"),{imageDecoded:true,imagePixels:true,pdfStructure:true,legacyPdfEqual:true});
   // Exercise an actual cross-origin HTTP request against the already running
   // loopback server; no external service is contacted.
   assert.equal(await reopened.evaluate("fetch('http://127.0.0.1:5501/tests/fixtures/restore-source.html',{mode:'no-cors'}).then(()=>false,()=>true)"),true);
