@@ -1,7 +1,8 @@
 // RP-02.c: bounded, read-only validation of the experimental JSON snapshot.
 // No storage APIs, restore, migration, or authentication of the archive.
 import {classify,schemas,verifySnapshot} from './backup-service.js';
-export const LIMITS=Object.freeze({archiveBytes:32*1024*1024,binaryBytes:12*1024*1024,totalBinaryBytes:20*1024*1024,records:100000,nodes:500000,depth:48,arrayLength:100000});
+import {LIMITS} from './backup-limits.js';
+export {LIMITS} from './backup-limits.js';
 const hex=/^[a-f0-9]{64}$/;
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const str=v=>typeof v==='string';
