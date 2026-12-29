@@ -1,0 +1,71 @@
+// RP-02.d: test-only restore. No app entrypoint or general import API.
+import {validateBackup} from '../../js/services/backup-validator.js';
+import {createBackup} from '../../js/services/backup-service.js';
+const guard=(ok,message)=>{if(!ok)throw Error(message)};
+export const targetOrigin='http://localhost:5501';
+export function checkTarget(origin,path){
+ guard(origin===targetOrigin&&path==='/tests/fixtures/restore-target.html','WRONG_TARGET');
+}
+export function decode(v){
+ const [tag,x,y]=v;
+ switch(tag){
+ case 'scalar':return x;
+ case 'undefined':return undefined;
+ case 'number':return Number(x);
+ case 'date':return new Date(Number(x));
+ case 'bigint':return BigInt(x);
+ case 'array':{const a=new Array(x);for(const [k,val] of y)a[k]=decode(val);return a;}
+ case 'object':{const o={};for(const [k,val] of x)Object.defineProperty(o,k,{value:decode(val),enumerable:true,writable:true,configurable:true});return o;}
+ case 'binary':{const b=Uint8Array.from(atob(x.base64),c=>c.charCodeAt(0));return x.kind==='ArrayBuffer'?b.buffer:x.kind==='File'?new File([b],x.name,{type:x.type,lastModified:x.lastModified}):new Blob([b],{type:x.type});}
+ default:throw Error('UNSUPPORTED_TAG');
+ }
+}
+let used=false;
+async function emptyTarget(){
+ guard(localStorage.length===0&&sessionStorage.length===0&&(await indexedDB.databases()).length===0&&(await caches.keys()).length===0,'NONEMPTY_TARGET');
+}
+function newDatabase(schema){
+ return new Promise((resolve,reject)=>{
+  const r=indexedDB.open(schema.name,schema.version);
+  let created=false;
+  r.onupgradeneeded=e=>{
+   if(e.oldVersion!==0){r.transaction.abort();return;}
+   created=true;
+   for(const s of schema.stores){const store=r.result.createObjectStore(s.name,{keyPath:s.keyPath,autoIncrement:s.autoIncrement});for(const i of s.indexes)store.createIndex(i.name,i.keyPath,{unique:i.unique,multiEntry:i.multiEntry});}
+  };
+  r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('DATABASE_BLOCKED'));
+  r.onsuccess=()=>{if(!created){r.result.close();reject(Error('NONEMPTY_TARGET'));}else resolve(r.result);};
+ });
+}
+async function writeDatabase(schema,fault){
+ const db=await newDatabase(schema);
+ try{
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction(schema.stores.map(s=>s.name),'readwrite');
+   tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error('IDB_ABORT'));tx.onerror=()=>reject(tx.error||Error('IDB_ERROR'));
+   try{
+    for(const s of schema.stores){const store=tx.objectStore(s.name);for(const [key,val] of s.records){const v=decode(val);if(s.keyPath===null)store.add(v,decode(key));else store.add(v);if(fault==='file'&&s.name==='files'){tx.abort();return;}}}
+    if(fault==='idb')tx.abort();
+   }catch(e){tx.abort();reject(e);}
+  });
+ }finally{db.close();}
+}
+// A byte-exact independently supplied synthetic fixture is required, not just
+// a valid archive hash. Only the test runner has both inputs; no UI exposes this.
+export async function restoreSynthetic(text,expected,fault=''){
+ checkTarget(location.origin,location.pathname);
+ guard(!used,'ALREADY_USED');
+ await emptyTarget();
+ guard(typeof text==='string'&&text===expected,'NOT_SYNTHETIC_FIXTURE');
+ const verdict=await validateBackup(text);
+ guard(verdict.valid&&verdict.restoreReady===false,'INVALID_ARCHIVE');
+ const p=JSON.parse(text).payload;
+ guard(p.local.unknown.length===0&&p.local.omitted.length===0&&p.unknownDatabases.length===0&&p.absentDatabases.length===0&&verdict.warnings.every(w=>['EXPERIMENTAL_FORMAT','UNENCRYPTED','NOT_ATOMIC','DOMAIN_AND_SECRET_POLICY_INCOMPLETE','RESTORE_NOT_AUTHORIZED'].includes(w)),'INCOMPLETE_FIXTURE');
+ // Recheck after asynchronous validation; never clear or overwrite anything.
+ await emptyTarget();used=true;
+ for(const [k,v] of p.local.entries){guard(localStorage.getItem(k)===null,'NONEMPTY_TARGET');if(fault==='quota')throw new DOMException('Synthetic quota failure','QuotaExceededError');localStorage.setItem(k,v);if(fault==='local')throw Error('LOCAL_ABORT');}
+ for(const db of p.databases)await writeDatabase(db,fault);
+ const restored=await createBackup();
+ guard(JSON.stringify(restored.payload)===JSON.stringify(p),'ROUNDTRIP_MISMATCH');
+ return {ok:true,sha256:restored.manifest.sha256};
+}
