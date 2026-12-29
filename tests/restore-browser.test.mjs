@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {checkTarget,decode} from './fixtures/restore-target.mjs';
+test('restore target guard and tagged decoder preserve supported values',()=>{
+ assert.throws(()=>checkTarget('https://example.test','/tests/fixtures/restore-target.html'),/WRONG_TARGET/);
+ assert.throws(()=>checkTarget('http://localhost:5501','/'),/WRONG_TARGET/);
+ checkTarget('http://localhost:5501','/tests/fixtures/restore-target.html');
+ const a=decode(['array',3,[['0',['number','-0']],['2',['undefined']]]]);
+ assert.ok(Object.is(a[0],-0));assert.equal(1 in a,false);assert.equal(2 in a,true);
+ assert.equal(decode(['bigint','42']),42n);
+});
+const endpoint=process.env.VTA_TEST_CDP;
+test('isolated synthetic restore roundtrip and fault rejection',{skip:!endpoint,timeout:120000},async()=>{
+ assert.ok(['127.0.0.1','localhost','[::1]'].includes(new URL(endpoint).hostname));
+ const version=await (await fetch(endpoint+'/json/version')).json();
+ const ws=new WebSocket(version.webSocketDebuggerUrl);
+ await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject});
+ let seq=0;const pending=new Map(),contexts=[];
+ ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pending.has(m.id)){const p=pending.get(m.id);pending.delete(m.id);clearTimeout(p.timer);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}};
+ const call=(method,params={},sessionId)=>new Promise((resolve,reject)=>{
+  const id=++seq,timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout: '+method))},20000);
+  pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}));
+ });
+ async function page(context,origin,name){
+  const {targetId}=await call('Target.createTarget',{url:'about:blank',browserContextId:context});
+  const {sessionId}=await call('Target.attachToTarget',{targetId,flatten:true});
+  const send=(m,p)=>call(m,p,sessionId);
+  await send('Network.enable');await send('Network.setBypassServiceWorker',{bypass:true});
+  await send('Network.setBlockedURLs',{urls:['https://*','http://*','ws://*','wss://*'].filter(x=>x!=='http://*')});
+  // Enforce an allowlist for every HTTP request, including redirects.
+  await send('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
+  const handler=e=>{const m=JSON.parse(e.data);if(m.method==='Fetch.requestPaused'&&m.sessionId===sessionId){const u=m.params.request.url;let allowed=false;try{const x=new URL(u);allowed=x.origin===origin||['data:','blob:','about:'].includes(x.protocol)}catch{};void send(allowed?'Fetch.continueRequest':'Fetch.failRequest',allowed?{requestId:m.params.requestId}:{requestId:m.params.requestId,errorReason:'BlockedByClient'}).catch(()=>{});}};
+  ws.addEventListener('message',handler);
+  await send('Page.enable');await send('Page.navigate',{url:origin+'/tests/fixtures/restore-'+name+'.html'});
+  const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
+  let ready=false;for(let i=0;i<100;i++){if(await evaluate("document.title==='RP-02 synthetic restore "+name+"' && document.readyState==='complete'")){ready=true;break;}await new Promise(r=>setTimeout(r,100));}assert.ok(ready);
+  return {evaluate,close:async()=>{ws.removeEventListener('message',handler);await call('Target.closeTarget',{targetId});}};
+ }
+ async function context(){const c=(await call('Target.createBrowserContext')).browserContextId;contexts.push(c);return c;}
+ try{
+  const source=await page(await context(),'http://127.0.0.1:5501','source');
+  const archive=await source.evaluate("import('./restore-source.mjs').then(m=>m.seedRestoreSource())");
+  const expected=JSON.parse(archive).manifest.sha256;
+  const target=await context(),p=await page(target,'http://localhost:5501','target');
+  const args=JSON.stringify(archive);
+  const restore=(p,fault='',input=args)=>p.evaluate("import('./restore-target.mjs').then(m=>m.restoreSynthetic("+input+","+args+","+JSON.stringify(fault)+"))");
+  assert.deepEqual(await restore(p),{ok:true,sha256:expected});
+  await assert.rejects(restore(p),/ALREADY_USED/);
+  await p.close();
+  const reopened=await page(target,'http://localhost:5501','target');
+  assert.equal(await reopened.evaluate("import('../../js/services/backup-service.js').then(async m=>(await m.createBackup()).manifest.sha256)"),expected);
+  await assert.rejects(restore(reopened),/NONEMPTY_TARGET/);
+  await reopened.close();
+  for(const [fault,error] of [['quota','QuotaExceededError'],['local','LOCAL_ABORT'],['idb','IDB_ABORT'],['file','IDB_ABORT']]){
+   const q=await page(await context(),'http://localhost:5501','target');
+   await assert.rejects(restore(q,fault),new RegExp(error));await q.close();
+  }
+  const q=await page(await context(),'http://localhost:5501','target');
+  await assert.rejects(restore(q,'',JSON.stringify('{}')),/NOT_SYNTHETIC_FIXTURE/);
+  assert.equal(await q.evaluate("(async()=>localStorage.length===0 && (await indexedDB.databases()).length===0)()"),true);
+  await q.close();
+  assert.equal(await source.evaluate("import('../../js/services/backup-service.js').then(async m=>(await m.createBackup()).manifest.sha256)"),expected);
+  await source.close();
+ }finally{for(const browserContextId of contexts)await call('Target.disposeBrowserContext',{browserContextId}).catch(()=>{});ws.close();}
+});
