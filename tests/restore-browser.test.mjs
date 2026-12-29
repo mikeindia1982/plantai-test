@@ -50,10 +50,21 @@ test('isolated synthetic restore roundtrip and fault rejection',{skip:!endpoint,
   const reopened=await page(target,'http://localhost:5501','target');
   assert.equal(await reopened.evaluate("import('../../js/services/backup-service.js').then(async m=>(await m.createBackup()).manifest.sha256)"),expected);
   await assert.rejects(restore(reopened),/NONEMPTY_TARGET/);
+  assert.deepEqual(await reopened.evaluate("import('./restore-target.mjs').then(m=>m.inspectRestoredFiles())"),{imageDecoded:true,pdfStructure:true,legacyPdfEqual:true});
+  // Exercise an actual cross-origin HTTP request against the already running
+  // loopback server; no external service is contacted.
+  assert.equal(await reopened.evaluate("fetch('http://127.0.0.1:5501/tests/fixtures/restore-source.html',{mode:'no-cors'}).then(()=>false,()=>true)"),true);
   await reopened.close();
   for(const [fault,error] of [['quota','QuotaExceededError'],['local','LOCAL_ABORT'],['idb','IDB_ABORT'],['file','IDB_ABORT']]){
    const q=await page(await context(),'http://localhost:5501','target');
-   await assert.rejects(restore(q,fault),new RegExp(error));await q.close();
+   await assert.rejects(restore(q,fault),new RegExp(error));
+   const state=await q.evaluate("import('./restore-target.mjs').then(m=>m.inspectFailedTarget())");
+   const localCount=JSON.parse(archive).payload.local.entries.length;
+   if(fault==='quota')assert.deepEqual(state,{local:0,databases:[]});
+   else if(fault==='local')assert.deepEqual(state,{local:1,databases:[]});
+   else {assert.equal(state.local,localCount);assert.equal(state.databases.length,1);assert.equal(state.databases[0].records,0);}
+   await assert.rejects(restore(q),/ALREADY_USED/);
+   await q.close();
   }
   const q=await page(await context(),'http://localhost:5501','target');
   await assert.rejects(restore(q,'',JSON.stringify('{}')),/NOT_SYNTHETIC_FIXTURE/);
