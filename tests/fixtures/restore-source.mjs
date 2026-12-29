@@ -9,16 +9,26 @@ export async function seedRestoreSource(){
  const {openDatabase,STORES}=await import('../../js/db/database.js');
  
  
- const db=await openDatabase();
- const tx=db.transaction(Object.values(STORES),'readwrite'),finished=complete(tx);
+
  // Valid minimal PDF with byte offsets and cross-reference table.
  let text='%PDF-1.4\n';
  const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> >>'];
  const offsets=[0];for(let i=0;i<objects.length;i++){offsets.push(text.length);text+=(i+1)+' 0 obj\n'+objects[i]+'\nendobj\n';}
  const xref=text.length;text+='xref\n0 4\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
  const pdfBytes=new TextEncoder().encode(text);
- const imageBytes=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1sAAAAASUVORK5CYII='),c=>c.charCodeAt(0));
- const pdfBlob=new Blob([pdfBytes],{type:'application/pdf'}),imageBlob=new Blob([imageBytes],{type:'image/png'});
+ // Generate valid PNG bytes in Chromium and verify the source pixels before any DB writes.
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=1;
+ const ctx=canvas.getContext('2d');ctx.fillStyle='rgb(32,96,160)';ctx.fillRect(0,0,1,1);
+ const imageBlob=await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('PNG_ENCODE')),'image/png'));
+ const bitmap=await createImageBitmap(imageBlob);
+ try{
+  assert(bitmap.width===1&&bitmap.height===1,'SOURCE_IMAGE_DIMENSIONS');
+  ctx.clearRect(0,0,1,1);ctx.drawImage(bitmap,0,0);
+  assert(Array.from(ctx.getImageData(0,0,1,1).data).join(',')==='32,96,160,255','SOURCE_IMAGE_PIXELS');
+ }finally{bitmap.close();}
+ const pdfBlob=new Blob([pdfBytes],{type:'application/pdf'});
+ const db=await openDatabase();
+ const tx=db.transaction(Object.values(STORES),'readwrite'),finished=complete(tx);
  const put=(store,row)=>tx.objectStore(store).put(row);
  put('plants',{id:'p1',name:'Synthetic plant',createdAt:new Date('2026-01-01T00:00:00Z'),sample:[1,,undefined,-0],counter:42n});put('products',{id:'pr1'});
  put('documents',{id:'d1',plantId:'p1',productIds:['pr1'],fileName:'synthetic.pdf'});
