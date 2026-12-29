@@ -75,3 +75,29 @@ export async function restoreSynthetic(text,expected,fault=''){
  guard(JSON.stringify(restored.payload)===JSON.stringify(p),'ROUNDTRIP_MISMATCH');
  return {ok:true,sha256:restored.manifest.sha256};
 }
+
+export async function inspectRestoredFiles(){
+ checkTarget(location.origin,location.pathname);
+ const read=async(name,version,key)=>{
+  const db=await new Promise((resolve,reject)=>{const r=indexedDB.open(name,version);r.onupgradeneeded=()=>r.transaction.abort();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+  try{return await new Promise((resolve,reject)=>{const r=db.transaction('files','readonly').objectStore('files').get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}finally{db.close();}
+ };
+ const pdf=await read('abwasser-rechner-v011',4,'d1'),png=await read('abwasser-rechner-v011',4,'d2'),legacy=await read('abwasser-product-documents-v1',1,'legacy-pr1');
+ guard(pdf.blob.type==='application/pdf'&&png.blob.type==='image/png'&&legacy.blob.type==='application/pdf','FILE_MIME');
+ const bitmap=await createImageBitmap(png.blob);
+ try{guard(bitmap.width===1&&bitmap.height===1,'IMAGE_DIMENSIONS');}finally{bitmap.close();}
+ // Parse the minimal fixture's PDF cross-reference structure, not a general PDF reader.
+ const text=await pdf.blob.text(),old=await legacy.blob.text();
+ guard(text===old&&text.startsWith('%PDF-1.4\n')&&text.endsWith('%%EOF\n'),'PDF_HEADER');
+ const match=/startxref\n(\d+)\n%%EOF\n$/.exec(text);
+ guard(match&&text.slice(Number(match[1])).startsWith('xref\n0 4\n'),'PDF_XREF');
+ const rows=text.slice(Number(match[1])).split('\n');
+ for(let i=1;i<=3;i++){const offset=Number(rows[i+2].slice(0,10));guard(text.slice(offset).startsWith(i+' 0 obj\n'),'PDF_OBJECT_OFFSET');}
+ guard(text.includes('/Type /Catalog /Pages 2 0 R')&&text.includes('/Kids [3 0 R] /Count 1'),'PDF_PAGE_TREE');
+ return {imageDecoded:true,pdfStructure:true,legacyPdfEqual:true};
+}
+export async function inspectFailedTarget(){
+ checkTarget(location.origin,location.pathname);
+ const snap=await createBackup();
+ return {local:snap.payload.local.entries.length,databases:snap.payload.databases.map(d=>({name:d.name,records:d.stores.reduce((n,s)=>n+s.records.length,0)}))};
+}
