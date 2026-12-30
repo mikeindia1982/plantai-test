@@ -473,6 +473,15 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     assert.ok(await evaluate(`!!document.querySelector('.r30-rhythm-card')`));
     await evaluate(`(()=>{const f=document.querySelector('[data-visit-policy-form]');f.closest('details').open=true;f.elements.namedItem('intervalDays').value='28';f.requestSubmit()})()`);await sleep(200);
     assert.equal(await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id===${JSON.stringify(plantId)}).visitPolicy.intervalDays`),28);
+    // A real synthetic tour proposal, saved only after explicit selection.
+    await evaluate(`(()=>{const key='abwasser-plants-v07',p=JSON.parse(localStorage.getItem(key));p.push({id:'r30-tour-probe',master:{name:'R30 Tourenprobe'},address:{latitude:'52.5',longitude:'13.4'},visitPolicy:{intervalDays:14,durationMinutes:30,priority:'strategic'},visits:[],actions:[{id:'r30-due-task',title:'Tourentest',status:'open',priority:'high',dueDate:'2020-01-01'}]});localStorage.setItem(key,JSON.stringify(p))})()`);
+    await call('Page.reload',{ignoreCache:false});await sleep(3000);
+    await evaluate(`document.querySelector('#breadcrumbHome').click();document.querySelector('[data-dashboard-action="global:tour"]').click()`);await sleep(200);
+    await evaluate(`(()=>{const f=document.querySelector('[data-route-form]');f.elements.namedItem('origin').value='r30-tour-probe';const d=new Date();d.setDate(d.getDate()+90);f.elements.namedItem('date').value=d.toISOString().slice(0,10);f.requestSubmit()})()`);await sleep(200);
+    assert.ok(await evaluate(`[...document.querySelectorAll('.r30-route-list li')].some(li=>li.textContent.includes('R30 Tourenprobe'))`));
+    await evaluate(`(()=>{for(const box of document.querySelectorAll('[data-route-select]'))box.checked=box.closest('li').textContent.includes('R30 Tourenprobe')})()`);
+    accept=true;await evaluate(`document.querySelector('[data-route-commit]').click()`);await sleep(250);accept=false;
+    assert.equal(await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id==='r30-tour-probe').visits.filter(v=>v.status==='planned'&&v.title.includes('Tourenvorschlag')).length`),1);
     await call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
     await evaluate(`document.querySelector('#breadcrumbHome').click();document.querySelector('[data-dashboard-action="global:tour"]').click()`);await sleep(150);
     assert.ok(await evaluate(`!!document.querySelector('[data-route-form]')`));
