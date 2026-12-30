@@ -1,5 +1,5 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r26-sales-controlling`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r27-supply-forecast`;
 const FILES=[
   "./",
   "./index.html",
@@ -61,7 +61,8 @@ const FILES=[
   "./js/sales-controlling-core.js",
   "./js/sales-controlling-ui.js?v=0.12.1-r26-sales-controlling",
   "./js/field-sales-dashboard.js?v=0.12.1-r26-sales-controlling",
-  "./js/customer-supply-intelligence.js?v=0.12.1-r14",
+  "./js/customer-supply-intelligence.js?v=0.12.1-r27-supply-forecast",
+  "./js/supply-forecast-core.js",
   "./js/customer-supply-ui-guard.js?v=0.11.0-alpha.56",
   "./js/startup-dashboard-guard.js?v=0.11.0-alpha.37",
   "./js/sidebar-tasks.js?v=0.12.1-r10",
