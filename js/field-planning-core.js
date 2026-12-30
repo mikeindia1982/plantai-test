@@ -47,7 +47,8 @@ export function visitPriority(plant,{today=localDay(),asOf=today,supplyAlerts=[]
   const visits=(plant?.visits||[]).filter(v=>v&&v.status!=='cancelled').slice().sort((a,b)=>String(b.startedAt||b.start||'').localeCompare(String(a.startedAt||a.start||'')));
   const recent=visits.find(v=>(v.appointmentType||'visit')==='visit'&&(v.status==='done'||v.modeStatus==='completed'));
   // Historical findings are only a review prompt, not a live incident.
-  if(recent?.walkthrough?.status==='critical'&&(recent.findings||[]).some(f=>!f.resolved&&f.severity==='critical'))add(90,'Offener kritischer Befund aus letztem Besuch – Betreiberstatus prüfen');
+  if((recent?.findings||[]).some(f=>!f.resolved&&f.severity==='critical'))add(90,'Offener kritischer Befund aus letztem Besuch – Betreiberstatus prüfen');
+  else if(recent?.walkthrough?.status==='critical')add(80,'Kritischer Zustand beim letzten Besuch – aktuellen Zustand klären');
   if(visits.some(v=>['agreed','active'].includes(v.trials?.trial?.status)))add(80,'Betriebsversuch begleiten');
   const tasks=(plant?.actions||[]).filter(a=>a&&a.status!=='done'&&dayKey(a.dueDate)&&a.dueDate<=asOf);
   if(tasks.some(a=>a.priority==='high'))add(85,'Dringende fällige Aufgabe');
@@ -88,7 +89,8 @@ export function routeProposal(plants,{date=localDay(),today=localDay(),origin,st
     for(const v of p.visits||[]){
       if(!v||v.status==='cancelled'||v.status==='done'||v.modeStatus==='completed')continue;
       const sd=dayKey(v.start),ed=dayKey(v.end);
-      if(!sd||!ed||ed<date||sd>date)continue;
+      if(!sd||!ed){if(sd===date||ed===date)errors.push('Fixtermin mit unvollständigem Datum: '+(v.title||p.master?.name));continue;}
+      if(ed<date||sd>date)continue;
       if(sd!==date||ed!==date){errors.push('Tagesübergreifenden Termin manuell einplanen: '+(v.title||p.master?.name));continue;}
       const a=minute(String(v.start).slice(11,16)),b=minute(String(v.end).slice(11,16)),pos=coordinates(p),onsite=(v.appointmentType||'visit')==='visit';
       if(a===null||b===null||b<=a){errors.push('Terminzeit prüfen: '+(v.title||p.master?.name));continue;}
