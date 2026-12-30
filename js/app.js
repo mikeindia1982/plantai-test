@@ -1556,10 +1556,15 @@ function renderDashboard(){
   const overdueTasks=openTasks.filter(({action})=>action.dueDate&&action.dueDate<dayKey);
   const salesReminders=salesReminderAlerts(Infinity);
   $("#dashboard").innerHTML=`
-    <section class="today-dashboard-hero">
-      <h1>Übersicht</h1>
+    <section class="today-dashboard-hero r30-home-hero">
+      <div><p class="eyebrow">Persönlicher Arbeitsplatz</p><h1>${esc(employeeProfile.firstName?"Hallo, "+employeeProfile.firstName+".":"Mein Arbeitstag")}</h1></div>
       <time datetime="${dayKey}">${now.toLocaleDateString("de-DE",{weekday:"long",day:"2-digit",month:"long",year:"numeric"})}</time>
     </section>
+    <section class="r30-home-actions" aria-label="Schnellzugriff">
+      <h2>Schnellzugriff</h2><div class="r30-action-grid">
+      ${[["request","Angebot anfordern","Interne Anfrage","mail"],["order","Bestellung erfassen","Tatsächliche Bestellung","truck"],["appointment","Termin anlegen","Besuch oder Wiedervorlage","calendar"],["contacts","Telefonbuch","Ansprechpartner finden","phone"]].map(([key,title,desc,icon])=>`<button type="button" class="r30-action" data-home-quick="${key}"><span class="r30-action-icon" aria-hidden="true">${homeActionIcon(icon)}</span><strong>${title}</strong><small>${desc}</small></button>`).join("")}</div>
+      <button type="button" class="button primary r30-visit-action" data-home-quick="visit">Kundenbesuch starten / fortsetzen</button>
+      <div id="homeQuickPanel" hidden></div></section>
     <section class="today-kpi-grid" aria-label="Tageskennzahlen">
       <button type="button" class="today-kpi-card" data-dashboard-action="global:tasks-global"><span>Offene Aufgaben</span><strong>${openTasks.length}</strong><small>${overdueTasks.length} überfällig</small></button>
       <button type="button" class="today-kpi-card" data-dashboard-action="global:appointments"><span>Termine heute</span><strong>${visitsToday.length}</strong></button>
@@ -1586,6 +1591,65 @@ function renderDashboard(){
     <section class="dashboard-section-list"><div class="panel-title"><h2>Aktive Anlage</h2></div><button class="dashboard-row" data-dashboard-action="${plant?"plantDashboard":"plantForm"}" type="button"><strong>${esc(plant?.master?.name||"Keine Anlage ausgewählt")}</strong><span>${plant?"Anlagenakte öffnen →":"Anlage anlegen →"}</span></button></section>
     `;
   bindDashboardActions();
+  bindHomeQuickActions();
+}
+function homeActionIcon(icon){
+  const paths={mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',truck:'<path d="M3 5h12v12H3zM15 9h3l3 4v4h-6"/><circle cx="7" cy="19" r="2"/><circle cx="18" cy="19" r="2"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-9 3v5m-2.5-2.5h5"/>',phone:'<path d="M5 3h4l2 5-3 2c1 3 3 5 6 6l2-3 5 2v4c0 1-1 2-2 2C10 21 3 14 3 5c0-1 1-2 2-2Z"/>'};
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(paths[icon]||'')+'</svg>';
+}
+function bindHomeQuickActions(){
+  const panel=$("#homeQuickPanel");if(!panel)return;
+  const close=()=>{panel.hidden=true;panel.innerHTML="";};
+  const headings={request:"Für welche Anlage möchtest du ein Angebot anfordern?",order:"Für welche Anlage möchtest du eine Bestellung erfassen?",appointment:"Für welche Anlage möchtest du einen Termin anlegen?",visit:"Welche Anlage möchtest du besuchen?"};
+  const selectPlant=id=>{if(!plants.some(p=>p.id===id))return false;activePlantId=id;try{localStorage.setItem(STORAGE_ACTIVE_PLANT,id);refreshPlantSelector();}catch{return false;}return true;};
+  $$('[data-home-quick]').forEach(button=>button.onclick=()=>{
+    const action=button.dataset.homeQuick;
+    if(action==="contacts"){close();showGlobalPage("contacts");return;}
+    panel.hidden=false;
+    const available=[...plants].sort((a,b)=>String(a.master?.name||"").localeCompare(String(b.master?.name||""),"de"));
+    panel.innerHTML=`<h3>${esc(headings[action])}</h3>${available.length?`<label class="field-label">Anlage auswählen<select id="homeQuickPlant"><option value="">Bitte auswählen</option>${available.map(p=>`<option value="${esc(p.id)}">${esc(p.master?.name||"Unbenannte Anlage")}</option>`).join("")}</select></label><div class="section-actions"><button type="button" class="button primary" id="homeQuickContinue" disabled>Weiter</button><button type="button" class="button secondary" id="homeQuickCancel">Abbrechen</button></div><p role="status" id="homeQuickMessage"></p>`:'<p>Noch keine Anlage vorhanden.</p><button class="button primary" type="button" id="homeQuickCreate">Anlage anlegen</button> <button class="button secondary" type="button" id="homeQuickCancel">Abbrechen</button>'}`;
+    $("#homeQuickCancel").onclick=close;
+    $("#homeQuickCreate")?.addEventListener("click",()=>showPlantForm());
+    const select=$("#homeQuickPlant"),next=$("#homeQuickContinue");
+    if(!select)return;
+    select.onchange=()=>{next.disabled=!select.value;};
+    next.onclick=()=>{
+      if(action==="order"&&localStorage.getItem("vta-workspace-mode-v01")==="demo"){ $("#homeQuickMessage").textContent="Bestellungen stehen im Demo-Modus nicht zur Verfügung.";return;}
+      if(!selectPlant(select.value)){ $("#homeQuickMessage").textContent="Anlage konnte nicht ausgewählt werden.";return;}
+      close();
+      if(action==="appointment"){showPlantDashboard("visits");showVisitForm();return;}
+      if(action==="visit"){showPlantDashboard("overview");showVisitMode();return;}
+      showPlantDashboard("sales");
+      if(action==="request"){openProductRequestModal(activePlant());return;}
+      const page=appView.querySelector('.plant-page[data-current-page="sales"]');
+      const id=activePlantId;
+      // The sales panel is mounted by its existing enhancement on the next frame.
+      let attempts=0;
+      const openOrder=()=>{if(!page?.isConnected||activePlantId!==id||state.view!=="plantDashboard")return;const target=page.querySelector('[data-direct-order]');if(target){target.click();return;}if(++attempts<30)requestAnimationFrame(openOrder);else alert("Bitte Bestellung über den Vertriebsbereich öffnen.");};
+      requestAnimationFrame(openOrder);
+    };
+  });
+}
+function showContactDirectory(){
+  const contacts=plants.flatMap(plant=>(plant.contacts||[]).filter(c=>c&&(c.name||c.phone||c.mobile||c.email)).map(c=>({plant,c}))).sort((a,b)=>String(a.c.name||a.plant.master?.name||"").localeCompare(String(b.c.name||b.plant.master?.name||""),"de"));
+  appView.innerHTML=`${globalPageHeader("Arbeitsplatz","Telefonbuch","Ansprechpartner aus deinen Anlagenakten. Keine doppelte Kontaktpflege.")}<section class="r30-contact-directory"><label class="field-label">Kontakt suchen<input id="contactDirectorySearch" type="search" placeholder="Name, Anlage, Funktion oder Telefonnummer"></label><p id="contactDirectoryCount" role="status"></p><div id="contactDirectoryList"></div></section>`;
+  const search=$("#contactDirectorySearch"),list=$("#contactDirectoryList"),count=$("#contactDirectoryCount");
+  const render=()=>{
+    const query=search.value.trim().toLocaleLowerCase("de");
+    const digits=query.replace(/[^0-9]/g,"");
+    const rows=contacts.filter(({plant,c})=>!query||[plant.master?.name,c.name,c.role,c.department,c.phone,c.mobile,c.email].some(v=>String(v||"").toLocaleLowerCase("de").includes(query))||(digits.length>=3&&/^[+\d\s()/.-]+$/.test(query)&&[c.phone,c.mobile].some(n=>String(n||"").replace(/\D/g,"").includes(digits))));
+    count.textContent=rows.length+" Kontakt"+(rows.length===1?"":"e");
+    list.innerHTML=rows.length?rows.map(({plant,c})=>{const i=contacts.findIndex(x=>x.plant===plant&&x.c===c),phone=normalizeTel(c.mobile||c.phone||""),landline=normalizeTel(c.phone||"");return `<article class="r30-contact-card"><div class="r30-contact-main"><strong>${esc(c.name||"Ansprechpartner")}</strong><span>${esc([c.role,c.department].filter(Boolean).join(" · "))}</span><button type="button" class="r30-contact-plant" data-directory-plant="${esc(plant.id)}">${esc(plant.master?.name||"Anlage")} ›</button></div><div class="r30-contact-actions">${phone?`<a href="tel:${esc(phone)}" data-directory-call="${i}" aria-label="Anrufen: ${esc(c.name||"Ansprechpartner")}">${homeActionIcon("phone")} ${c.mobile?"Mobil":"Anrufen"}<small>${esc(c.mobile||c.phone)}</small></a>`:""}${landline&&landline!==phone?`<a href="tel:${esc(landline)}" data-directory-call="${i}">Festnetz<small>${esc(c.phone)}</small></a>`:""}${c.email&&/^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(c.email)?`<a href="mailto:${esc(c.email)}" data-directory-mail="${i}">${homeActionIcon("mail")} E-Mail</a>`:""}</div></article>`;}).join(""):'<div class="empty-panel compact"><p>Keine passenden Kontakte. Ansprechpartner werden in der jeweiligen Anlagenakte gepflegt.</p></div>';
+    list.querySelectorAll('[data-directory-call],[data-directory-mail]').forEach(link=>link.addEventListener("click",e=>{
+      const row=contacts[Number(link.dataset.directoryCall??link.dataset.directoryMail)];if(!row)return;
+      const phone=link.hasAttribute("data-directory-call"),recipient=link.getAttribute("href").slice(phone?4:7);
+      const old=row.plant.communications||[];
+      row.plant.communications=[...old,{id:makeId(),type:phone?"phone":"mail",title:phone?"Anruf gestartet":"E-Mail geöffnet",recipient,subject:"",note:row.c.name||"",createdAt:new Date().toISOString(),employee:employeeDisplayName()}];
+      if(!savePlants({refreshSelector:false})){row.plant.communications=old;e.preventDefault();alert("Kommunikation konnte nicht gespeichert werden. Bitte erneut versuchen.");}
+    }));
+    list.querySelectorAll('[data-directory-plant]').forEach(b=>b.onclick=()=>{activePlantId=b.dataset.directoryPlant;localStorage.setItem(STORAGE_ACTIVE_PLANT,activePlantId);showPlantDashboard("overview");});
+  };
+  search.oninput=render;render();
 }
 function bindDashboardActions(){
   $$('[data-dashboard-action]').forEach(button=>button.onclick=()=>{
@@ -1662,13 +1726,15 @@ async function showDocumentDetail(id){
 async function showDocumentReview(id){const d=documentById(id);if(!d)return showDocuments();state.view="document-review";setView("document-review");setBreadcrumb(`Dokumente › Prüfen`);const inferred=d.extracted||{};appView.innerHTML=`<form id="documentReviewForm" class="record-form"><section class="page-header"><div><p class="eyebrow">Manueller Prüfmodus</p><h1>${esc(d.fileName)}</h1><p class="subtitle">Original bleibt unverändert offline gespeichert.</p></div><span class="status-chip amber">${docStatusLabel(d.status)}</span></section><div class="document-review-layout"><section class="offline-pdf-panel"><div id="reviewPdfViewer" class="document-pdf-viewer"></div></section><section class="review-fields"><div class="form-section"><h2>Dokument klassifizieren</h2><div class="form-grid"><label class="field-label">Dokumenttyp<select name="type">${DOCUMENT_TYPES.map(([v,l])=>`<option value="${v}" ${d.type===v?'selected':''}>${l}</option>`).join("")}</select></label><label class="field-label">Status<select name="status">${DOCUMENT_STATUSES.map(([v,l])=>`<option value="${v}" ${d.status===v?'selected':''}>${l}</option>`).join("")}</select></label>${field("documentNumber","Dokumentnummer",d.documentNumber)}${field("documentDate","Dokumentdatum",d.documentDate,"date")}${field("version","Version / Stand",d.version)}${field("language","Sprache",d.language)}${field("sender","Absender",d.sender)}${field("recipient","Empfänger",d.recipient)}${field("customer","Kunde",d.customer)}<label class="field-label">Anlage<select name="plantId"><option value="">Keine Zuordnung</option>${plants.map(p=>`<option value="${p.id}" ${d.plantId===p.id?'selected':''}>${esc(p.master.name||'Unbenannte Anlage')}</option>`).join("")}</select></label>${field("project","Projekt / Auftrag",d.project)}<label class="field-label span-2">Schlagwörter<input name="tags" value="${esc(d.tags.join(', '))}" placeholder="kommagetrennt"></label><label class="field-label span-2">Notizen<textarea name="notes">${esc(d.notes)}</textarea></label></div></div><div class="form-section"><h2>Produktbezug</h2><p class="muted-small">Produktdokumente können ein neues Produkt erzeugen oder bestehende Produkte ergänzen. Kaufmännische Dokumente werden nur verknüpft.</p><label class="field-label">Bestehende Produkte<select name="productIds" multiple size="5">${products.map(p=>`<option value="${p.id}" ${d.productIds.includes(p.id)?'selected':''}>${esc(p.name)}</option>`).join("")}</select></label><label class="field-label">Neues Produkt aus Dokument erzeugen<input name="newProductName" value="${esc(inferred.name||'')}" placeholder="leer lassen, wenn keines erzeugt werden soll"></label><div class="form-grid">${field("newMaterialNumber","Materialnummer",inferred.materialNumber||"")}${field("newProductCategory","Produktgruppe",inferred.category||"")}</div></div></section></div><div class="sticky-form-actions"><button class="button secondary" type="button" id="cancelDocumentReview">Abbrechen</button><button class="button primary" type="submit">Dokument speichern</button></div></form>`;try{const blob=await documentRepository.getFile(d.id);if(!blob)throw new Error("Die Metadaten sind vorhanden, aber die Offline-Datei fehlt.");await mountPdfViewer($("#reviewPdfViewer"),blob,{fileName:d.fileName})}catch(error){console.error(error);$("#reviewPdfViewer").innerHTML=`<div class="empty-panel"><h2>PDF konnte nicht geladen werden</h2><p>${esc(error?.message||String(error))}</p></div>`}$("#cancelDocumentReview").onclick=()=>showDocumentDetail(d.id);$("#documentReviewForm").onsubmit=e=>{e.preventDefault();const fd=new FormData(e.currentTarget);d.type=String(fd.get("type"));d.status=String(fd.get("status"));for(const k of ["documentNumber","documentDate","version","language","sender","recipient","customer","plantId","project","notes"])d[k]=String(fd.get(k)||"").trim();d.tags=String(fd.get("tags")||"").split(",").map(x=>x.trim()).filter(Boolean);d.productIds=fd.getAll("productIds").map(String);const newName=String(fd.get("newProductName")||"").trim();if(newName){let p=products.find(x=>x.name.toLowerCase()===newName.toLowerCase());if(!p){p=normalizeProduct();p.name=newName;p.materialNumber=String(fd.get("newMaterialNumber")||"").trim();p.category=String(fd.get("newProductCategory")||"").trim()||"Sonstiges";products.push(p)}if(!d.productIds.includes(p.id))d.productIds.push(p.id);if(!p.documents.some(x=>x.id===d.id))p.documents.push({id:d.id,fileName:d.fileName,type:d.type,documentDate:d.documentDate,size:d.size,mimeType:d.mimeType,importedAt:d.importedAt,source:"Dokumentenzentrale",reviewStatus:d.status==='approved'?'confirmed':'review',textExtracted:d.textExtracted});p.updatedAt=new Date().toISOString();saveProducts()}for(const pid of d.productIds){const p=productById(pid);if(p&&!p.documents.some(x=>x.id===d.id)){p.documents.push({id:d.id,fileName:d.fileName,type:d.type,documentDate:d.documentDate,size:d.size,mimeType:d.mimeType,importedAt:d.importedAt,source:"Dokumentenzentrale",reviewStatus:d.status==='approved'?'confirmed':'review',textExtracted:d.textExtracted});p.updatedAt=new Date().toISOString()}}d.reviewedAt=new Date().toISOString();d.reviewer=employeeProfile?.name||"lokaler Benutzer";d.updatedAt=new Date().toISOString();saveProducts();saveDocuments();showDocumentDetail(d.id)}}
 
 function showGlobalPage(page){
-  const valid=new Set(["today","appointments","tasks-global","documents","products","tenders","projects","reports","backup","settings","system"]);
+  const valid=new Set(["today","appointments","tasks-global","documents","products","tenders","projects","reports","backup","settings","system","contacts"]);
   page=valid.has(page)?page:"today";localStorage.setItem(STORAGE_GLOBAL_PAGE,page);
   if(page==="today")return showHome();
   setView(`global-${page}`);
-  const titles={appointments:"Termine",'tasks-global':"Aufgaben",documents:"Dokumente",products:"Produkte",tenders:"Ausschreibungsradar",projects:"Optimierungsprojekte",reports:"Berichte",backup:"Backup",settings:"Einstellungen",system:"Info & System"};
+  const titles={contacts:"Telefonbuch",appointments:"Termine",'tasks-global':"Aufgaben",documents:"Dokumente",products:"Produkte",tenders:"Ausschreibungsradar",projects:"Optimierungsprojekte",reports:"Berichte",backup:"Backup",settings:"Einstellungen",system:"Info & System"};
   setBreadcrumb(titles[page]||"Abwasser-Rechner");
-  if(page==="appointments"){
+  if(page==="contacts"){
+    showContactDirectory();
+  }else if(page==="appointments"){
     renderAppointmentsPage();
   }else if(page==="tasks-global"){
     const tasks=plants.flatMap(plant=>(plant.actions||[]).filter(a=>a.status!=="done").map(action=>({plant,action}))).sort((a,b)=>(a.action.dueDate||"9999").localeCompare(b.action.dueDate||"9999"));
