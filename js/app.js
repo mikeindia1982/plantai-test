@@ -3963,7 +3963,7 @@ function renderPlantOverviewPage(plant){
     <details class="technical-disclosure"><summary>Weitere Kontaktdaten</summary>${renderPlantMasterDataSummary(plant)}</details>`;
 }
 function renderPlantChemicalsPage(plant){
-  return `<section class="dashboard-section"><div class="section-heading"><div><h2>Chemikalien & Versorgung</h2><p class="form-note">Vorhandene Dosier- und Lagerdaten werden direkt aus der Anlagenakte übernommen.</p></div><button type="button" class="button secondary" data-jump-page="sales">Bestellprognose & Angebote</button></div></section>${renderTechnicalAssets(plant,{chemicalsOnly:true})}`;
+  return `<section class="dashboard-section"><div class="section-heading"><div><h2>Chemikalien & Versorgung</h2><p class="form-note">Vorhandene Dosier- und Lagerdaten werden direkt aus der Anlagenakte übernommen.</p></div><div class="section-actions"><button type="button" class="button primary" data-process-calculator="frachtbilanz">Fällmittel vergleichen</button><button type="button" class="button secondary" data-jump-page="sales">Bestellprognose & Angebote</button></div></div></section>${renderTechnicalAssets(plant,{chemicalsOnly:true})}`;
 }
 function renderPlantMasterDataSummary(plant){
   const primary=plant.contacts?.[0]||{};
