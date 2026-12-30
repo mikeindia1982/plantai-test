@@ -1,7 +1,7 @@
 import {registerFieldEditor,hasFieldEdits,discardFieldEdits} from './field-edit-guard.js';
 import {SUPPLY_DEFAULTS,normalizeSupply,calculateSupply,eligibleDeliveries,localDay} from './supply-forecast-core.js';
 (() => {
-  const BUILD='0.12.1-r28-field-usability';
+  const BUILD='0.12.1-r30-complete-ux';
   const STORE_KEY='abwasser-commercial-intelligence-v01';
   const PLANTS_KEY='abwasser-plants-v07';
   const ACTIVE_PLANT_KEY='abwasser-active-plant-v07';
