@@ -42,7 +42,7 @@ test('precache contains every local dependency and excludes inactive schema asse
   assert.equal(cacheVersion,entryVersion,'Cache and app entrypoint must have the same revision');
   assert.ok(worker.includes('"./js/app.js?v='+entryVersion+'"'),'Versioned app entrypoint missing from precache');
   assert.doesNotMatch(worker,/client\.navigate\(/);
-  for(const name of ['clean-edition.css?v=0.12.1-r16','js/navigation-enhancements.js?v=0.12.1-r11','images/vta-logo.png','js/process/flow-schema.js','images/products/chemical/lab-bottle-base.png','js/biologie-core.js?v=0.12.1-r18','js/biologie-ui.js?v=0.12.1-r18']){
+  for(const name of ['clean-edition.css?v=0.12.1-r16','js/navigation-enhancements.js?v=0.12.1-r20-simple-navigation','images/vta-logo.png','js/process/flow-schema.js','images/products/chemical/lab-bottle-base.png','js/biologie-core.js?v=0.12.1-r18','js/biologie-ui.js?v=0.12.1-r18']){
     assert.ok(worker.includes(`"./${name}"`),name);
   }
   for(const name of ['plant-hero-base.png','plant-schema-photorealistic.webp','js/process/process-schema-3d.js','js/page-transitions.js']){
