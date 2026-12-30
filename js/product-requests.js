@@ -122,7 +122,8 @@ export function requestTrial(plant,visitId,positions){
 }
 export function eligibleArgument(record,comparison){
   if(record.type!=='offer'||!comparison||!clean(comparison.alternative?.name)||!record.positions?.some(p=>p.productType==='chemical'&&sameName(p.productName,comparison.alternative.name)))return '';
-  return argumentation(molarComparison(comparison),{mass:record.massArgument===true,cost:record.costArgument===true});
+  const argument=argumentation(molarComparison(comparison),{mass:record.massArgument===true,cost:record.costArgument===true});
+  return argument?'Für das Alternativprodukt '+clean(comparison.alternative.name)+':\n'+argument:'';
 }
 export function prepareRequest(record,{plant,profile,comparison,employee='',now=new Date().toISOString()}={}){
   const r=normalizeRequestRecord(record),errors=[];
@@ -133,7 +134,8 @@ export function prepareRequest(record,{plant,profile,comparison,employee='',now=
   const trial=r.type==='offer'&&r.purpose==='trial'?requestTrial(plant,r.trialVisitId,r.positions):null;
   if(r.purpose==='trial'&&!trial)errors.push('Bitte einen gültigen Betriebsversuch mit passendem Produkt und berechneter Planmenge wählen.');
   const argument=eligibleArgument(r,comparison);
-  if(r.type==='offer'&&(r.massArgument||r.costArgument)&&!argument)errors.push('Kein passendes positives Potenzial für die gewählte Position. Vergleich prüfen oder Auswahl abwählen.');
+  if(r.type==='offer'&&r.massArgument&&!eligibleArgument({...r,costArgument:false},comparison))errors.push('Kein passendes positives Mengenpotenzial. Vergleich prüfen oder Auswahl abwählen.');
+  if(r.type==='offer'&&r.costArgument&&!eligibleArgument({...r,massArgument:false},comparison))errors.push('Kein passendes positives Kostenpotenzial. Vergleich prüfen oder Auswahl abwählen.');
   if(errors.length)return {errors,record:null};
   const mail=buildRequestMail({...r,plant,recipient,requestId:r.id,purpose:r.purpose,trial,argument});
   const next={...r,employee:r.employee||employee,createdAt:r.createdAt||now,updatedAt:now,preparedAt:now,status:'prepared',snapshot:{mail,trial,argument,calculatedAt:comparison?.savedAt||'',plantName:clean(plant?.master?.name)},history:[...r.history,{status:'prepared',at:now,employee}]};
