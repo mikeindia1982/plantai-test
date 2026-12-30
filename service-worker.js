@@ -1,10 +1,10 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r30-complete-ux`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-sx01-signature`;
 const FILES=[
   "./",
   "./index.html",
   "./styles.css?v=0.12.1-r28-field-usability",
-  "./clean-edition.css?v=0.12.1-r30-complete-ux",
+  "./clean-edition.css?v=0.12.1-sx01-signature",
   "./images/vta-logo.png",
   "./images/products/chemical/lab-bottle-base.png",
   "./document-fixes.css?v=0.11.0-alpha.23",

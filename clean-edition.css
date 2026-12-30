@@ -529,3 +529,46 @@ body .commercial-supply-metrics div { padding: var(--space-1) 0; border-radius: 
 .r30-tank strong{position:relative;z-index:1;font-size:1.05rem;color:#123047}
 @media(max-width:700px){.r30-home-planning{gap:8px}.r30-planning-link{padding:10px}.r30-rhythm-metrics{grid-template-columns:1fr}.r30-rhythm-metrics article{display:flex;align-items:center;justify-content:space-between;gap:12px}.r30-rhythm-metrics article strong{margin:0;text-align:right}.r30-rhythm-card,.r30-tech-snapshot,.r30-route-panel,.r30-review{padding:12px}.r30-route-panel .form-grid,.r30-review .form-grid{grid-template-columns:1fr}#dashboard .dashboard-columns{gap:12px}}
 @media print{.r30-home-planning,.r30-route-panel,.r30-review{display:none!important}}
+
+
+/* SX-01: Signature Cockpit; visual-only refinement of existing controls. */
+#dashboard .r30-home-hero {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:12px 24px; padding:24px 28px; margin:0 0 20px;
+  border:1px solid #244c65; border-radius:18px;
+  background:linear-gradient(115deg,#123047 0%,#17445f 100%);
+  color:#fff; box-shadow:0 8px 24px rgba(18,48,71,.12);
+}
+#dashboard .r30-home-hero .eyebrow {color:#b9ddeb;font-weight:650;letter-spacing:.08em}
+#dashboard .r30-home-hero h1 {color:#fff;font-size:clamp(1.65rem,3vw,2.2rem);line-height:1.15;letter-spacing:-.035em;overflow-wrap:anywhere}
+#dashboard .r30-home-hero time {color:#d9eaf4;font-size:.85rem;text-align:left}
+#dashboard .r30-home-actions h2 {font-size:1rem;font-weight:700;letter-spacing:-.015em}
+#dashboard .r30-action {min-height:108px;padding:14px;gap:8px;border-color:#dbe4eb;border-radius:14px;box-shadow:0 3px 12px rgba(18,48,71,.045)}
+#dashboard .r30-action-icon {width:38px;height:38px;border-radius:11px;background:#e8f3f9;color:#006ca0}
+#dashboard .r30-action strong {font-weight:700}
+#dashboard .r30-visit-action {min-height:48px;border-radius:12px;font-weight:700;background:#006ca0;color:#fff;border:1px solid #006ca0}
+#dashboard .r30-home-planning .r30-planning-link {padding:15px 16px;border-radius:14px;border-color:#dbe4eb;box-shadow:0 3px 12px rgba(18,48,71,.04)}
+#dashboard .r30-home-planning .r30-planning-link:first-child {background:#eaf3f8;border-color:#cadfeb}
+#dashboard .today-kpi-grid {gap:12px;padding:0 0 18px;border:0}
+#dashboard .today-kpi-card {padding:16px;min-height:108px;border-radius:14px;border-color:#dbe4eb;box-shadow:0 3px 12px rgba(18,48,71,.045);overflow-wrap:anywhere}
+#dashboard .today-kpi-card strong {display:block;color:#123047;font-size:clamp(1.65rem,2.7vw,2.1rem);line-height:1.15;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+#dashboard .today-kpi-card span {font-size:.82rem;font-weight:650}
+#dashboard .today-kpi-card small {font-size:.78rem}
+#dashboard .dashboard-columns>.dashboard-section-list {border-radius:14px;border-color:#dbe4eb;padding:16px}
+#dashboard :is(.r30-action,.r30-planning-link,.today-kpi-card,.r30-visit-action):focus-visible {outline:3px solid #006ca0;outline-offset:3px}
+@media (hover:hover) {
+  #dashboard :is(.r30-action,.r30-planning-link,.today-kpi-card):hover {border-color:#006ca0;box-shadow:0 5px 16px rgba(18,48,71,.09)}
+  #dashboard .r30-visit-action:hover {background:#005783}
+}
+@media(max-width:700px) {
+  #dashboard .r30-home-hero {padding:18px;margin-bottom:16px;gap:8px}
+  #dashboard .r30-home-hero time {font-size:.8rem}
+  #dashboard .r30-action {padding:12px;min-height:108px}
+  #dashboard .today-kpi-card {padding:12px;min-height:100px}
+  #dashboard .today-kpi-grid {gap:8px}
+  #dashboard .dashboard-columns>.dashboard-section-list {padding:12px}
+}
+@media print {
+  #dashboard .r30-home-hero {background:#fff;color:#123047;box-shadow:none}
+  #dashboard .r30-home-hero :is(h1,time,.eyebrow) {color:#123047}
+}
