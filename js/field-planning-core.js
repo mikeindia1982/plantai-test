@@ -22,7 +22,8 @@ export function visitRhythm(plant,{today=localDay()}={}){
   const policy=normalizeVisitPolicy(plant?.visitPolicy);
   const completed=(plant?.visits||[]).filter(v=>v&&(v.appointmentType||'visit')==='visit'&&v.status!=='cancelled'&&(v.modeStatus==='completed'||v.status==='done'));
   // Date of the visit, not the later documentation date. Same-day visits count once.
-  const dates=[...new Set(completed.map(v=>dayKey(v.startedAt||v.start||v.completedAt)).filter(d=>d&&d<=today))].sort();
+  const actualDay=v=>{if(v.startedAt){const d=new Date(v.startedAt);if(Number.isFinite(d.getTime()))return localDay(d);}return dayKey(v.start||v.completedAt);};
+  const dates=[...new Set(completed.map(actualDay).filter(d=>d&&d<=today))].sort();
   const recent=dates.slice(-7),gaps=recent.slice(1).map((d,i)=>dayIndex(d)-dayIndex(recent[i])).filter(d=>d>0).sort((a,b)=>a-b);
   const mid=Math.floor(gaps.length/2);
   // At least three distinct visits; median reduces distortion from unusually short/long intervals.
@@ -73,11 +74,12 @@ export function airKm(a,b){
 }
 const minute=v=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(clean(v))?Number(v.slice(0,2))*60+Number(v.slice(3,5)):null;
 const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
-export function routeProposal(plants,{date=localDay(),today=localDay(),origin,start='08:00',end='16:00',duration=60,speed=50,buffer=15,supplyAlerts=[],openOffers=[]}={}){
+export function routeProposal(plants,{date=localDay(),today=localDay(),origin,start='08:00',end='16:00',duration=60,speed=50,buffer=15,nowMinute=null,supplyAlerts=[],openOffers=[]}={}){
   const from=minute(start),to=minute(end),visitDuration=integer(duration,15,480),velocity=integer(speed,10,120),reserve=integer(buffer,0,120),source=coordinates(origin);
   const errors=[],warnings=[],rows=[];
-  if(!dayKey(date)||date<today)errors.push('Gültigen heutigen oder zukünftigen Tourentag wählen.');
+  if(dayKey(date)!==date||date<today)errors.push('Gültigen heutigen oder zukünftigen Tourentag wählen.');
   if(from===null||to===null||to<=from)errors.push('Arbeitszeit prüfen.');
+  if(date===today&&Number.isFinite(nowMinute)&&from!==null&&from<nowMinute)errors.push('Für heute bitte eine noch nicht vergangene Startzeit wählen.');
   if(!source)errors.push('Startpunkt mit gültigen GPS-Koordinaten wählen.');
   if(visitDuration===null||velocity===null||reserve===null)errors.push('Besuchsdauer, Schätzgeschwindigkeit und Puffer prüfen.');
   if(errors.length)return {errors,warnings,rows,airKm:0};
@@ -98,7 +100,7 @@ export function routeProposal(plants,{date=localDay(),today=localDay(),origin,st
   fixed.sort((a,b)=>a.start-b.start);
   if(fixed.some((v,i)=>v.start<from||v.end>to||i&&v.start<fixed[i-1].end))errors.push('Fixtermine liegen außerhalb der Arbeitszeit oder überschneiden sich.');
   if(errors.length)return {errors,warnings,rows,airKm:0};
-  const candidates=plants.map(p=>({p,position:coordinates(p),...visitPriority(p,{today,asOf:date,supplyAlerts,openOffers})})).filter(c=>c.score>0&&!blocked.has(c.p.id)&&(!c.rhythm.scheduled||c.rhythm.scheduled>date));
+  const candidates=plants.map(p=>({p,position:coordinates(p),...visitPriority(p,{today,asOf:date,supplyAlerts,openOffers})})).filter(c=>c.score>0&&!blocked.has(c.p.id)&&!c.rhythm.scheduled);
   const missing=candidates.filter(c=>!c.position).length;
   if(missing)warnings.push(missing+' fällige Anlage(n) ohne GPS nicht eingeplant.');
   let pool=candidates.filter(c=>c.position),position=source,time=from,total=0;
@@ -123,6 +125,7 @@ export function routeProposal(plants,{date=localDay(),today=localDay(),origin,st
       time=anchor.end;
     }
   }
+  if(fixed.some(r=>!r.position))warnings.push('Telefon-/sonstige Fixtermine als Zeitblock am zuletzt eingeplanten Standort; Ort gegebenenfalls manuell prüfen.');
   if(pool.length)warnings.push(pool.length+' weitere fällige Anlage(n) passen nicht in diesen Vorschlag.');
   warnings.push('Luftlinien-Näherung × 1,3; keine Straßenfahrzeit, Verkehrslage oder Öffnungszeiten. Rückfahrt nicht enthalten. Vor Zusage Route und Termine prüfen.');
   return {errors,warnings,rows,airKm:total,remaining:pool.length};
