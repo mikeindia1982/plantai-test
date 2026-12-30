@@ -4,7 +4,7 @@ const assert=(ok,message)=>{if(!ok)throw Error(message)};
 const complete=t=>new Promise((resolve,reject)=>{t.oncomplete=resolve;t.onabort=()=>reject(t.error||Error('aborted'));t.onerror=()=>reject(t.error)});
 function open(name,version,upgrade){return new Promise((resolve,reject)=>{const r=indexedDB.open(name,version);r.onupgradeneeded=()=>upgrade(r.result);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
 export async function seedRestoreSource(){
- assert(location.hostname==='127.0.0.1'||location.hostname==='localhost'||location.hostname==='[::1]','Loopback required');
+ assert(location.origin==='http://127.0.0.1:5501'&&location.pathname==='/tests/fixtures/restore-source.html','WRONG_SOURCE');
  assert(localStorage.length===0&&(await indexedDB.databases()).length===0,'Fresh context required');
  const {openDatabase,STORES}=await import('../../js/db/database.js');
  
