@@ -572,3 +572,30 @@ body .commercial-supply-metrics div { padding: var(--space-1) 0; border-radius: 
   #dashboard .r30-home-hero {background:#fff;color:#123047;box-shadow:none}
   #dashboard .r30-home-hero :is(h1,time,.eyebrow) {color:#123047}
 }
+
+
+/* SX-01.1: contrast-safe solid header; scoped dashboard polish. */
+#dashboard .r30-home-hero {background-color:#123047}
+#dashboard .r30-home-hero .eyebrow {color:#b9ddeb}
+#dashboard .r30-home-hero h1 {color:#fff}
+#dashboard .r30-home-hero time {color:#d9eaf4}
+#dashboard .r30-action {padding:16px;min-height:112px}
+#dashboard .r30-action strong {font-size:1rem}
+#dashboard .r30-action small {font-size:.82rem}
+#dashboard .r30-visit-action {width:auto;min-width:min(100%,280px);padding:12px 24px;text-align:center}
+#dashboard .today-kpi-card {border-top:3px solid #006ca0}
+#dashboard .today-kpi-card strong {font-size:clamp(1.75rem,2.7vw,2.25rem)}
+#dashboard .today-kpi-card small {line-height:1.45}
+#dashboard .field-sales-panel, #dashboard .sales-offers-dashboard {margin:0 0 12px;padding:16px;border:1px solid #dbe4eb;border-radius:14px;background:#fff}
+#dashboard .field-sales-volume-total {padding:12px 14px;border:0;border-radius:10px;background:#edf5f9}
+#dashboard .field-sales-volume-total strong {font-variant-numeric:tabular-nums;color:#123047}
+#dashboard .sales-offer-dashboard-kpis article {padding:10px 12px;border:1px solid #dbe4eb;border-radius:10px;background:#f7f9fa}
+@media (max-width:700px) {
+  #dashboard .r30-action {padding:12px}
+  #dashboard .r30-visit-action {width:100%;min-width:0}
+  #dashboard .field-sales-panel, #dashboard .sales-offers-dashboard {padding:12px}
+}
+@media print {
+  #dashboard .r30-home-hero {background-color:#fff}
+  #dashboard .r30-home-hero :is(h1,time,.eyebrow) {color:#123047}
+}
