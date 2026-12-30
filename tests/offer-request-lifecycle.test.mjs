@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {validRequestEmail,requestRecipient,buildRequestMail,validateRequestPosition,normalizeRequestRecord,prepareRequest,transitionRequest,requestTrial,eligibleArgument} from '../js/product-requests.js';
+const profile={offerRequestEmail:'offer@example.org',orderRequestEmail:'service@example.org'};
+const position={id:'pos-1',productId:'chem-1',productName:'Testprodukt',productType:'chemical',packageSize:'IBC',quantity:1};
+const plant={id:'plant-1',master:{name:'Testanlage'},visits:[{id:'visit-1',trials:{trial:{status:'planned',product:'Testprodukt',sludgeAge:'12.5',dailyKg:'10',reservePercent:'0'}}}]};
+const comparison={current:{basis:'ws',ws:'2.2',price:'0.3'},alternative:{name:'Testprodukt',basis:'ws',ws:'3',price:'0.35'},consumption:'100',unit:'t/a',savedAt:'2026-12-30T12:00:00Z'};
+const draft=normalizeRequestRecord({id:'request-1',type:'offer',positions:[position],followUpDate:'2027-01-05'});
+const now='2026-12-30T12:00:00Z';
+test('R25 routing requires a configured single internal address and separates offers from orders',()=>{
+  assert.equal(requestRecipient(profile,'offer'),'offer@example.org');
+  assert.equal(requestRecipient(profile,'order'),'service@example.org');
+  assert.equal(buildRequestMail({type:'offer',plant}).to,'');
+  for(const value of ['','einkauf@firma.local','abc','x@example.org?bcc=y@example.org','x@example.org,y@example.org','x@example.org\nbcc:y@example.org'])assert.equal(validRequestEmail(value),false,value);
+  assert.equal(prepareRequest(draft,{plant,profile:{}}).record,null);
+  assert.equal(validateRequestPosition({...position,quantity:Infinity}).valid,false);
+  assert.equal(validateRequestPosition({...position,quantity:1.2}).valid,false);
+});
+test('R25 prepared mail is not a sent request and requires explicit confirmation',()=>{
+  const {record,errors}=prepareRequest(draft,{plant,profile,comparison,employee:'Test',now});
+  assert.deepEqual(errors,[]);
+  assert.equal(record.status,'prepared');
+  assert.equal(record.requestedAt,'');
+  assert.match(record.snapshot.mail.body,/Anfrage-ID: request-1/);
+  assert.doesNotMatch(record.snapshot.mail.body,/Bis zu/);
+  assert.equal(transitionRequest(draft,'requested'),null);
+  const sent=transitionRequest(record,'requested',{employee:'Test',now:'2026-12-30T13:00:00Z'});
+  assert.equal(sent.status,'requested');
+  assert.equal(sent.requestedAt,'2026-12-30T13:00:00Z');
+  assert.equal(transitionRequest(sent,'requested'),null);
+  assert.deepEqual(sent.snapshot,record.snapshot);
+  assert.equal(transitionRequest(sent,'cancelled',{now}).status,'cancelled');
+});
+test('R25 trial quantity comes from the selected visit, not guessed package weights',()=>{
+  assert.deepEqual(requestTrial(plant,'visit-1',[position]),{visitId:'visit-1',product:'Testprodukt',days:38,kg:380});
+  assert.equal(requestTrial(plant,'visit-1',[{...position,productName:'Andere Chemie'}]),null);
+  assert.equal(requestTrial(plant,'foreign-visit'),null);
+  const r=prepareRequest({...draft,purpose:'trial',trialVisitId:'visit-1'},{plant,profile,now}).record;
+  assert.equal(r.snapshot.trial.kg,380);
+  assert.match(r.snapshot.mail.body,/380 kg Handelsprodukt/);
+  assert.match(r.snapshot.mail.body,/38 Tage/);
+});
+test('R25 arguments default off, require matching alternative and never expose price inputs',()=>{
+  assert.equal(eligibleArgument(draft,comparison),'');
+  assert.equal(eligibleArgument({...draft,massArgument:true},{...comparison,alternative:{...comparison.alternative,name:'Anderes Produkt'}}),'');
+  assert.equal(eligibleArgument({...draft,type:'order',massArgument:true},comparison),'');
+  const r=prepareRequest({...draft,massArgument:true,costArgument:true},{plant,profile,comparison,now}).record;
+  assert.match(r.snapshot.mail.body,/Bis zu 26 % geringerer Handelsproduktbedarf/);
+  assert.match(r.snapshot.mail.body,/Bis zu 14 % geringere Fällmittelkosten/);
+  assert.doesNotMatch(r.snapshot.mail.body,/€|0[,.]35|0[,.]30|25666/);
+  assert.equal(prepareRequest({...draft,massArgument:true},{plant,profile,comparison:null,now}).record,null);
+});
