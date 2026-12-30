@@ -247,7 +247,6 @@
     ['products','Produkte','◇','[data-global-view="products"]'],
     ['knowledge','Wissen','◇','[data-knowledge-view="knowledge"]'],
     ['tenders','Ausschreibungen','⚑','[data-global-view="tenders"]'],
-    ['appointments','Termine','□','[data-global-view="appointments"]'],
     ['visit-active','Besuch starten / fortsetzen','○',''],
     ['calculators','Rechner','∑','[data-primary-view="calculators"]'],
     ['profile','Mitarbeiterprofil','○','#profileButton'],
@@ -268,9 +267,9 @@
     navigation.className='vta-bottom-navigation';
     navigation.setAttribute('aria-label','Mobile Hauptnavigation');
     navigation.innerHTML=`
-      <button type="button" data-vta-bottom="today"><span class="vta-bottom-icon"><svg aria-hidden="true"><use href="#icon-home"/></svg></span><strong>Übersicht</strong></button>
+      <button type="button" data-vta-bottom="today"><span class="vta-bottom-icon"><svg aria-hidden="true"><use href="#icon-home"/></svg></span><strong>Start</strong></button>
       <button type="button" data-vta-bottom="plants"><span class="vta-bottom-icon"><svg aria-hidden="true"><use href="#icon-plant"/></svg></span><strong>Anlagen</strong></button>
-      <button type="button" data-vta-bottom="visit"><span class="vta-bottom-icon"><svg aria-hidden="true"><use href="#icon-calendar"/></svg></span><strong>Besuche</strong></button>
+      <button type="button" data-vta-bottom="visit"><span class="vta-bottom-icon"><svg aria-hidden="true"><use href="#icon-calendar"/></svg></span><strong>Termine</strong></button>
       <button type="button" data-vta-bottom="tasks"><span class="vta-bottom-icon"><svg aria-hidden="true"><use href="#icon-tasks"/></svg></span><strong>Aufgaben</strong></button>
       <button type="button" data-vta-bottom="more"><span class="vta-bottom-icon"><svg aria-hidden="true"><use href="#icon-more"/></svg></span><strong>Mehr</strong></button>`;
 
@@ -336,13 +335,13 @@
     if(document.querySelector('#applicationView:not(.hidden) .visit-mode-header, #applicationView:not(.hidden) #finishVisit'))return'visit';
     const state=history.state||{};
     const view=String(state.view||'');
-    const globalPage=String(state.globalPage||'');
 
-    if(view==='dashboard'||globalPage==='today')return'today';
-    if(globalPage==='tasks-global'||view==='global-tasks-global')return'tasks';
-    if(globalPage==='appointments'||view==='global-appointments')return'visit';
+    if(document.querySelector('[data-knowledge-view="knowledge"].active'))return'more';
+    if(view==='dashboard')return'today';
+    if(view==='global-tasks-global')return'tasks';
+    if(view==='global-appointments')return'visit';
     if(['plants','plantForm','plantDashboard','limits','traffic'].includes(view))return'plants';
-    if(view.startsWith('global-')||globalPage)return'more';
+    if(view.startsWith('global-')||['calculators','profile','profileForm','product-editor','product-detail','product-import'].includes(view))return'more';
     if(document.querySelector('#applicationView:not(.hidden) .plant-shell-header'))return'plants';
     if(document.querySelector('#dashboard:not(.hidden)'))return'today';
     return'today';
