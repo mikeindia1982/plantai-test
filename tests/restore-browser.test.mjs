@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {checkTarget,decode} from './fixtures/restore-target.mjs';
 test('restore target guard and tagged decoder preserve supported values',()=>{
  assert.throws(()=>checkTarget('https://example.test','/tests/fixtures/restore-target.html'),/WRONG_TARGET/);
@@ -50,7 +54,24 @@ test('isolated synthetic restore roundtrip and fault rejection',{skip:!endpoint,
   const reopened=await page(target,'http://localhost:5501','target');
   assert.equal(await reopened.evaluate("import('../../js/services/backup-service.js').then(async m=>(await m.createBackup()).manifest.sha256)"),expected);
   await assert.rejects(restore(reopened),/NONEMPTY_TARGET/);
-  assert.deepEqual(await reopened.evaluate("import('./restore-target.mjs').then(m=>m.inspectRestoredFiles())"),{imageDecoded:true,imagePixels:true,pdfStructure:true,legacyPdfEqual:true});
+  const {pdfBase64,legacyBase64,...checks}=await reopened.evaluate("import('./restore-target.mjs').then(m=>m.inspectRestoredFiles())");
+  assert.deepEqual(checks,{imageDecoded:true,imagePixels:true,pdfStructure:true,legacyPdfEqual:true});
+  // Poppler renders bytes read from the reopened target, not the source fixture.
+  const dir=mkdtempSync(join(tmpdir(),'plantai-synthetic-pdf-'));
+  try{
+   for(const [name,base64] of [['central',pdfBase64],['legacy',legacyBase64]]){
+    const input=join(dir,name+'.pdf'),output=join(dir,name);
+    writeFileSync(input,Buffer.from(base64,'base64'));
+    const render=spawnSync('pdftoppm',['-f','1','-l','1','-r','72','-singlefile',input,output],{encoding:'utf8',timeout:15000});
+    assert.ifError(render.error);assert.equal(render.status,0,render.stderr);
+    const ppm=readFileSync(output+'.ppm'),header=Buffer.from('P6\n100 100\n255\n');
+    assert.deepEqual(ppm.subarray(0,header.length),header);
+    assert.equal(ppm.length,header.length+30000);
+    const pixel=(x,y)=>Array.from(ppm.subarray(header.length+(y*100+x)*3,header.length+(y*100+x)*3+3));
+    assert.deepEqual(pixel(50,50),[0,0,0]);assert.deepEqual(pixel(5,5),[255,255,255]);
+   }
+   assert.deepEqual(readFileSync(join(dir,'central.ppm')),readFileSync(join(dir,'legacy.ppm')));
+  }finally{rmSync(dir,{recursive:true,force:true});}
   // Exercise an actual cross-origin HTTP request against the already running
   // loopback server; no external service is contacted.
   assert.equal(await reopened.evaluate("fetch('http://127.0.0.1:5501/tests/fixtures/restore-source.html',{mode:'no-cors'}).then(()=>false,()=>true)"),true);
