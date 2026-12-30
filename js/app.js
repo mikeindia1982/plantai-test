@@ -1891,7 +1891,7 @@ function renderPlants(){
     row.addEventListener("click",event=>{if(!event.target.closest("button,details,a"))open()});
     row.addEventListener("keydown",event=>{if(event.target===row&&(event.key==="Enter"||event.key===" ")){event.preventDefault();open()}});
   });
-  $$("[data-open-plant]").forEach(b=>b.onclick=()=>{activePlantId=b.dataset.openPlant;savePlants();showPlantDashboard()});
+  $$("[data-open-plant]").forEach(b=>b.onclick=()=>{activePlantId=b.dataset.openPlant;savePlants();showPlantDashboard("overview")});
   $$("[data-edit-plant]").forEach(b=>b.onclick=()=>showPlantForm(b.dataset.editPlant));
   $$("[data-delete-plant]").forEach(b=>b.onclick=()=>{
     if(b.dataset.deletePlant===BUILT_IN_DEMO_PLANT_ID){
@@ -1979,14 +1979,14 @@ function renderOperationsDataSection(plant){
   return `<section class="dashboard-section compact-section"><div class="section-heading"><div><p class="eyebrow">Zentrale Datenbasis</p><h2>Betriebswerte</h2><p class="form-note">Zentrale Kennwerte für Außendienst, Technik und Vertrieb auf einen Blick.</p></div><button class="text-button" id="editParameters">Werte bearbeiten</button></div>
   <div class="kpi-grid">${[["Abwasserzufluss",plant.parameters.flow,"m³/d"],["Pges Ablauf",plant.parameters.pOut,"mg/l"],["NH₄-N Ablauf",plant.parameters.nh4Out,"mg/l"],["Schlammvolumenindex (ISV)",plant.parameters.svi,"ml/g"],["Schlammalter",plant.parameters.sludgeAge,"d"],["Trockenrückstand entwässerter Schlamm",plant.parameters.cakeTs,"% TR"],["Feststoffabscheidegrad",plant.parameters.retention,"%"],["Flockungsmittel",plant.parameters.polymer,"kg WS/Mg TS"]].map(([l,v,u])=>`<article class="kpi-card"><span>${l}</span><strong>${fmt(v)}</strong><small>${u}</small></article>`).join("")}</div></section>`;
 }
-function renderTechnicalAssets(plant){
+function renderTechnicalAssets(plant,{chemicalsOnly=false}={}){
   const d=dewateringDefaults(plant.sludgeDewatering||{});
   const systems=Array.isArray(plant.dosingSystems)?plant.dosingSystems:[];
   const tanks=Array.isArray(plant.tankSystems)?plant.tankSystems:[];
   const tankSignals=tankOfferSignals(plant);
   return `<section class="dashboard-section"><div class="section-heading"><div><p class="eyebrow">Technische Anlagenbereiche</p><h2>Technik separat verwalten</h2><p class="form-note">Schlammentwässerung, Dosierstationen und Tankanlagen besitzen jeweils eine eigene Bearbeitungsmaske.</p></div></div>
-  <div class="technical-assets-grid three-columns">
-    <article class="technical-summary-card"><div class="technical-card-head"><span class="asset-icon">▦</span><div><h3>Schlammentwässerung</h3><span class="status-chip ${d.enabled?'green':'gray'}">${d.enabled?statusText(d.status):'Nicht vorhanden'}</span></div></div>${d.enabled?`<dl><div><dt>Verfahren</dt><dd>${esc(dewateringProcessText(d.process))}</dd></div><div><dt>Fabrikat</dt><dd>${esc([d.manufacturer,d.model].filter(Boolean).join(' ')||'–')}</dd></div><div><dt>Baujahr</dt><dd>${esc(d.year||'–')}</dd></div></dl>`:'<p>Noch nicht erfasst.</p>'}<button type="button" class="button secondary asset-edit-button" id="editDewatering">Schlammentwässerung bearbeiten</button></article>
+  <div class="technical-assets-grid ${chemicalsOnly?'':'three-columns'}">
+    ${chemicalsOnly?"":`<article class="technical-summary-card"><div class="technical-card-head"><span class="asset-icon">▦</span><div><h3>Schlammentwässerung</h3><span class="status-chip ${d.enabled?'green':'gray'}">${d.enabled?statusText(d.status):'Nicht vorhanden'}</span></div></div>${d.enabled?`<dl><div><dt>Verfahren</dt><dd>${esc(dewateringProcessText(d.process))}</dd></div><div><dt>Fabrikat</dt><dd>${esc([d.manufacturer,d.model].filter(Boolean).join(' ')||'–')}</dd></div><div><dt>Baujahr</dt><dd>${esc(d.year||'–')}</dd></div></dl>`:'<p>Noch nicht erfasst.</p>'}<button type="button" class="button secondary asset-edit-button" id="editDewatering">Schlammentwässerung bearbeiten</button></article>`}
     <article class="technical-summary-card"><div class="technical-card-head"><span class="asset-icon">DS</span><div><h3>Dosiertechnik</h3><span class="status-chip ${systems.length?'blue':'gray'}">${systems.length} ${systems.length===1?'Station':'Stationen'}</span></div></div>${systems.length?`<div class="dosing-summary-list">${systems.map(x=>`<div><strong>${esc(x.name||dosingPurposeText(x.purpose))}</strong><span>${esc(dosingPurposeText(x.purpose))} · ${esc(statusText(x.status))}</span><small>${esc(x.productName||'Medium nicht hinterlegt')}</small></div>`).join('')}</div>`:'<p>Noch keine Dosierstation erfasst.</p>'}<button type="button" class="button secondary asset-edit-button" id="editDosing">Dosiertechnik bearbeiten</button></article>
     <article class="technical-summary-card"><div class="technical-card-head"><span class="asset-icon">TA</span><div><h3>Tankanlagen</h3><span class="status-chip ${tanks.length?'blue':'gray'}">${tanks.length} ${tanks.length===1?'Tank':'Tanks'}</span></div></div>${tanks.length?`<div class="dosing-summary-list">${tanks.map(x=>`<div><strong>${esc(x.name||'Tankanlage')}</strong><span>${esc(x.medium||'Medium nicht hinterlegt')} · ${esc(statusText(x.status))}</span><small>${x.volume?`${esc(x.volume)} l`: 'Volumen nicht hinterlegt'}${x.year?` · Baujahr ${esc(x.year)}`:''}</small></div>`).join('')}</div>`:'<p>Noch keine Tankanlage erfasst.</p>'}${tankSignals.length?`<div class="info-box warning"><strong>Angebotschance erkannt:</strong> ${tankSignals.length} Tankanlage(n) über der hinterlegten Zulassungszeit.<ul class="plant-missing-list">${tankSignals.slice(0,4).map(item=>`<li><span class="status-chip ${item.level}">${esc(item.levelLabel)}</span> ${esc(item.name)} · ${esc(item.ruleLabel)} · Baujahr ${esc(item.buildYear)} · ${item.age} Jahre (Grenze ${item.limit} Jahre, +${item.overrun})</li>`).join("")}</ul><div class="section-actions"><button type="button" class="button primary" data-jump-page="sales">Angebot im Vertrieb vorbereiten</button></div></div>`:""}<button type="button" class="button secondary asset-edit-button" id="editTanks">Tankanlagen bearbeiten</button></article>
   </div></section>`;
@@ -2179,6 +2179,30 @@ function showPlantForm(id=null,section=null){
     return;
   }
   guardPlantForm(plantForm);
+  if(!existing){
+    const sections=[...plantForm.querySelectorAll(":scope > .form-section")];
+    const grid=sections[0]?.querySelector(".form-grid");
+    if(grid){
+      const extra=document.createElement("details");
+      extra.className="technical-disclosure plant-create-optional span-2";
+      extra.innerHTML='<summary>Weitere Anlagendaten (optional)</summary><div class="form-grid"></div>';
+      for(const field of [...grid.children]){
+        if(!field.querySelector('[name="master.name"],[name="master.type"]'))extra.lastElementChild.append(field);
+      }
+      grid.append(extra);
+      const name=plantForm.elements.namedItem("master.name");
+      if(name)name.required=true;
+    }
+    for(const element of sections.slice(2)){
+      const details=document.createElement("details");
+      details.className="technical-disclosure plant-create-optional";
+      const summary=document.createElement("summary");
+      summary.textContent=(element.querySelector("h2")?.textContent||"Weitere Angaben")+" (optional)";
+      element.before(details);details.append(summary,element);
+    }
+    const subtitle=plantForm.querySelector(".page-header .subtitle");
+    if(subtitle)subtitle.textContent="Name und Standort erfassen. Weitere Angaben kannst du jederzeit ergänzen.";
+  }
   enableDecimalInputs(appView);
   const numberInput=appView.querySelector('[name="master.internalNumber"]');
   if(numberInput)numberInput.readOnly=true;
@@ -2519,6 +2543,7 @@ function showPlantForm(id=null,section=null){
   $("#cancelPlant").onclick=()=>existing?showPlantDashboard():showApplication("plants");
   plantForm.addEventListener("invalid",event=>{
     event.preventDefault();
+    for(let node=event.target.parentElement;node&&node!==plantForm;node=node.parentElement){if(node.tagName==="DETAILS")node.open=true;}
     const label=event.target.closest("label")?.childNodes?.[0]?.textContent?.trim()||"Eingabefeld";
     alert(`Bitte das Feld „${label}“ prüfen. Dezimalwerte können mit Punkt oder Komma eingegeben werden.`);
     event.target.focus();
@@ -2528,6 +2553,7 @@ function showPlantForm(id=null,section=null){
     syncDosingSystemsFromForm();
     const fd=new FormData(e.currentTarget);
     const result=existing?structuredClone(existing):p;
+    if(!existing&&!String(fd.get("master.name")||"").trim()){alert("Bitte einen Anlagennamen eingeben.");plantForm.elements.namedItem("master.name")?.focus();return;}
     result.access=result.access||{};
     for(const [key,value] of fd.entries()){
       if(key.startsWith("contact.")||key.startsWith("dosing.")||key.startsWith("sludgeDewatering.")||key.startsWith("tank."))continue;
@@ -2624,7 +2650,7 @@ function showPlantForm(id=null,section=null){
     }
     result.updatedAt=new Date().toISOString();
     if(existing)plants=plants.map(x=>x.id===result.id?result:x);else plants.push(result);
-    activePlantId=result.id;if(savePlants()){plantFormGuard.dirty=false;showPlantDashboard();}
+    activePlantId=result.id;if(savePlants()){plantFormGuard.dirty=false;showPlantDashboard(existing?undefined:"overview");}
   };
 }
 function getEvaluation(limit,value){
@@ -3626,18 +3652,16 @@ function plantDiagnostics(plant){
 function openPlantActions(plant){return (plant.actions||[]).filter(a=>a.status!=="done");}
 function renderTodayCockpit(plant){
   const primary=plant.contacts?.[0];
-  const visits=[...(plant.visits||[])].sort((a,b)=>String(b.start||b.startedAt).localeCompare(String(a.start||a.startedAt)));
-  const last=visits.find(v=>v.modeStatus==="completed"||v.status==="done");
-  const photos=visits.reduce((n,v)=>n+(v.photos?.length||0),0);
+  const visits=[...(plant.visits||[])];
+  const last=visits.filter(v=>v.modeStatus==="completed"||v.status==="done").sort((a,b)=>String(b.completedAt||b.start||b.startedAt||"").localeCompare(String(a.completedAt||a.start||a.startedAt||"")))[0];
   const actions=openPlantActions(plant);
   const diagnostics=plantDiagnostics(plant);
   return `<section class="today-cockpit">
     <div class="section-heading"><div><p class="eyebrow">Einsatzcockpit</p><h2>Heute beim Kunden</h2></div><button class="button visit-start" id="startVisitCockpit" type="button">▶ Besuch starten</button></div>
     <div class="today-grid">
       <article class="today-card"><span>Ansprechpartner</span><strong>${esc(primary?.name||"Nicht hinterlegt")}</strong><small>${esc(primary?.role||"")}</small><div class="today-links">${primary?.mobile||primary?.phone?`<a href="tel:${esc(primary.mobile||primary.phone)}">Anrufen</a>`:""}${primary?.email?`<a href="mailto:${esc(primary.email)}">E-Mail</a>`:""}</div></article>
-      <article class="today-card"><span>Letzter Besuch</span><strong>${last?formatDateTime(last.completedAt||last.start):"Noch kein Besuch"}</strong><small>${last?esc(last.summary||last.purpose||"Dokumentation vorhanden"):""}</small></article>
-      <article class="today-card ${actions.length?'attention':''}"><span>Offene Aufgaben</span><strong>${actions.length}</strong><small>${actions.length?"Vor Ort oder nach dem Termin bearbeiten":"Keine offenen Aufgaben"}</small></article>
-      <article class="today-card"><span>Dokumentation</span><strong>${photos} Fotos</strong><small>${visits.length} Besuche in der Historie</small></article>
+      <article class="today-card"><span>Letzter Besuch</span><strong>${last?formatDateTime(last.completedAt||last.start):"Noch kein Besuch"}</strong><small>${last?esc(String(last.summary||last.result||last.purpose||"Dokumentation vorhanden").slice(0,220)):""}</small><button type="button" class="button secondary compact" data-jump-page="visits">Historie öffnen</button></article>
+      <article class="today-card ${actions.length?'attention':''}"><span>Offene Aufgaben</span><strong>${actions.length}</strong><small>${actions.length?"Vor Ort oder nach dem Termin bearbeiten":"Keine offenen Aufgaben"}</small><button type="button" class="button secondary compact" data-jump-page="tasks">Aufgaben öffnen</button></article>
     </div>
     ${diagnostics.length?`<div class="today-alerts">${diagnostics.slice(0,4).map(x=>`<article class="today-alert ${x.level}"><b>${x.level==="red"?"!":"•"}</b><div><strong>${esc(x.title)}</strong><span>${esc(x.text)}</span></div></article>`).join("")}</div>`:`<div class="today-ok">Keine automatischen Hinweise aus den vorhandenen Technikdaten.</div>`}
   </section>`;
@@ -3830,12 +3854,14 @@ function plantHeader(plant){
   return `<section class="plant-hero plant-shell-header">
     <div><p class="eyebrow">Digitale Anlagenakte</p><h1>${esc(plant.master.name||"Unbenannte Anlage")}</h1>
     <p class="subtitle">${[plant.operator?.name,plant.master.internalNumber,type,plant.master.capacityPE?`${fmtInteger(plant.master.capacityPE)} EW Ausbaugröße`:"",plant.master.actualPE?`${fmtInteger(plant.master.actualPE)} EW Belastung`:""].filter(Boolean).map(esc).join(" · ")}</p></div>
-    <div class="hero-actions"><button class="button primary visit-start" id="startVisit" type="button">Besuch starten</button>${phone?telLink(phone):""}${email?mailLink(email):""}<details class="plant-actions-menu"><summary aria-label="Weitere Anlagenaktionen" title="Weitere Anlagenaktionen">⋯</summary><div><button class="button secondary" id="openNavigation" type="button">Navigation</button><button class="button secondary" id="editPlant" type="button">Bearbeiten</button></div></details></div>
+    <div class="hero-actions"><button class="button primary visit-start" id="startVisit" type="button">Besuch starten</button>${phone?telLink(phone):""}${email?mailLink(email):""}<button class="button secondary" id="openNavigation" type="button">Route starten</button><button class="button secondary" id="editPlant" type="button">Bearbeiten</button></div>
   </section>`;
 }
 function plantPageNavigation(active){
-  const pages=[["overview","Übersicht"],["record","Akte"],["technology","Technik"],["process-engineering","Verfahrenstechnik"],["visits","Einsätze"],["sales","Vertrieb"],["tasks","Aufgaben"]];
-  return `<nav class="plant-subnav" aria-label="Bereiche der Anlagenakte">${pages.map(([id,label],i)=>`<button type="button" data-plant-page="${id}" class="${active===id?'active':''} ${i>3?'plant-subnav-more':''}">${label}</button>`).join('')}</nav>`;
+  const main=[["overview","Übersicht"],["chemicals","Chemikalien"],["technology","Technik"],["sales","Vertrieb"],["visits","Historie"]];
+  const secondary=[["record","Stammdaten"],["tasks","Aufgaben"],["process-engineering","Fachrechner"]];
+  const buttons=pages=>pages.map(([id,label])=>`<button type="button" data-plant-page="${id}" class="${active===id?'active':''}" aria-current="${active===id?'page':'false'}">${label}</button>`).join('');
+  return `<nav class="plant-subnav plant-record-navigation" aria-label="Bereiche der Anlagenakte"><div class="plant-nav-primary">${buttons(main)}</div><div class="plant-nav-secondary">${buttons(secondary)}</div></nav>`;
 }
 function formatShortDate(value){
   const date=new Date(value||"");
@@ -3876,7 +3902,17 @@ function renderOverviewRecordSnapshot(plant){
   </div></section>`;
 }
 function renderPlantOverviewPage(plant){
-  return `${renderTodayCockpit(plant)}${renderPlantMasterDataSummary(plant)}`;
+  const access=plant.access||{};
+  const address=[plant.address?.street,[plant.address?.postalCode,plant.address?.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  const hints=[["Zufahrt",access.gate],["Anmeldung",access.registration],["Besuchszeiten",access.openingHours],["PSA",access.ppe]].filter(([,value])=>String(value??"").trim());
+  return `${renderTodayCockpit(plant)}
+    <section class="plant-quick-location"><h2>Standort & Zugang</h2><p>${esc(address||(locationQuery(plant)?"GPS-Standort hinterlegt":"Noch kein Standort hinterlegt"))}</p>
+    ${hints.length?`<dl>${hints.map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>`:""}
+    <button type="button" class="button secondary" data-jump-page="record">Stammdaten & Kontakte öffnen</button></section>
+    <details class="technical-disclosure"><summary>Weitere Kontaktdaten</summary>${renderPlantMasterDataSummary(plant)}</details>`;
+}
+function renderPlantChemicalsPage(plant){
+  return `<section class="dashboard-section"><div class="section-heading"><div><h2>Chemikalien & Versorgung</h2><p class="form-note">Vorhandene Dosier- und Lagerdaten werden direkt aus der Anlagenakte übernommen.</p></div><button type="button" class="button secondary" data-jump-page="sales">Bestellprognose & Angebote</button></div></section>${renderTechnicalAssets(plant,{chemicalsOnly:true})}`;
 }
 function renderPlantMasterDataSummary(plant){
   const primary=plant.contacts?.[0]||{};
@@ -4329,14 +4365,14 @@ function renderPlantSystemPage(plant){
   <article class="release-notes"><h2>Release Notes 0.9.1a</h2><h3>Neu</h3><ul><li>Unterseiten für Übersicht, Technik, Einsätze, Vertrieb, Aufgaben und Akte</li><li>Persistente Anlagen-Navigation mit mobilem horizontalem Scrollen</li><li>Info-&-System-Bereich mit Copyright und Datenschutz</li></ul><h3>Verbessert</h3><ul><li>Deutlich kürzere Seiten und weniger Scrollen</li><li>Klare Trennung von Überblick, Bearbeitung und Historie</li><li>Vorbereitung für Dokumenten- und Produktbibliothek</li></ul></article></section>`;
 }
 function renderPlantPage(plant,page){
-  const renderers={overview:renderPlantOverviewPage,technology:renderPlantTechnologyPage,"process-engineering":renderPlantProcessEngineeringPage,visits:renderPlantVisitsPage,sales:renderPlantSalesPage,tasks:renderPlantTasksPage,record:plant=>renderPlantRecordSections(plant,{processLabel,processStageLabels})};
+  const renderers={overview:renderPlantOverviewPage,chemicals:renderPlantChemicalsPage,technology:renderPlantTechnologyPage,"process-engineering":renderPlantProcessEngineeringPage,visits:renderPlantVisitsPage,sales:renderPlantSalesPage,tasks:renderPlantTasksPage,record:plant=>renderPlantRecordSections(plant,{processLabel,processStageLabels})};
   return (renderers[page]||renderers.overview)(plant);
 }
 function showPlantDashboard(page){
   const plant=activePlant();if(!plant)return showPlantForm();
   const createdTankFollowUps=ensureTankOfferFollowUps(plant);
   if(createdTankFollowUps) savePlants();
-  const valid=new Set(["overview","technology","process-engineering","visits","sales","tasks","record"]);
+  const valid=new Set(["overview","chemicals","technology","process-engineering","visits","sales","tasks","record"]);
   const storedPage=localStorage.getItem(STORAGE_PLANT_PAGE);
   page=valid.has(page)?page:(valid.has(storedPage)?storedPage:"overview");
   localStorage.setItem(STORAGE_PLANT_PAGE,page);
