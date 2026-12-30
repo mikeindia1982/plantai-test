@@ -14,7 +14,7 @@ export function registerFieldEditor(root,{isDirty,onDiscard,watch=true}={}){
   if(editors.has(root))return editors.get(root).handle;
   let dirty=false,navState=null;
   const entry={root,isDirty:isDirty||(()=>dirty),nav:()=>navState,discard:()=>{
-    dirty=false;
+    dirty=false;navState=null;
     delete root.dataset.fieldDirty;
     if(onDiscard)onDiscard();
     else if(root.tagName==='FORM')root.reset();
