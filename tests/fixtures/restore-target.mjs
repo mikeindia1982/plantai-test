@@ -50,7 +50,7 @@ async function writeDatabase(schema,fault){
    tx.onabort=()=>reject(synchronousError||(injected?Error('IDB_ABORT'):requestError||tx.error||Error('IDB_ABORT')));
    const injectAbort=()=>{injected=true;tx.abort();};
    try{
-    for(const s of schema.stores){const store=tx.objectStore(s.name);for(const [key,val] of s.records){const v=decode(val);if(s.keyPath===null)store.add(v,decode(key));else store.add(v);if(fault==='file'&&s.name==='files'){injectAbort();return;}}}
+    for(const s of schema.stores){const store=tx.objectStore(s.name);for(const [key,val] of s.records){const v=decode(val);if(s.keyPath===null)store.add(v,decode(key));else store.add(v);if(fault==='file'&&schema.name==='abwasser-rechner-v011'&&s.name==='files'){injectAbort();return;}}}
     if(fault==='idb')injectAbort();
    }catch(e){synchronousError=e;try{tx.abort();}catch{reject(e);}}
   });
