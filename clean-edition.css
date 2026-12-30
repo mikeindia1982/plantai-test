@@ -470,3 +470,62 @@ body .commercial-supply-metrics div { padding: var(--space-1) 0; border-radius: 
 @media(max-width:1000px){.r30-action-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){#dashboard .r30-home-hero{padding:10px 0}.r30-action-grid{gap:8px}.r30-action{min-height:112px;padding:11px}.r30-action strong{font-size:.9rem}.r30-contact-card{align-items:stretch;flex-direction:column}.r30-contact-actions a{flex:1 1 90px}.r30-contact-actions{width:100%}}
 @media print{.r30-home-actions{display:none!important}}
+
+/* R30: coherent light workspace; responsive controls and accessible status labels. */
+:root{--radius-control:8px;--radius-card:12px;--radius-large:14px;--radius:10px;--bg:#f4f6f8;--focus-ring:#006ca0}
+.sidebar{background:#123047;color:#f5f8fa;border-right-color:#123047}
+.sidebar .brand-row{background:#fff;margin:12px;border-radius:10px;padding:12px}
+.sidebar .brand-button img{max-width:100%;height:auto}
+.sidebar .nav-group-label{color:#b9d1e0;border-color:#36566b}
+.sidebar .global-nav-item,.sidebar .side-action,.sidebar .sidebar-more summary,.sidebar .sidebar-close{color:#f5f8fa}
+.sidebar .global-nav-item svg{stroke:#d4e5ef}
+.sidebar .global-nav-item:hover,.sidebar .sidebar-more summary:hover,.sidebar .side-action:hover{background:#22465e;color:#fff}
+.sidebar .global-nav-item.active,.sidebar .global-nav-item.active:hover{background:#006ca0;color:#fff}
+.sidebar .global-nav-item.active svg,.sidebar .global-nav-item.active small{stroke:#fff;color:#fff}
+.sidebar .sidebar-task-count{color:#f5f8fa}
+.sidebar .sidebar-bottom{border-color:#36566b}
+.sidebar .plant-context{background:#fff;color:#20262e}
+.sidebar .sidebar-search{background:#fff}
+.r30-home-planning{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 18px}
+.r30-planning-link{display:grid;gap:6px;min-height:64px;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);text-align:left;color:var(--text);font:inherit;overflow-wrap:anywhere;cursor:pointer}
+.r30-planning-link strong{color:var(--primary);font-size:.94rem}
+.r30-planning-link small{color:var(--muted)}
+#dashboard .today-kpi-card{padding:12px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+#dashboard .dashboard-columns>.dashboard-section-list{padding:14px;border:1px solid var(--line);background:var(--surface);border-radius:12px}
+#dashboard .dashboard-columns{gap:12px}
+.r30-rhythm-card,.r30-tech-snapshot,.r30-route-panel,.r30-review{min-width:0;margin:12px 0;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.r30-section-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.r30-section-head h2,.r30-route-panel h2,.r30-review h2{margin:0 0 10px;font-size:1.05rem}
+.r30-section-head .eyebrow{margin:0 0 4px}
+.r30-rhythm-status{font-size:.78rem;color:#35566a;background:#edf3f7;border-radius:20px;padding:5px 10px}
+.r30-rhythm-status.due{background:#fff0d6;color:#815500}
+.r30-rhythm-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.r30-rhythm-metrics article{min-width:0;padding:10px;background:var(--surface-soft);border-radius:8px;overflow-wrap:anywhere}
+.r30-rhythm-metrics article span,.r30-route-list li span,.r30-review-row summary small{display:block;color:var(--muted);font-size:.82rem}
+.r30-rhythm-metrics article strong{display:block;margin-top:5px;font-size:1rem}
+.r30-rhythm-card summary,.r30-route-panel summary,.r30-review-row summary,#commercialCustomerCard summary{min-height:44px;padding:10px 0;cursor:pointer;font-weight:650}
+.r30-reason{font-size:.86rem;color:#815500}
+.r30-route-panel input,.r30-route-panel select,.r30-review input,.r30-review select,.r30-review textarea,.r30-rhythm-card input,.r30-rhythm-card select{min-height:44px;box-sizing:border-box;font-size:16px;max-width:100%}
+.r30-route-list{list-style:none;padding:0;display:grid;gap:8px}
+.r30-route-list li{display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid var(--line);border-radius:10px;min-width:0;overflow-wrap:anywhere}
+.r30-route-list li>div{flex:1;min-width:0;display:grid;gap:6px}
+.r30-route-list li .r30-route-number{display:grid;place-items:center;min-width:30px;height:30px;background:var(--primary);color:#fff;border-radius:50%;font-weight:700}
+.r30-route-list .check-field{display:flex;align-items:center;gap:8px;min-height:44px}
+.r30-route-list .check-field input{min-height:0;width:20px;height:20px}
+.r30-review-row{border-top:1px solid var(--line);padding:4px 0 12px}
+.r30-review-row form{padding:10px;background:var(--surface-soft);border-radius:10px}
+#commercialCustomerCard{margin-top:16px}
+#commercialCustomerCard summary .customer-chip{margin-left:8px}
+#commercialCustomerCard form{margin-top:12px}
+#commercialCustomerCard .commercial-form-actions{gap:8px;flex-wrap:wrap}
+.r30-load-track{height:12px;background:#dce6ec;border-radius:8px;overflow:hidden}
+.r30-load-track>span{display:block;height:100%;background:#006ca0;border-radius:8px}
+.r30-supply-visual{display:flex;align-items:center;gap:16px;margin:12px 0}
+.r30-supply-visual>div:last-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.r30-tank{position:relative;display:grid;place-items:center;flex:0 0 76px;height:108px;overflow:hidden;border:2px solid #a3abae;border-radius:16px;background:#e6edf2}
+.r30-tank-fill{position:absolute;inset:auto 0 0;background:#80b5d1}
+.r30-tank-fill.red{background:#e5a19b}.r30-tank-fill.orange,.r30-tank-fill.yellow{background:#e9bf70}
+.r30-tank-marker{position:absolute;left:0;right:0;border-top:2px dashed #455866}
+.r30-tank strong{position:relative;z-index:1;font-size:1.05rem;color:#123047}
+@media(max-width:700px){.r30-home-planning{gap:8px}.r30-planning-link{padding:10px}.r30-rhythm-metrics{grid-template-columns:1fr}.r30-rhythm-metrics article{display:flex;align-items:center;justify-content:space-between;gap:12px}.r30-rhythm-metrics article strong{margin:0;text-align:right}.r30-rhythm-card,.r30-tech-snapshot,.r30-route-panel,.r30-review{padding:12px}.r30-route-panel .form-grid,.r30-review .form-grid{grid-template-columns:1fr}#dashboard .dashboard-columns{gap:12px}}
+@media print{.r30-home-planning,.r30-route-panel,.r30-review{display:none!important}}
