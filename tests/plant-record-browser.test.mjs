@@ -460,6 +460,23 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     await evaluate(`(()=>{for(const a of document.querySelectorAll('[data-directory-call],[data-directory-mail]')){a.addEventListener('click',e=>e.preventDefault(),{once:true});a.click()}})()`);
     const logged=await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id===${JSON.stringify(plantId)}).communications.filter(c=>c.note==='R30 Kontaktprobe').map(c=>[c.type,c.recipient,c.title])`);
     assert.deepEqual(logged,[['phone','+4930000000','Anruf gestartet'],['mail','r30@example.invalid','E-Mail geöffnet']]);
+    // R30: confirm the result separately from a click; follow-up is saved exactly once.
+    await evaluate(`document.querySelector('#contactActivity').click()`);await sleep(200);
+    const reviewIndex=await evaluate(`(()=>{const form=[...document.querySelectorAll('[data-activity-review]')].find(f=>f.closest('details').textContent.includes('R30 Kontaktprobe')&&[...f.elements.namedItem('outcome').options].some(o=>o.value==='reached'));return form?.dataset.activityReview})()`);
+    assert.notEqual(reviewIndex,undefined);
+    await evaluate(`(()=>{const f=document.querySelector('[data-activity-review="${reviewIndex}"]');f.closest('details').open=true;f.elements.namedItem('outcome').value='reached';f.elements.namedItem('outcomeNote').value='R30 Gesprächsprobe';f.elements.namedItem('followUpDate').value=new Date(Date.now()+86400000).toISOString().slice(0,10);f.requestSubmit()})()`);await sleep(200);
+    const confirmed=await evaluate(`(()=>{const p=JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id===${JSON.stringify(plantId)}),c=p.communications.find(c=>c.note==='R30 Kontaktprobe'&&c.type==='phone');return {outcome:c.outcome,note:c.outcomeNote,tasks:p.actions.filter(a=>a.followUpSourceId===c.id).length}})()`);
+    assert.deepEqual(confirmed,{outcome:'reached',note:'R30 Gesprächsprobe',tasks:1});
+    await evaluate(`document.querySelector('#breadcrumbHome').click();document.querySelector('[data-dashboard-action="global:tour"]').click()`);await sleep(200);
+    assert.ok(await evaluate(`!!document.querySelector('[data-route-form]')`));
+    await evaluate(`document.querySelector('[data-global-view="contacts"]').click();document.querySelector('#contactDirectorySearch').value='R30 Kontaktprobe';document.querySelector('#contactDirectorySearch').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('[data-directory-plant]').click()`);await sleep(250);
+    assert.ok(await evaluate(`!!document.querySelector('.r30-rhythm-card')`));
+    await evaluate(`(()=>{const f=document.querySelector('[data-visit-policy-form]');f.closest('details').open=true;f.elements.namedItem('intervalDays').value='28';f.requestSubmit()})()`);await sleep(200);
+    assert.equal(await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id===${JSON.stringify(plantId)}).visitPolicy.intervalDays`),28);
+    await call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+    await evaluate(`document.querySelector('#breadcrumbHome').click();document.querySelector('[data-dashboard-action="global:tour"]').click()`);await sleep(150);
+    assert.ok(await evaluate(`!!document.querySelector('[data-route-form]')`));
+    await call('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
     assert.deepEqual(errors,[]);
     assert.deepEqual(firebaseRequests,[],'Firebase requests must remain disabled in the pilot');
   }finally{
