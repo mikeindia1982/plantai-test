@@ -1,0 +1,137 @@
+// R30: field activity outcomes, visit cadence and offline route proposals.
+// No external requests and no automatic appointment creation.
+import {dayKey,localDay} from './sales-controlling-core.js';
+export const CALL_OUTCOMES={reached:'Gespräch geführt',not_reached:'Nicht erreicht',callback:'Rückruf vereinbart',cancelled:'Abgebrochen'};
+export const MAIL_OUTCOMES={sent:'Versand bestätigt',cancelled:'Nicht versendet'};
+const clean=v=>String(v??'').trim();
+const dayIndex=v=>dayKey(v)?Date.parse(dayKey(v)+'T00:00:00Z')/86400000:null;
+const plusDays=(day,n)=>new Date((dayIndex(day)+n)*86400000).toISOString().slice(0,10);
+const integer=(v,min,max)=>/^\d+$/.test(clean(v))&&Number(v)>=min&&Number(v)<=max?Number(v):null;
+export function normalizeVisitPolicy(raw={}){
+  return {intervalDays:integer(raw?.intervalDays,1,730),durationMinutes:integer(raw?.durationMinutes,15,480),priority:['normal','high','strategic'].includes(raw?.priority)?raw.priority:'normal'};
+}
+export function normalizeCommunication(raw={}){
+  const type=raw?.type==='phone'?'phone':'mail',outcomes=type==='phone'?CALL_OUTCOMES:MAIL_OUTCOMES;
+  return {...raw,type,outcome:Object.hasOwn(outcomes,raw?.outcome)?raw.outcome:'',outcomeNote:clean(raw?.outcomeNote),outcomeAt:clean(raw?.outcomeAt),followUpDate:dayKey(raw?.followUpDate)||''};
+}
+export function communicationLabel(entry){
+  const outcomes=entry?.type==='phone'?CALL_OUTCOMES:MAIL_OUTCOMES;
+  return outcomes[entry?.outcome]||entry?.title||(entry?.type==='phone'?'Anruf gestartet':'E-Mail geöffnet');
+}
+export function visitRhythm(plant,{today=localDay()}={}){
+  const policy=normalizeVisitPolicy(plant?.visitPolicy);
+  const completed=(plant?.visits||[]).filter(v=>v&&(v.appointmentType||'visit')==='visit'&&v.status!=='cancelled'&&(v.modeStatus==='completed'||v.status==='done'));
+  // Date of the visit, not the later documentation date. Same-day visits count once.
+  const dates=[...new Set(completed.map(v=>dayKey(v.startedAt||v.start||v.completedAt)).filter(d=>d&&d<=today))].sort();
+  const recent=dates.slice(-7),gaps=recent.slice(1).map((d,i)=>dayIndex(d)-dayIndex(recent[i])).filter(d=>d>0).sort((a,b)=>a-b);
+  const mid=Math.floor(gaps.length/2);
+  // At least three distinct visits; median reduces distortion from unusually short/long intervals.
+  const inferred=gaps.length>=2?Math.round(gaps.length%2?gaps[mid]:(gaps[mid-1]+gaps[mid])/2):null;
+  const interval=policy.intervalDays||inferred,last=dates.at(-1)||'';
+  const due=last&&interval?plusDays(last,interval):'';
+  const delta=due?dayIndex(due)-dayIndex(today):null;
+  const scheduled=(plant?.visits||[]).filter(v=>v&&(v.appointmentType||'visit')==='visit'&&v.status==='planned'&&v.modeStatus!=='completed'&&dayKey(v.start)>=today).map(v=>dayKey(v.start)).filter(Boolean).sort()[0]||'';
+  return {count:dates.length,last,interval,inferred,source:policy.intervalDays?'target':inferred?'history':'unknown',due,daysUntil:delta,scheduled,policy};
+}
+export function visitPriority(plant,{today=localDay(),asOf=today,supplyAlerts=[],openOffers=[]}={}){
+  const rhythm=visitRhythm(plant,{today});
+  const reasons=[];let score=0;
+  const add=(points,label)=>{score=Math.max(score,points);reasons.push(label);};
+  if(rhythm.daysUntil!==null){
+    const dueIn=dayIndex(rhythm.due)-dayIndex(asOf);
+    if(dueIn<=0)add(60+Math.min(20,Math.abs(dueIn)),dueIn<0?'Besuchsrhythmus überschritten':'Besuch fällig');
+    else if(dueIn<=7)add(40,'Besuch in Kürze empfohlen');
+  }
+  if(rhythm.policy.intervalDays&&!rhythm.last)add(35,'Erstbesuch zum Zielrhythmus fehlt');
+  const visits=(plant?.visits||[]).filter(v=>v&&v.status!=='cancelled').slice().sort((a,b)=>String(b.startedAt||b.start||'').localeCompare(String(a.startedAt||a.start||'')));
+  const recent=visits.find(v=>(v.appointmentType||'visit')==='visit'&&(v.status==='done'||v.modeStatus==='completed'));
+  // Historical findings are only a review prompt, not a live incident.
+  if(recent?.walkthrough?.status==='critical'&&(recent.findings||[]).some(f=>!f.resolved&&f.severity==='critical'))add(90,'Offener kritischer Befund aus letztem Besuch – Betreiberstatus prüfen');
+  if(visits.some(v=>['agreed','active'].includes(v.trials?.trial?.status)))add(80,'Betriebsversuch begleiten');
+  const tasks=(plant?.actions||[]).filter(a=>a&&a.status!=='done'&&dayKey(a.dueDate)&&a.dueDate<=asOf);
+  if(tasks.some(a=>a.priority==='high'))add(85,'Dringende fällige Aufgabe');
+  else if(tasks.length)add(70,'Fällige Wiedervorlage / Aufgabe');
+  for(const a of supplyAlerts.filter(a=>a.plantId===plant.id)){
+    if(a.severity==='red')add(88,'Bestand / Bestellpunkt prüfen');
+    else if(a.severity==='orange')add(75,'Zeitnahe Nachbestellung prüfen');
+    else if(a.severity==='yellow')add(45,'Versorgung prüfen');
+  }
+  if(openOffers.some(o=>o&&o.plantId===plant.id&&o.kind!=='direct-order'&&['open','sent','followup','negotiation'].includes(o.status)))add(45,'Offenes Angebot nachfassen');
+  if(score&&rhythm.policy.priority!=='normal')score+=rhythm.policy.priority==='strategic'?10:5;
+  return {rhythm,score,reasons};
+}
+function coordNumber(v){const s=clean(v).replace(',','.');return /^[+-]?\d+(?:\.\d+)?$/.test(s)?Number(s):NaN;}
+export function coordinates(value){
+  const v=value?.address||value||{},lat=coordNumber(v.latitude),lon=coordNumber(v.longitude);
+  return Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180?{latitude:lat,longitude:lon}:null;
+}
+export function airKm(a,b){
+  const x=coordinates(a),y=coordinates(b);if(!x||!y)return null;
+  const rad=Math.PI/180,dLat=(y.latitude-x.latitude)*rad,dLon=(y.longitude-x.longitude)*rad;
+  const q=Math.sin(dLat/2)**2+Math.cos(x.latitude*rad)*Math.cos(y.latitude*rad)*Math.sin(dLon/2)**2;
+  return 6371*2*Math.asin(Math.min(1,Math.sqrt(Math.max(0,q))));
+}
+const minute=v=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(clean(v))?Number(v.slice(0,2))*60+Number(v.slice(3,5)):null;
+const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+export function routeProposal(plants,{date=localDay(),today=localDay(),origin,start='08:00',end='16:00',duration=60,speed=50,buffer=15,supplyAlerts=[],openOffers=[]}={}){
+  const from=minute(start),to=minute(end),visitDuration=integer(duration,15,480),velocity=integer(speed,10,120),reserve=integer(buffer,0,120),source=coordinates(origin);
+  const errors=[],warnings=[],rows=[];
+  if(!dayKey(date)||date<today)errors.push('Gültigen heutigen oder zukünftigen Tourentag wählen.');
+  if(from===null||to===null||to<=from)errors.push('Arbeitszeit prüfen.');
+  if(!source)errors.push('Startpunkt mit gültigen GPS-Koordinaten wählen.');
+  if(visitDuration===null||velocity===null||reserve===null)errors.push('Besuchsdauer, Schätzgeschwindigkeit und Puffer prüfen.');
+  if(errors.length)return {errors,warnings,rows,airKm:0};
+  const fixed=[],blocked=new Set();
+  for(const p of plants){
+    for(const v of p.visits||[]){
+      if(!v||v.status==='cancelled'||v.status==='done'||v.modeStatus==='completed')continue;
+      const sd=dayKey(v.start),ed=dayKey(v.end);
+      if(!sd||!ed||ed<date||sd>date)continue;
+      if(sd!==date||ed!==date){errors.push('Tagesübergreifenden Termin manuell einplanen: '+(v.title||p.master?.name));continue;}
+      const a=minute(String(v.start).slice(11,16)),b=minute(String(v.end).slice(11,16)),pos=coordinates(p),onsite=(v.appointmentType||'visit')==='visit';
+      if(a===null||b===null||b<=a){errors.push('Terminzeit prüfen: '+(v.title||p.master?.name));continue;}
+      blocked.add(p.id);
+      if(onsite&&!pos){errors.push('Fixtermin ohne GPS: '+(p.master?.name||'Anlage'));continue;}
+      fixed.push({plantId:p.id,plantName:p.master?.name||'Anlage',title:v.title||'Termin',position:onsite?pos:null,start:a,end:b,fixed:true,reasons:['Bereits geplanter Termin']});
+    }
+  }
+  fixed.sort((a,b)=>a.start-b.start);
+  if(fixed.some((v,i)=>v.start<from||v.end>to||i&&v.start<fixed[i-1].end))errors.push('Fixtermine liegen außerhalb der Arbeitszeit oder überschneiden sich.');
+  if(errors.length)return {errors,warnings,rows,airKm:0};
+  const candidates=plants.map(p=>({p,position:coordinates(p),...visitPriority(p,{today,asOf:date,supplyAlerts,openOffers})})).filter(c=>c.score>0&&!blocked.has(c.p.id)&&(!c.rhythm.scheduled||c.rhythm.scheduled>date));
+  const missing=candidates.filter(c=>!c.position).length;
+  if(missing)warnings.push(missing+' fällige Anlage(n) ohne GPS nicht eingeplant.');
+  let pool=candidates.filter(c=>c.position),position=source,time=from,total=0;
+  // Explicit rough assumptions; never claim road routing. Include a reserve on each leg.
+  const travel=(a,b)=>Math.ceil(airKm(a,b)*1.3/velocity*60)+reserve;
+  const push=(r)=>{rows.push({...r,startTime:clock(r.start),endTime:clock(r.end)});};
+  for(const anchor of [...fixed,null]){
+    const limit=anchor?.start??to;
+    while(pool.length&&rows.length<50){
+      const possible=pool.map(c=>{
+        const km=airKm(position,c.position),arrive=time+travel(position,c.position),finish=arrive+(c.rhythm.policy.durationMinutes||visitDuration);
+        const onward=anchor?.position?travel(c.position,anchor.position):0;
+        return {...c,km,arrive,finish,eligible:finish+onward<=limit,rank:c.score/(1+km/30)};
+      }).filter(c=>c.eligible).sort((a,b)=>b.rank-a.rank||a.km-b.km||String(a.p.id).localeCompare(String(b.p.id)));
+      const c=possible[0];if(!c)break;
+      push({plantId:c.p.id,plantName:c.p.master?.name||'Anlage',title:'Besuchsvorschlag',position:c.position,start:c.arrive,end:c.finish,fixed:false,reasons:c.reasons,legKm:c.km});
+      total+=c.km;position=c.position;time=c.finish;pool=pool.filter(x=>x.p.id!==c.p.id);
+    }
+    if(anchor){
+      if(anchor.position){const km=airKm(position,anchor.position);if(time+travel(position,anchor.position)>anchor.start){errors.push('Fixtermin '+anchor.plantName+' ist unter den Schätzannahmen nicht erreichbar.');return {errors,warnings,rows:[],airKm:0};}total+=km;position=anchor.position;push({...anchor,legKm:km});}
+      else push({...anchor,legKm:0});
+      time=anchor.end;
+    }
+  }
+  if(pool.length)warnings.push(pool.length+' weitere fällige Anlage(n) passen nicht in diesen Vorschlag.');
+  warnings.push('Luftlinien-Näherung × 1,3; keine Straßenfahrzeit, Verkehrslage oder Öffnungszeiten. Rückfahrt nicht enthalten. Vor Zusage Route und Termine prüfen.');
+  return {errors,warnings,rows,airKm:total,remaining:pool.length};
+}
+export function routeMapsUrl(origin,rows){
+  const a=coordinates(origin),stops=(rows||[]).map(r=>coordinates(r.position)).filter(Boolean);
+  if(!a||!stops.length||stops.length>4)return '';
+  const pair=p=>p.latitude+','+p.longitude;
+  const params=new URLSearchParams({api:'1',origin:pair(a),destination:pair(stops.at(-1)),travelmode:'driving'});
+  if(stops.length>1)params.set('waypoints',stops.slice(0,-1).map(pair).join('|'));
+  return 'https://www.google.com/maps/dir/?'+params;
+}
