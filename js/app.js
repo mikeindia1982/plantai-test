@@ -2,7 +2,7 @@ import {installFieldGuard,registerFieldEditor,discardFieldEdits} from "./field-e
 import {normalizeContract,dayKey as fieldDayKey} from "./sales-controlling-core.js";
 import {normalizeCommunication,communicationLabel,visitPriority} from "./field-planning-core.js";
 import {fieldSources,pendingActivities,rhythmMarkup,bindRhythm,mountActivityReview,mountRoutePlanner} from "./field-planning-ui.js";
-import {renderSalesControlling,contractSection,bindContractSection} from "./sales-controlling-ui.js?v=0.12.1-r28-field-usability";
+import {renderSalesControlling,contractSection,bindContractSection} from "./sales-controlling-ui.js?v=0.12.1-r30-complete-ux";
 import {normalizeVisitTrials,renderVisitTrials,readVisitTrials,updateTrialResults} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
 import {$,$$} from "./utils.js";
 import {calculators as individualCalculators} from "./calculators.js?v=0.12.1-r18";
