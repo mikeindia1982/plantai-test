@@ -1,4 +1,4 @@
-import {PRECIPITATION_ATOMIC_MASSES as ATOMIC,PRECIPITANTS} from './chemistry.js';
+import {PRECIPITATION_ATOMIC_MASSES as ATOMIC} from './chemistry.js';
 import {metalShares} from './frachtbilanz-core.js';
 
 export const MAX_WS=4;
@@ -43,9 +43,11 @@ export function molarComparison(input={}){
   const oldMass=decimal(input.consumption),oldPrice=decimal(input.current?.price),newPrice=decimal(input.alternative?.price);
   const hasMass=bounded(oldMass,0)&&['kg/d','t/a'].includes(input.unit);
   const hasPrices=positive(oldPrice)&&bounded(newPrice,0)&&!missing(input.alternative?.price);
-  const ratio=current&&alternative?current.ws/alternative.ws:null;
+  const rawRatio=current&&alternative?current.ws/alternative.ws:null;
+  const ratio=positive(rawRatio)?rawRatio:null;
   const equivalent=ratio!==null&&hasMass?oldMass*ratio:null;
-  const costRatio=ratio!==null&&hasPrices?ratio*newPrice/oldPrice:null;
+  const rawCostRatio=ratio!==null&&hasPrices?ratio*newPrice/oldPrice:null;
+  const costRatio=bounded(rawCostRatio,0)?rawCostRatio:null;
   const safe=n=>finite(n)?n:null;
   return {current,alternative,ratio,unit:input.unit,oldMass:hasMass?oldMass:null,equivalent:safe(equivalent),massSaving:ratio!==null?safe((1-ratio)*100):null,
     costSaving:costRatio!==null?safe((1-costRatio)*100):null,
@@ -72,14 +74,17 @@ export function phosphorusPlan(input={}){
   const targetLoad=outFlow!==null&&target!==null?outFlow*target/1000:null;
   const actualLoad=outFlow!==null&&actual!==null?outFlow*actual/1000:null;
   let chemicalLoad=inletLoad!==null&&targetLoad!==null&&removal!==null?inletLoad-targetLoad-removal:null;
+  if(chemicalLoad!==null&&!finite(chemicalLoad)){errors.push('P-Bilanz liegt außerhalb des darstellbaren Zahlenbereichs.');chemicalLoad=null;}
   if(chemicalLoad!==null&&chemicalLoad<0){errors.push('P-Bilanz widersprüchlich: Ziel-Ablauffracht und nichtchemische Elimination überschreiten die Zulauffracht.');chemicalLoad=null;}
   const molPerDay=chemicalLoad!==null&&beta!==null&&!errors.length?chemicalLoad*1000/ATOMIC.P*beta:null;
   const productPlan=(product,molar)=>{
     if(!molar||!finite(molPerDay))return null;
     const kg=molPerDay/molar.ws,density=val(product?.density,'Produktdichte',{min:Number.MIN_VALUE}),hours=val(product?.hours,'Aktive Dosierdauer',{min:Number.MIN_VALUE,max:24});
     const price=val(product?.price,'Produktpreis');
-    const litres=density!==null?kg/density:null;
-    return {kg,litres,litresHour:litres!==null&&hours!==null?litres/hours:null,feKg:molar.feFraction!==null?kg*molar.feFraction:null,alKg:molar.alFraction!==null?kg*molar.alFraction:null,cost:price!==null?kg*price:null};
+    if(!finite(kg)){errors.push('Produktbedarf liegt außerhalb des darstellbaren Zahlenbereichs.');return null;}
+    const safe=n=>finite(n)?n:null;
+    const litres=density!==null?safe(kg/density):null;
+    return {kg,litres,litresHour:litres!==null&&hours!==null?safe(litres/hours):null,feKg:molar.feFraction!==null?safe(kg*molar.feFraction):null,alKg:molar.alFraction!==null?safe(kg*molar.alFraction):null,cost:price!==null?safe(kg*price):null};
   };
   const current=productPlan(input.current,comparison.current),alternative=productPlan(input.alternative,comparison.alternative);
   if(!comparison.current||!comparison.alternative)warnings.push('Für den vollständigen Produktvergleich beide Wirksubstanzen prüfen (größer 0 bis maximal 4 mol/kg).');
