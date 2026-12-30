@@ -320,14 +320,26 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     assert.equal(saved.walkthrough.since,'Seit drei Tagen');
     assert.deepEqual(saved.walkthrough.symptoms,['floating-sludge']);
     assert.equal(saved.initialSituation,'R22 Testnotiz');
+    // R23: same visit-linked offline protocol, actual values only.
+    await evaluate(`(()=>{for(const [name,value] of [['vt.lab.status','performed'],['vt.lab.samples.a.product','Testprodukt'],['vt.lab.samples.a.dose','4'],['vt.lab.samples.a.floc','good'],['vt.lab.best','a'],['vt.lab.pType','Pges'],['vt.lab.pMethod','Gleiche Küvette / Aufbereitung'],['vt.lab.pBlank','2'],['vt.lab.pBest','1'],['vt.lab.pComparable','yes'],['vt.shipment.status','sampled'],['vt.shipment.sampleId','R23-01'],['vt.trial.status','planned'],['vt.trial.sludgeAge','12,5'],['vt.trial.dailyKg','10']]){const field=document.querySelector('[name="'+name+'"]');field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}))}})()`);
+    const trials=await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id===${JSON.stringify(plantId)}).visits.find(v=>v.id===${JSON.stringify(visitId)}).trials`);
+    assert.equal(trials.lab.samples.a.dose,'4');
+    assert.equal(trials.lab.biologyMl,'200');
+    assert.equal(trials.lab.effluentMl,'200');
+    assert.equal(trials.shipment.sampleId,'R23-01');
+    assert.ok(await evaluate(`document.querySelector('#trialPlanResult').textContent.includes('38 Tage')&&document.querySelector('#trialPlanResult').textContent.includes('380 kg')`));
     await evaluate(`document.querySelector('[data-visit-report-open]').click()`);await sleep(150);
     assert.ok(await evaluate(`Array.from(document.querySelectorAll('#visitReportDialog [data-report-section-text]')).some(el=>el.value.includes('Schwimmschlamm')&&el.value.includes('Seit drei Tagen'))`));
+    assert.ok(await evaluate(`Array.from(document.querySelectorAll('#visitReportDialog [data-report-section-text]')).some(el=>el.value.includes('Testprodukt')&&el.value.includes('4 Tropfen')&&el.value.includes('400 mL'))`));
+    assert.ok(await evaluate(`Array.from(document.querySelectorAll('#visitReportDialog [data-report-section-text]')).some(el=>el.value.includes('38 Tage')&&el.value.includes('380 kg'))`));
     await evaluate(`document.querySelector('[data-report-close]').click();document.querySelector('#breadcrumbHome').click()`);await sleep(150);
     await call('Page.reload',{ignoreCache:false});await sleep(4000);
     await evaluate(`document.querySelector('[data-primary-view="plants"]').click();Array.from(document.querySelectorAll('[data-open-plant]')).find(el=>el.dataset.openPlant===${JSON.stringify(plantId)}).click();document.querySelector('#startVisit').click()`);await sleep(250);
     assert.equal(await evaluate(`document.querySelector('.visit-workspace').dataset.visitId`),visitId);
     assert.equal(await evaluate(`document.querySelector('[name="vr.initialSituation"]').value`),'R22 Testnotiz');
     assert.equal(await evaluate(`document.querySelector('[name="vw.since"]').value`),'Seit drei Tagen');
+    assert.equal(await evaluate(`document.querySelector('[name="vt.lab.samples.a.product"]').value`),'Testprodukt');
+    assert.equal(await evaluate(`document.querySelector('[name="vt.shipment.sampleId"]').value`),'R23-01');
     assert.deepEqual(errors,[]);
     assert.deepEqual(firebaseRequests,[],'Firebase requests must remain disabled in the pilot');
   }finally{
