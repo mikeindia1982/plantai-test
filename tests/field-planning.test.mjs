@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {visitRhythm,normalizeVisitPolicy,visitPriority,normalizeCommunication,communicationLabel,coordinates,airKm,routeProposal,routeMapsUrl} from '../js/field-planning-core.js';
+import {activityMetrics,pendingActivities} from '../js/field-planning-ui.js';
+const today='2026-12-30';
+const visit=(d,extra={})=>({id:d,start:d+'T10:00',end:d+'T11:00',status:'done',appointmentType:'visit',...extra});
+const plant=(id,lat='52.5',lon='13.4',extra={})=>({id,master:{name:id},address:{latitude:lat,longitude:lon},visits:[],actions:[],...extra});
+const history=[visit('2026-09-02'),visit('2026-09-29'),visit('2026-10-28'),visit('2026-11-26')];
+
+test('R30 cadence uses completed onsite visit days, robust median and no duplicate days',()=>{
+  const p=plant('A','52','13',{visits:[...history,visit('2026-11-26'),visit('2026-12-29',{appointmentType:'call'}),visit('2026-12-29',{status:'cancelled'}),visit('2027-01-03')]});
+  const h=visitRhythm(p,{today});
+  assert.equal(h.count,4);
+  assert.equal(h.interval,29);
+  assert.equal(h.due,'2026-12-25');
+  assert.equal(h.daysUntil,-5);
+  assert.equal(h.source,'history');
+  assert.equal(visitRhythm(plant('B','52','13',{visits:history.slice(0,2)}),{today}).interval,null);
+});
+
+test('R30 explicit target supersedes history and planned dates stay separate',()=>{
+  const p=plant('A','52','13',{visits:[...history,visit('2027-01-05',{status:'planned'})],visitPolicy:{intervalDays:'14',durationMinutes:'45',priority:'strategic'}});
+  const h=visitRhythm(p,{today});
+  assert.equal(h.interval,14);assert.equal(h.inferred,29);assert.equal(h.scheduled,'2027-01-05');assert.equal(h.due,'2026-12-10');
+  assert.deepEqual(normalizeVisitPolicy({intervalDays:0,durationMinutes:481,priority:'invalid'}),{intervalDays:null,durationMinutes:null,priority:'normal'});
+});
+
+test('R30 priorities explain due tasks, supply risks and open offers without treating all history as emergencies',()=>{
+  const p=plant('A','52','13',{visits:history,actions:[{status:'open',priority:'high',dueDate:today}]});
+  const r=visitPriority(p,{today,supplyAlerts:[{plantId:'A',severity:'orange'}],openOffers:[{plantId:'A',status:'open',kind:'offer'}]});
+  assert.equal(r.score,85);assert.ok(r.reasons.some(v=>v.includes('Aufgabe')));assert.ok(r.reasons.some(v=>v.includes('Nachbestellung')));assert.ok(r.reasons.some(v=>v.includes('Angebot')));
+  assert.equal(visitPriority(plant('X'),{today}).score,0);
+});
+
+test('R30 valid coordinates, explicit travel assumptions and bounded route preserve fixed dates',()=>{
+  const origin={latitude:52.5,longitude:13.4};
+  assert.equal(coordinates({latitude:'',longitude:'13'}),null);
+  assert.equal(coordinates({latitude:92,longitude:13}),null);
+  assert.equal(airKm(origin,origin),0);
+  const a=plant('A','52.51','13.41',{visits:history});
+  const b=plant('B','52.52','13.42',{visits:[visit('2027-01-04',{status:'planned',start:'2027-01-04T11:00',end:'2027-01-04T12:00'})]});
+  const c=plant('C','52.53','13.43',{visitPolicy:{intervalDays:14},visits:[visit('2027-01-05',{status:'planned'})]});
+  const bad=plant('No GPS','','',{visitPolicy:{intervalDays:7}});
+  const r=routeProposal([a,b,c,bad],{today,date:'2027-01-04',origin,start:'08:00',end:'16:00'});
+  assert.deepEqual(r.errors,[]);
+  assert.deepEqual(r.rows.map(x=>x.plantId),['A','B']);
+  assert.equal(r.rows[1].startTime,'11:00');assert.equal(r.rows[1].endTime,'12:00');assert.equal(r.rows[1].fixed,true);
+  assert.ok(r.rows[0].end<=r.rows[1].start);
+  assert.ok(r.warnings.some(x=>x.includes('ohne GPS')));
+  assert.ok(routeMapsUrl(origin,r.rows).startsWith('https://www.google.com/maps/dir/?'));
+});
+
+test('R30 overlapping, missing-GPS or unreachable fixed appointments fail closed',()=>{
+  const origin={latitude:52.5,longitude:13.4};
+  const fixed=(id,lat,lon,start,end)=>plant(id,lat,lon,{visits:[visit(today,{status:'planned',start:today+'T'+start,end:today+'T'+end})]});
+  const opts={today,date:today,origin,start:'08:00',end:'16:00'};
+  for(const rows of [[fixed('A','52','13','10:00','12:00'),fixed('B','52','13','11:00','13:00')],[fixed('A','','','10:00','11:00')],[fixed('A','54','12','08:05','09:00')]]){
+    const r=routeProposal(rows,opts);assert.ok(r.errors.length);assert.deepEqual(r.rows,[]);
+  }
+  assert.ok(routeProposal([],{...opts,nowMinute:600}).errors.length);
+  assert.ok(routeProposal([],{...opts,date:'2026-12-31junk'}).errors.length);
+});
+
+test('R30 communications distinguish attempted calls and manually confirmed results; no retroactive invented outcomes',()=>{
+  const createdAt=today+'T09:00:00Z';
+  const base={id:'a',type:'phone',title:'Anruf gestartet',createdAt,employee:'Test'};
+  const p=plant('A','52','13',{communications:[
+    normalizeCommunication({...base,reviewPending:true}),
+    normalizeCommunication({...base,id:'b',outcome:'reached'}),
+    normalizeCommunication({...base,id:'c',outcome:'not_reached'}),
+    normalizeCommunication({...base,id:'d',type:'mail',outcome:'sent'}),
+    normalizeCommunication({...base,id:'e',type:'mail',outcome:'reached'}),
+    normalizeCommunication({...base,id:'f',outcome:'callback'}),
+  ],productRequests:[{type:'offer',requestedAt:createdAt,employee:'Test'}]});
+  assert.equal(communicationLabel(p.communications[0]),'Anruf gestartet');
+  assert.equal(communicationLabel(p.communications[1]),'Gespräch geführt');
+  assert.equal(p.communications[4].outcome,'');
+  assert.equal(pendingActivities([p]).length,1);
+  assert.deepEqual(activityMetrics([p],{from:today,to:today,employeeName:'Test'}),{calls:2,mails:1,unconfirmed:2,requests:1});
+});
