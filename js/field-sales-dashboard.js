@@ -30,7 +30,7 @@ function kg(value){const n=Number(value)||0;if(n>=1000)return `${new Intl.Number
 function countLabel(n,singular,plural){return `${n} ${n===1?singular:plural}`}
 function packageType(label=''){const s=String(label).toLowerCase();if(/tank(last)?zug|tankwagen|tanker/.test(s))return 'tanker';if(/\bibc\b/.test(s))return 'ibc';if(/kanister|jerry/.test(s))return 'jerrycan';if(/sack|bag/.test(s))return 'bag';if(/fass|drum|barrel/.test(s))return 'drum';return 'other'}
 function totalKg(offer){return Math.max(0,(Number(offer?.packageCount)||0)*(Number(offer?.packageSizeKg)||0))}
-function deliveredKg(offer){return offer?.status==='delivered'?(Number(offer.actualDeliveredKg)||totalKg(offer)):0}
+function deliveredKg(offer){return offer?.status==='delivered'?(Number(offer.actualDeliveredKg)||0):0}
 function offerValue(offer){return totalKg(offer)*(Number(offer?.pricePerKg)||0)}
 function plantName(id){const plant=plants().find(item=>item?.id===id);return plant?.master?.name||'Kläranlage'}
 function currentPeriod(){const p=localStorage.getItem(PERIOD_KEY)||'month';return PERIODS.includes(p)?p:'month'}
