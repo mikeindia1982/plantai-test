@@ -30,7 +30,17 @@ test('schema rendering is inactive while source and persisted data remain availa
 
 test('precache contains every local dependency and excludes inactive schema assets',async()=>{
   const worker=await read('service-worker.js');
-  assert.match(worker,/v0\.12\.1-r18/);
+  // Bind the cache revision to the versioned app entrypoint, not a historical release.
+  const html=await read('index.html');
+  const app=await read('js/app.js');
+  const appVersion=app.match(/const VERSION="(\d+\.\d+\.\d+)";/)?.[1];
+  const entryVersion=html.match(/src="js\/app\.js\?v=([^"]+)"/)?.[1];
+  const cacheVersion=worker.match(/const CACHE=\x60\$\{CACHE_PREFIX\}v([^\x60]+)\x60;/)?.[1];
+  assert.ok(appVersion&&entryVersion&&cacheVersion,'App and cache versions must be explicit');
+  assert.match(entryVersion,/^\d+\.\d+\.\d+-r[1-9]\d*(?:-[a-z0-9]+)*$/);
+  assert.equal(entryVersion.split('-r')[0],appVersion,'App entrypoint release mismatch');
+  assert.equal(cacheVersion,entryVersion,'Cache and app entrypoint must have the same revision');
+  assert.ok(worker.includes('"./js/app.js?v='+entryVersion+'"'),'Versioned app entrypoint missing from precache');
   assert.doesNotMatch(worker,/client\.navigate\(/);
   for(const name of ['clean-edition.css?v=0.12.1-r16','js/navigation-enhancements.js?v=0.12.1-r11','images/vta-logo.png','js/process/flow-schema.js','images/products/chemical/lab-bottle-base.png','js/biologie-core.js?v=0.12.1-r18','js/biologie-ui.js?v=0.12.1-r18']){
     assert.ok(worker.includes(`"./${name}"`),name);
