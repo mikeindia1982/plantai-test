@@ -396,6 +396,38 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     assert.equal(supplyR27.confirmed,true);
     assert.deepEqual(supplyR27.deliveryIds,[orderR26.id]);
     assert.ok(await evaluate(`document.querySelector('[data-supply-result]').textContent.includes('16.000,0 kg')&&document.querySelector('[data-supply-result]').textContent.includes('9.000,0 kg')`));
+    // R28: mobile field workflow, explicit discard, and stable offline saved data.
+    await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await sleep(250);
+    assert.ok(await evaluate(`Array.from(document.querySelectorAll('[data-sales-quick]')).every(b=>b.getBoundingClientRect().height>=44)`));
+    await evaluate(`document.querySelector('[data-sales-quick="order"]').click()`);await sleep(150);
+    assert.ok(await evaluate(`!!document.querySelector('[data-direct-order-form]')`));
+    await evaluate(`(()=>{const form=document.querySelector('[data-direct-order-form]'),field=form.elements.namedItem('reference');field.value='R28-ungespeichert';field.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+    accept=false;
+    await evaluate(`document.querySelector('[data-vta-bottom="today"]').click()`);await sleep(150);
+    assert.equal(await evaluate(`document.querySelector('[data-direct-order-form] [name="reference"]').value`),'R28-ungespeichert');
+    assert.ok(await evaluate(`!!document.querySelector('[data-direct-order-form][data-field-dirty="true"]')`));
+    accept=true;
+    await evaluate(`document.querySelector('[data-vta-bottom="today"]').click()`);await sleep(250);accept=false;
+    assert.equal(await evaluate(`document.querySelector('#dashboard').classList.contains('hidden')`),false);
+    assert.equal(await evaluate(`JSON.parse(localStorage.getItem('vta-sales-offers-v01')).some(o=>o.confirmedOrder?.reference==='R28-ungespeichert')`),false);
+    await evaluate(`document.querySelector('[data-primary-view="plants"]').click();Array.from(document.querySelectorAll('[data-open-plant]')).find(el=>el.dataset.openPlant===${JSON.stringify(plantId)}).click();document.querySelector('[data-plant-page="sales"]').click()`);await sleep(300);
+    await evaluate(`document.querySelector('[data-sales-quick="supply"]').click()`);
+    assert.ok(await evaluate(`document.querySelector('[data-supply-details]').open`));
+    assert.ok(await evaluate(`document.querySelector('[data-supply-form] [name="operatingHoursPerDay"]').closest('label').hidden`));
+    await evaluate(`(()=>{const f=document.querySelector('[data-supply-form]');f.elements.namedItem('consumptionMode').value='demand';f.elements.namedItem('doseUnit').value='lh';f.elements.namedItem('doseUnit').dispatchEvent(new Event('change',{bubbles:true}));f.elements.namedItem('currentDose').value='99';f.elements.namedItem('currentDose').dispatchEvent(new Event('input',{bubbles:true}))})()`);
+    assert.equal(await evaluate(`document.querySelector('[data-supply-form] [name="operatingHoursPerDay"]').closest('label').hidden`),false);
+    await evaluate(`document.querySelector('[data-supply-cancel]').click()`);await sleep(150);
+    assert.equal(await evaluate(`document.querySelector('[data-supply-form] [name="currentDose"]').value`),'99');
+    accept=true;
+    await evaluate(`document.querySelector('[data-supply-cancel]').click()`);await sleep(300);accept=false;
+    assert.equal(await evaluate(`document.querySelector('[data-supply-form] [name="currentDose"]').value`),'1000');
+    assert.ok(await evaluate(`document.querySelector('[data-supply-form] [name="operatingHoursPerDay"]').closest('label').hidden`));
+    for(const width of [320,390]){
+      await call('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});await sleep(150);
+      assert.ok(await evaluate(`(()=>{const el=document.querySelector('.sales-quick-actions');return el.scrollWidth<=el.clientWidth+1&&Array.from(el.querySelectorAll('button')).every(b=>b.getBoundingClientRect().height>=44)})()`),`R28 mobile quick actions at ${width}px`);
+    }
+    await evaluate(`document.querySelector('[data-sales-quick="report"]').click()`);await sleep(250);
+    assert.ok(await evaluate(`!!document.querySelector('#salesControllingReport')`));
     assert.deepEqual(errors,[]);
     assert.deepEqual(firebaseRequests,[],'Firebase requests must remain disabled in the pilot');
   }finally{
