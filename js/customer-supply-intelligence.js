@@ -1,3 +1,4 @@
+import {registerFieldEditor,hasFieldEdits,discardFieldEdits} from './field-edit-guard.js';
 import {SUPPLY_DEFAULTS,normalizeSupply,calculateSupply,eligibleDeliveries,localDay} from './supply-forecast-core.js';
 (() => {
   const BUILD='0.12.1-r27-supply-forecast';
@@ -136,7 +137,7 @@ import {SUPPLY_DEFAULTS,normalizeSupply,calculateSupply,eligibleDeliveries,local
       '<details><summary>Tatsächliche Lieferungen berücksichtigen</summary><p class="form-note">Nur ausdrücklich zugeordnete, bestätigte Lieferungen nach dem Bestandsstichtag. Gleichentags erfasste Lieferungen müssen bereits im gemessenen Bestand enthalten sein. Bei unklarer Reihenfolge Bestand neu messen.</p>'+
       (deliveries.length?deliveries.map(d=>'<label class="check-field"><input type="checkbox" name="deliveryId" value="'+esc(d.id)+'"'+(s.deliveryIds.includes(d.id)?' checked':'')+'> '+esc(formatDate(d.date)+' · '+formatNumber(d.kg)+' kg · '+d.reference)+'</label>').join(''):'<p class="form-note">Keine eindeutig passenden dokumentierten Lieferungen vorhanden.</p>')+
       s.deliveryIds.filter(id=>!deliveries.some(d=>d.id===id)).map(id=>'<label class="check-field"><input type="checkbox" name="deliveryId" value="'+esc(id)+'" checked> Nicht mehr verfügbare Lieferung – bitte Bestand abgleichen.</label>').join('')+
-      '</details><label class="check-field"><input name="confirmed" type="checkbox"> Ich bestätige Produkt, Verbrauch, Bestand, Kapazität und Lieferannahmen. Nicht erfasste Lieferungen/Entnahmen sind berücksichtigt.</label><div class="supply-live-forecast" data-supply-preview></div><div class="commercial-form-actions"><button type="submit" class="button primary">Versorgungsdaten speichern</button></div><p role="status" data-supply-message></p></form></details>';
+      '</details><label class="check-field"><input name="confirmed" type="checkbox"> Ich bestätige Produkt, Verbrauch, Bestand, Kapazität und Lieferannahmen. Nicht erfasste Lieferungen/Entnahmen sind berücksichtigt.</label><div class="supply-live-forecast" data-supply-preview></div><div class="commercial-form-actions"><button type="button" class="button secondary" data-supply-cancel>Abbrechen</button><button type="submit" class="button primary">Versorgungsdaten speichern</button></div><p role="status" data-supply-message></p></form></details>';
   }
   function supplyWorkspace(){
     if(localStorage.getItem('vta-workspace-mode-v01')==='demo')return;
@@ -151,7 +152,7 @@ import {SUPPLY_DEFAULTS,normalizeSupply,calculateSupply,eligibleDeliveries,local
     let section=page.querySelector('#commercialSupplySection');
     if(section?.dataset.signature===signature)return;
     // Do not discard an open dirty editor on an unrelated dashboard update.
-    if(section?.querySelector('[data-supply-form][data-dirty="true"]'))return;
+    if(section&&hasFieldEdits(section))return;
     if(section)section.remove();section=document.createElement('section');section.id='commercialSupplySection';section.className='commercial-supply-section';section.dataset.signature=signature;
     section.innerHTML='<div class="commercial-card-head"><div><p class="eyebrow">Verbrauch & Nachbestellung</p><h2>Versorgungsprognose</h2><p>Bestelltermin aus dokumentierten Beständen, realem Verbrauch und Lieferzeit. Keine Live-Messung.</p></div>'+customerChip(customer)+'</div>'+
     (items.length?'<div class="commercial-supply-list">'+items.map(({dosing,index,supply,deliveries,forecast})=>'<article class="commercial-supply-card"><h3>'+esc(dosing.productName||dosing.name||'Dosierstation '+(index+1))+'</h3><div data-supply-result>'+forecastMetrics(forecast)+'</div>'+supplyEditor(plant,dosing,index,supply,deliveries)+'</article>').join('')+'</div>':'<div class="empty-panel compact"><p>Noch keine Dosierstation vorhanden. Zuerst Dosiertechnik anlegen.</p></div>')+
@@ -159,6 +160,8 @@ import {SUPPLY_DEFAULTS,normalizeSupply,calculateSupply,eligibleDeliveries,local
     page.prepend(section);section.querySelector('[data-open-dose-editor]')?.addEventListener('click',openDosingEditor);
     section.querySelectorAll('[data-supply-form]').forEach(form=>{
       const item=items[Number(form.dataset.index)];
+      const guard=registerFieldEditor(form,{onDiscard:()=>{form.reset();delete form.dataset.dirty;form.querySelector('[data-supply-preview]').textContent='';form.querySelector('[data-supply-message]').textContent='';}});
+      form.querySelector('[data-supply-cancel]').onclick=()=>{if(discardFieldEdits(form)){form.closest('details').open=false;section.dataset.signature='';queue();}};
       const values=()=>{
         const data=new FormData(form),raw=Object.fromEntries(data);
         delete raw.deliveryId;
@@ -174,7 +177,7 @@ import {SUPPLY_DEFAULTS,normalizeSupply,calculateSupply,eligibleDeliveries,local
         if(!fresh||fresh.id!==plant.id||!d||d.productName!==item.dosing.productName){msg.textContent='Anlage oder Produkt hat sich geändert. Bitte neu öffnen.';return;}
         const freshIndex=fresh.dosingSystems.findIndex(x=>x.id===d.id);const f=calculateForecast(fresh,d,v,{deliveries:eligibleDeliveries(fresh,d,readOffers()),conflict:conflictFor(fresh,d,freshIndex,v,readStore())});
         if(f.errors.length){msg.textContent=f.errors.join(' · ');return;}
-        try{saveSupply(fresh,d,freshIndex,v);delete form.dataset.dirty;section.dataset.signature='';queue();}catch{msg.textContent='Speicherung fehlgeschlagen. Eingaben bleiben geöffnet.';}
+        try{saveSupply(fresh,d,freshIndex,v);guard.clean();delete form.dataset.dirty;section.dataset.signature='';queue();}catch{msg.textContent='Speicherung fehlgeschlagen. Eingaben bleiben geöffnet.';}
       };
     });
   }
