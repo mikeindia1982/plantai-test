@@ -1,7 +1,7 @@
 import {normalizeVisitTrials,renderVisitTrials,readVisitTrials,updateTrialResults} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
 import {$,$$} from "./utils.js";
 import {calculators as individualCalculators} from "./calculators.js?v=0.12.1-r18";
-import {renderFrachtbilanz} from "./frachtbilanz-ui.js?v=0.12.1-r18";
+import {renderFrachtbilanz} from "./frachtbilanz-ui.js?v=0.12.1-r24-molar-comparison";
 import {renderBiologie} from "./biologie-ui.js?v=0.12.1-r18";
 import {prefillValuesForCalculator} from "./calculation-prefill.js?v=0.12.1-r18";
 import {documentRepository} from "./repositories/document-repository.js";
