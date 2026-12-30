@@ -70,9 +70,10 @@
   function currentVisitContext(){
     const plant=activePlant();
     if(!plant)return null;
-    const remembered=sessionStorage.getItem(CURRENT_VISIT_KEY)||'';
+    const displayed=document.querySelector('.visit-workspace')?.dataset.visitId;
+    const remembered=displayed||sessionStorage.getItem(CURRENT_VISIT_KEY)||'';
     let visit=(plant.visits||[]).find(item=>item?.id===remembered)||null;
-    if(!visit){
+    if(!visit&&!displayed){
       visit=[...(plant.visits||[])].filter(item=>item?.modeStatus==='active').sort((a,b)=>String(b.startedAt||b.start||'').localeCompare(String(a.startedAt||a.start||'')))[0]||null;
     }
     return visit?{plant,visit}:null;
@@ -165,6 +166,12 @@
       return due?`${clean(action.title)} (fällig ${due})`:clean(action.title);
     }).filter(Boolean);
   }
+  function walkthroughLines(visit){
+    const w=visit.walkthrough||{};
+    const states={normal:'Unauffällig',attention:'Auffälligkeiten',critical:'Akute Störung / Havarie',limited:'Nicht oder nur teilweise möglich'};
+    const symptoms={'floating-sludge':'Schwimmschlamm',bulking:'Blähschlamm / Absetzprobleme',foam:'Schaum','rising-sludge':'Aufsteigender Schlamm / Gasbildung',solids:'Feststoffaustrag',nitrification:'Nitrifikation auffällig',denitrification:'Denitrifikation auffällig',floc:'Schwache Flockenbildung',phosphorus:'Phosphorablauf auffällig',dewatering:'Entwässerung auffällig',odor:'Geruch',other:'Sonstiges'};
+    return [w.status?('Gesamteindruck: '+(states[w.status]||w.status)):'',Array.isArray(w.symptoms)&&w.symptoms.length?('Beobachtete Auffälligkeiten: '+w.symptoms.map(id=>symptoms[id]||id).join(', ')):'',w.since?('Seit: '+w.since):'',w.measures?('Bisherige Maßnahmen / Wirkung: '+w.measures):'',w.notes].filter(Boolean);
+  }
   function buildDraft(plant,rawVisit){
     const visit=snapshotVisit(rawVisit);
     const state=guideState(plant.id,visit.id);
@@ -177,6 +184,7 @@
     if(clean(visit.objective))purpose.push(`Ziel: ${clean(visit.objective)}`);
     addSection(sections,'purpose',firstIntake?'Anlass der Erstaufnahme':'Anlass und Ziel',purpose);
     if(firstIntake)addSection(sections,'intake','Anlagen-Erstaufnahme',intakeLines(state,plant));
+    addSection(sections,'walkthrough','Anlagenrundgang und Bedarfsermittlung',walkthroughLines(visit));
     addSection(sections,'findings','Feststellungen',[clean(visit.initialSituation),...findingLines(visit)]);
     addSection(sections,'measurements','Betriebs- und Messwerte',measurementLines(visit));
     addSection(sections,'work','Durchgeführte Tätigkeiten',visit.workPerformed);
