@@ -167,7 +167,13 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     assert.equal(await evaluate(`document.querySelector('[data-global-view="products"]').classList.contains('active')`),true);
     await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
     assert.equal(await evaluate(`document.querySelector('.topbar #activePlantSelect').getBoundingClientRect().width>0`),true);
-    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[data-vta-bottom] strong'),el=>el.textContent)`),['Übersicht','Anlagen','Besuche','Aufgaben','Mehr']);
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[data-vta-bottom] strong'),el=>el.textContent)`),['Start','Anlagen','Termine','Aufgaben','Mehr']);
+    assert.ok(await evaluate(`document.querySelector('#breadcrumbHome').getBoundingClientRect().width>=44`));
+    assert.equal(await evaluate(`document.querySelector('[data-vta-bottom="more"]').getAttribute('aria-current')`),'page');
+    await evaluate(`document.querySelector('#breadcrumbHome').click()`);await sleep(150);
+    assert.equal(await evaluate(`document.querySelector('#dashboard').classList.contains('hidden')`),false);
+    await evaluate(`document.querySelector('[data-primary-view="plants"]').click()`);await sleep(150);
+    assert.equal(await evaluate(`document.querySelector('[data-vta-bottom="plants"]').getAttribute('aria-current')`),'page');
     await evaluate(`document.querySelector('[data-vta-bottom="visit"]').click()`);await sleep(150);
     assert.equal(await evaluate(`document.querySelector('#applicationView h1')?.textContent`),'Termine');
     await evaluate(`document.querySelector('[data-vta-bottom="more"]').click()`);await sleep(150);
@@ -245,6 +251,8 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     assert.ok(dialogs.length>dialogsBefore);
     await evaluate(`(()=>{const select=document.querySelector('#activePlantSelect');select.add(new Option('Andere Anlage','other'));select.value='other';select.dispatchEvent(new Event('change',{bubbles:true}))})()`);await sleep(100);
     assert.notEqual(await evaluate(`document.querySelector('#activePlantSelect').value`),'other');
+    await evaluate(`document.querySelector('#breadcrumbHome').click()`);await sleep(100);
+    assert.equal(await evaluate(`document.querySelector('[name="master.name"]')?.value`),'Nicht gespeichert');
     const dialogsAfterProtectedActions=dialogs.length;
     await evaluate(`document.querySelector('#sidebarToggle').click()`);
     assert.equal(dialogs.length,dialogsAfterProtectedActions);
