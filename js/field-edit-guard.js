@@ -34,7 +34,7 @@ function confirmEntries(entries){
 export function discardFieldEdits(scope){return confirmEntries(current(scope));}
 export function installFieldGuard({activePlantId=()=>'',query=()=>''}={}){
   if(installed)return;installed=true;
-  const outside=target=>current().filter(e=>!e.root.contains(target));
+  const outside=target=>current().filter(e=>!e.root.contains(target)&&!(target.matches('summary')&&target.parentElement?.contains(e.root)));
   const protect=(event,target)=>{
     if(!target||target.closest(safeSelector)||target.closest('#requestModalBackdrop'))return;
     if(!confirmEntries(outside(target))){event.preventDefault();event.stopImmediatePropagation();}
