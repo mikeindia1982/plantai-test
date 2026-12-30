@@ -1642,8 +1642,8 @@ function bindHomeQuickActions(){
   });
 }
 function showContactDirectory(){
-  const contacts=plants.flatMap(plant=>(plant.contacts||[]).filter(c=>c&&(c.name||c.phone||c.mobile||c.email)).map(c=>({plant,c}))).sort((a,b)=>String(a.c.name||a.plant.master?.name||"").localeCompare(String(b.c.name||b.plant.master?.name||""),"de"));
-  appView.innerHTML=`${globalPageHeader("Arbeitsplatz","Telefonbuch","Ansprechpartner aus deinen Anlagenakten. Keine doppelte Kontaktpflege.")}<section class="r30-contact-directory"><label class="field-label">Kontakt suchen<input id="contactDirectorySearch" type="search" placeholder="Name, Anlage, Funktion oder Telefonnummer"></label><p id="contactDirectoryCount" role="status"></p><div id="contactDirectoryList"></div></section>`;
+  const contacts=plants.flatMap(plant=>{const rows=(plant.contacts||[]).filter(c=>c&&(c.name||c.phone||c.mobile||c.email));const op=plant.operator||{};if((op.phone||op.email)&&!rows.some(c=>(op.phone&&[c.phone,c.mobile].some(n=>normalizeTel(n)===normalizeTel(op.phone)))||(op.email&&c.email===op.email)))rows.push({name:op.name||"Betreiber",role:"Betreiber / Zentrale",phone:op.phone,email:op.email});return rows.map(c=>({plant,c}));}).sort((a,b)=>String(a.c.name||a.plant.master?.name||"").localeCompare(String(b.c.name||b.plant.master?.name||""),"de"));
+  appView.innerHTML=`${globalPageHeader("Arbeitsplatz","Telefonbuch","Ansprechpartner aus deinen Anlagenakten. Keine doppelte Kontaktpflege.")}<section class="r30-contact-directory"><div class="section-actions"><button type="button" class="button secondary" id="contactActivity">Kommunikation nachtragen</button></div><label class="field-label">Kontakt suchen<input id="contactDirectorySearch" type="search" placeholder="Name, Anlage, Funktion oder Telefonnummer"></label><p id="contactDirectoryCount" role="status"></p><div id="contactDirectoryList"></div></section>`;
   const search=$("#contactDirectorySearch"),list=$("#contactDirectoryList"),count=$("#contactDirectoryCount");
   const render=()=>{
     const query=search.value.trim().toLocaleLowerCase("de");
@@ -1658,7 +1658,7 @@ function showContactDirectory(){
     }));
     list.querySelectorAll('[data-directory-plant]').forEach(b=>b.onclick=()=>{try{localStorage.setItem(STORAGE_ACTIVE_PLANT,b.dataset.directoryPlant);activePlantId=b.dataset.directoryPlant;renderPlantSelector();showPlantDashboard("overview");}catch{alert("Anlage konnte nicht geöffnet werden.");}});
   };
-  search.oninput=render;render();
+  $("#contactActivity").onclick=()=>showGlobalPage("activity");search.oninput=render;render();
 }
 function bindDashboardActions(){
   $$('[data-dashboard-action]').forEach(button=>button.onclick=()=>{
@@ -2993,14 +2993,14 @@ function bindAppointmentActions(){
           window.open(googleMapsUrls(plant).navigate,"_blank","noopener");
         }else if(action==="call"){
           const phone=appointmentPhone(plant,visit);
-          if(phone)window.location.href=`tel:${phone.replace(/[^0-9+]/g,"")}`;
+          if(phone&&addCommunicationEntry(plant,{type:"phone",title:"Anruf gestartet",recipient:normalizeTel(phone),note:visit.contact||visit.title||""}))window.location.href=`tel:${normalizeTel(phone)}`;
         }else if(action==="email"){
           const email=appointmentEmail(plant,visit);
           if(email){
             const subject=encodeURIComponent(visit.title||"Termin");
             const bodyLines=[plant.master.name||"",visit.purpose||""].filter(Boolean);
             const body=bodyLines.length?`&body=${encodeURIComponent(bodyLines.join("\n"))}`:"";
-            window.location.href=`mailto:${encodeURIComponent(email)}?subject=${subject}${body}`;
+            if(addCommunicationEntry(plant,{type:"mail",title:"E-Mail geöffnet",recipient:email,subject:visit.title||"Termin",note:visit.contact||""}))window.location.href=`mailto:${encodeURIComponent(email)}?subject=${subject}${body}`;
           }
         }else if(action==="complete"){
           const wasDone=visit.status==="done";
@@ -3035,7 +3035,7 @@ function renderAppointmentsPage(){
     if(byDay.has(key))byDay.get(key).push(item);
   });
   appView.innerHTML=`${globalPageHeader("Einsatzplanung","Termine","Besuche, Anrufe und Kundenkontakte aus allen Anlagen.")}
-    <div class="appointments-calendar-toolbar">
+    <div class="section-actions"><button type="button" class="button secondary" id="calendarTour">Tourenplanung</button></div><div class="appointments-calendar-toolbar">
       <div class="appointments-week-navigation">
         <button type="button" data-appt-nav="prev" aria-label="Vorherige Woche">‹</button>
         <strong>${esc(calendarWeekRangeLabel(weekStart))}</strong>
@@ -3050,6 +3050,7 @@ function renderAppointmentsPage(){
     ${appointmentCalendarView==="week"
       ?`${renderAppointmentWeekGrid(days,byDay,todayKey)}${renderAppointmentMobileStrip(days,byDay,todayKey)}${renderAppointmentMobileAgenda(days,byDay)}`
       :renderAppointmentListView(days,byDay)}`;
+  $("#calendarTour").onclick=()=>showGlobalPage("tour");
   $$('[data-appt-nav]').forEach(b=>b.onclick=()=>{
     const action=b.dataset.apptNav;
     if(action==="today"){
@@ -3867,14 +3868,14 @@ function bindTaskActions(){
         const act=button.dataset.taskAction;
         if(act==="call"){
           const phone=taskPhone(plant,action);
-          if(phone)window.location.href=`tel:${phone.replace(/[^0-9+]/g,"")}`;
+          if(phone&&addCommunicationEntry(plant,{type:"phone",title:"Anruf gestartet",recipient:normalizeTel(phone),note:action.contactName||action.title||""}))window.location.href=`tel:${normalizeTel(phone)}`;
         }else if(act==="email"){
           const email=taskEmail(plant,action);
           if(email){
             const subject=encodeURIComponent(action.title||"Rückmeldung");
             const bodyLines=[plant.master.name||"",action.title||""].filter(Boolean);
             const body=bodyLines.length?`&body=${encodeURIComponent(bodyLines.join("\n"))}`:"";
-            window.location.href=`mailto:${encodeURIComponent(email)}?subject=${subject}${body}`;
+            if(addCommunicationEntry(plant,{type:"mail",title:"E-Mail geöffnet",recipient:email,subject:action.title||"Rückmeldung",note:action.contactName||""}))window.location.href=`mailto:${encodeURIComponent(email)}?subject=${subject}${body}`;
           }
         }else if(act==="schedule"){
           activePlantId=plant.id;savePlants();
@@ -4053,10 +4054,18 @@ function renderPlantOverviewPage(plant){
   const address=[plant.address?.street,[plant.address?.postalCode,plant.address?.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
   const hints=[["Zufahrt",access.gate],["Anmeldung",access.registration],["Besuchszeiten",access.openingHours],["PSA",access.ppe]].filter(([,value])=>String(value??"").trim());
   return `${renderTodayCockpit(plant)}${rhythmMarkup(plant)}
-    <section class="plant-quick-location"><h2>Standort & Zugang</h2><p>${esc(address||(locationQuery(plant)?"GPS-Standort hinterlegt":"Noch kein Standort hinterlegt"))}</p>
+    ${renderR30TechnicalSnapshot(plant)}<section class="plant-quick-location"><h2>Standort & Zugang</h2><p>${esc(address||(locationQuery(plant)?"GPS-Standort hinterlegt":"Noch kein Standort hinterlegt"))}</p>
     ${hints.length?`<dl>${hints.map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>`:""}
     <button type="button" class="button secondary" data-jump-page="record">Stammdaten & Kontakte öffnen</button></section>
     <details class="technical-disclosure"><summary>Weitere Kontaktdaten</summary>${renderPlantMasterDataSummary(plant)}</details>`;
+}
+function renderR30TechnicalSnapshot(plant){
+  const num=v=>{const s=String(v??"").trim().replace(",",".");return /^\d+(?:\.\d+)?$/.test(s)?Number(s):NaN;};
+  const capacity=num(plant.master?.capacityPE),actual=num(plant.master?.actualPE);
+  if(!Number.isFinite(capacity)||capacity<=0||!Number.isFinite(actual))return "";
+  const percent=actual/capacity*100;
+  if(!Number.isFinite(percent))return "";
+  return `<section class="r30-tech-snapshot"><div class="r30-section-head"><div><p class="eyebrow">Dokumentierte Anlagenwerte</p><h2>Ausbau & Belastung</h2></div><strong>${fmt(percent,1)} %</strong></div><div class="r30-load-track" role="img" aria-label="Dokumentierte Belastung: ${esc(fmt(percent,1))} Prozent der Ausbaugröße"><span style="width:${Math.min(100,Math.max(0,percent))}%"></span></div><p>${fmt(actual,0)} / ${fmt(capacity,0)} EW</p><p class="form-note">Verhältnis der erfassten Einwohnerwerte, keine Live-Messung oder hydraulische Bewertung.</p><button class="button secondary" type="button" data-jump-page="technology">Technische Daten öffnen</button></section>`;
 }
 function renderPlantChemicalsPage(plant){
   return `<section class="dashboard-section"><div class="section-heading"><div><h2>Chemikalien & Versorgung</h2><p class="form-note">Vorhandene Dosier- und Lagerdaten werden direkt aus der Anlagenakte übernommen.</p></div><div class="section-actions"><button type="button" class="button primary" data-process-calculator="frachtbilanz">Fällmittel vergleichen</button><button type="button" class="button secondary" data-jump-page="sales">Bestellprognose & Angebote</button></div></div></section>${renderTechnicalAssets(plant,{chemicalsOnly:true})}`;
