@@ -69,6 +69,21 @@ test('isolated synthetic restore roundtrip and fault rejection',{skip:!endpoint,
   const q=await page(await context(),'http://localhost:5501','target');
   await assert.rejects(restore(q,'',JSON.stringify('{}')),/NOT_SYNTHETIC_FIXTURE/);
   assert.equal(await q.evaluate("(async()=>localStorage.length===0 && (await indexedDB.databases()).length===0)()"),true);
+  // Rehash deliberately modified synthetic archives; matching caller arguments must not authorize them.
+  for(const kind of ['unknown','omitted','missing','nested-secret']){
+   const forged=JSON.parse(archive);
+   if(kind==='unknown')forged.payload.local.unknown.push('synthetic-unknown');
+   if(kind==='omitted')forged.payload.local.omitted.push('vta-google-maps-api-key-v01');
+   if(kind==='missing'){forged.payload.local.entries.pop();forged.manifest.localKeys--;}
+   if(kind==='nested-secret'){
+    const plant=forged.payload.databases.find(d=>d.name==='abwasser-rechner-v011').stores.find(s=>s.name==='plants').records[0][1];
+    plant[1].push(['syntheticSecret',['scalar','fixture-only']]);
+   }
+   forged.manifest.sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(forged.payload)))),x=>x.toString(16).padStart(2,'0')).join('');
+   const input=JSON.stringify(JSON.stringify(forged));
+   await assert.rejects(q.evaluate("import('./restore-target.mjs').then(m=>m.restoreSynthetic("+input+","+input+"))"),/INCOMPLETE_FIXTURE|NOT_SYNTHETIC_FIXTURE|INVALID_ARCHIVE/);
+   assert.equal(await q.evaluate("(async()=>localStorage.length===0 && (await indexedDB.databases()).length===0)()"),true);
+  }
   await q.close();
   assert.equal(await source.evaluate("import('../../js/services/backup-service.js').then(async m=>(await m.createBackup()).manifest.sha256)"),expected);
   await source.close();
