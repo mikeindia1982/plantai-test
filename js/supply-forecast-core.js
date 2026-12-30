@@ -99,8 +99,10 @@ export function calculateSupply(plant,dosing,raw,{today=localDay(),deliveries=[]
       else{
         daysToReorder=(estimatedStock-reorderLevel)/value;daysToEmpty=estimatedStock/value;
         orderDate=plusDays(today,daysToReorder);emptyDate=plusDays(today,daysToEmpty);
-        arrivalDate=plusDays(today,Math.max(0,daysToReorder)+lead);
-        const projected=Math.max(0,estimatedStock-value*(Math.max(0,daysToReorder)+lead));
+        // Use the earlier displayed calendar day for conservative free-capacity checks.
+        const arrivalOffset=Math.max(0,Math.floor(daysToReorder))+Math.floor(lead);
+        arrivalDate=plusDays(today,arrivalOffset);
+        const projected=Math.max(0,estimatedStock-value*arrivalOffset);
         freeOnArrival=capacity-projected;
         orderFits=typical===null?null:typical<=freeOnArrival;
         if(!orderFits&&typical!==null)warnings.push('Typische Bestellmenge passt rechnerisch nicht in das Lager zum Liefertermin.');
