@@ -370,6 +370,22 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     await evaluate(`document.querySelector('[data-request-edit]').click()`);await sleep(150);
     assert.ok(await evaluate(`document.querySelector('#requestModalContent .request-position-list article')!==null`));
     await evaluate(`document.querySelector('#closeRequestModal').click()`);await sleep(300);
+    // R26: offline direct order and contract call-off, without creating an offer.
+    await evaluate(`(()=>{const form=document.querySelector('[data-contract-form]');form.closest('details').open=true;const p=form.elements.namedItem('productId');p.selectedIndex=1;form.elements.namedItem('reference').value='R26-Vertrag';form.elements.namedItem('to').value='2099-12-31';form.elements.namedItem('kg').value='100000';form.requestSubmit()})()`);await sleep(250);
+    const contractR26=await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id===${JSON.stringify(plantId)}).salesContracts.find(c=>c.reference==='R26-Vertrag')`);
+    assert.equal(contractR26.kg,100000);
+    await evaluate(`document.querySelector('[data-direct-order]').click()`);
+    await evaluate(`(()=>{const f=document.querySelector('[data-direct-order-form]'),p=f.elements.namedItem('productId');p.value=${JSON.stringify(contractR26.productId)};p.dispatchEvent(new Event('change',{bubbles:true}));const t=f.elements.namedItem('packageType');t.value='tanker';t.dispatchEvent(new Event('change',{bubbles:true}));f.elements.namedItem('kg').value='24000';f.elements.namedItem('tankerCount').value='1';f.elements.namedItem('reference').value='R26-Bestellung';f.elements.namedItem('contractId').value=${JSON.stringify(contractR26.id)};f.requestSubmit()})()`);await sleep(250);
+    const orderR26=await evaluate(`JSON.parse(localStorage.getItem('vta-sales-offers-v01')).find(o=>o.confirmedOrder?.reference==='R26-Bestellung')`);
+    assert.equal(orderR26.kind,'direct-order');
+    assert.equal(orderR26.offerNumber,'');
+    assert.equal(orderR26.confirmedOrder.kg,24000);
+    assert.equal(orderR26.confirmedOrder.pricePerKg,null);
+    assert.equal(orderR26.confirmedOrder.contractId,contractR26.id);
+    await evaluate(`document.querySelector('#breadcrumbHome').click();document.querySelector('[data-dashboard-action="global:reports"]').click()`);await sleep(250);
+    assert.ok(await evaluate(`!!document.querySelector('#salesControllingReport')`));
+    await evaluate(`(()=>{const r=document.querySelector('#salesControllingReport'),dateField=r.querySelector('[name="to"]');r.querySelector('[name="from"]').value=${JSON.stringify(orderR26.confirmedOrder.date)};dateField.value=${JSON.stringify(orderR26.confirmedOrder.date)};r.querySelector('[name="employeeId"]').value='';r.querySelector('[name="plantId"]').value=${JSON.stringify(plantId)};dateField.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+    assert.ok(await evaluate(`document.querySelector('[data-sales-report-results]').textContent.includes('R26-Bestellung')&&document.querySelector('[data-sales-report-results]').textContent.includes('24 t')&&document.querySelector('[data-sales-report-results]').textContent.includes('76 t')`));
     assert.deepEqual(errors,[]);
     assert.deepEqual(firebaseRequests,[],'Firebase requests must remain disabled in the pilot');
   }finally{
