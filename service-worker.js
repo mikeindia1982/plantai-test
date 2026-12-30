@@ -1,5 +1,5 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r24-molar-comparison`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r25-offer-requests`;
 const FILES=[
   "./",
   "./index.html",
@@ -39,7 +39,7 @@ const FILES=[
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/navigation-enhancements.js?v=0.12.1-r20-simple-navigation",
-  "./js/app.js?v=0.12.1-r24-molar-comparison",
+  "./js/app.js?v=0.12.1-r25-offer-requests",
   "./js/plant-record.js?v=0.12.1-r4",
   "./js/knowledge-entry.js?v=0.11.0-alpha.77-knowledge1",
   "./js/components/knowledge-base.js",
@@ -57,7 +57,7 @@ const FILES=[
   "./js/firebase-config.js?v=0.11.0-alpha.42",
   "./js/firebase-auth.js?v=0.11.0-alpha.42",
   "./js/sales-workspace-ui.js?v=0.11.0-alpha.52",
-  "./js/sales-offers-ui.js?v=0.12.1-r7",
+  "./js/sales-offers-ui.js?v=0.12.1-r25-offer-requests",
   "./js/field-sales-dashboard.js?v=0.12.1-r8",
   "./js/customer-supply-intelligence.js?v=0.12.1-r14",
   "./js/customer-supply-ui-guard.js?v=0.11.0-alpha.56",
@@ -68,6 +68,7 @@ const FILES=[
   "./js/newsletter-consent.js?v=0.11.0-alpha.74-newsletter-consent1",
   "./js/visit-report-enhancements.js?v=0.12.1-r23-visit-trials",
   "./js/visit-trials.js?v=0.12.1-r23-visit-trials",
+  "./js/visit-trials.js",
   "./js/visits-ui-enhancements.js?v=0.11.0-alpha.28",
   "./js/components/product-image.js",
   "./js/process/flow-schema.js",
@@ -96,6 +97,7 @@ const FILES=[
   "./js/chemistry.js?v=0.12.1-r18",
   "./js/dewatering.js?v=0.12.1-r18",
   "./js/product-requests.js",
+  "./js/product-requests.js?v=0.12.1-r25-offer-requests",
   "./js/tenders/config.js",
   "./js/tenders/tender-radar-ui.js",
   "./js/tenders/repositories/tender-repository.js",
