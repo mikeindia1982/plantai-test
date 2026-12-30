@@ -1,3 +1,5 @@
+import {initialMolarState,normalizeMolarState,molarComparison,phosphorusPlan} from './molar-comparison-core.js';
+import {renderMolarComparison,bindMolarComparison} from './molar-comparison-ui.js';
 import {parseNumber,number,money,volumeForMass} from './utils.js';
 import {prefillValuesForCalculator} from './calculation-prefill.js';
 import {SUBSTANCES,CHEMISTRIES,evaluateModule,evaluateHelpers} from './frachtbilanz-core.js';
@@ -34,7 +36,7 @@ function initialState(plant){
   if(current.density!=='')origins['current.density']=true;
   if(data.chemistry)origins['current.chemistry']=true;
   if(data.consumption!==''){origins['consumption.value']=true;origins['consumption.unit']=true;}
-  return {common,phosphorus,current,alternative:{...emptyProduct},consumption:{value:data.consumption,unit:data.unit,flowBasis:''},conditions:{goal:'',ph:'',acidCapacity:'',temperature:'',basicity:'',oxidation:'',separation:''},helpers:{...emptyHelpers},parameters:[],origins};
+  return {molarComparison:initialMolarState(plant),common,phosphorus,current,alternative:{...emptyProduct},consumption:{value:data.consumption,unit:data.unit,flowBasis:''},conditions:{goal:'',ph:'',acidCapacity:'',temperature:'',basicity:'',oxidation:'',separation:''},helpers:{...emptyHelpers},parameters:[],origins};
 }
 
 function storageKey(plant){
@@ -157,6 +159,8 @@ export function renderFrachtbilanz(workspace,plant,{onBack}={}){
     const converted=numericalState(state);
     latest=evaluateModule(converted.input);
     latest.helpers=evaluateHelpers(converted.input.helpers);
+    latest.molarComparison=molarComparison(state.molarComparison);
+    latest.phosphorusPlan=state.molarComparison.mode==='detail'?phosphorusPlan(state.molarComparison):null;
     latest.errors.unshift(...converted.errors,...latest.helpers.errors);
     const results=workspace.querySelector('[data-module-results]');
     results.innerHTML=renderResults(latest);
@@ -177,6 +181,7 @@ export function renderFrachtbilanz(workspace,plant,{onBack}={}){
         <div class="fracht-header-actions"><button type="button" class="button primary" data-header-save>Speichern</button><button type="button" class="button secondary" data-module-print>Drucken</button></div>
         <p class="fracht-message" data-module-message role="status"></p>
       </header>
+      ${renderMolarComparison(state.molarComparison,plant)}
       <nav class="fracht-nav" aria-label="Modulabschnitte"><a href="#fracht-datengrundlage" aria-current="step">1. Datengrundlage</a><a href="#fracht-bilanz">2. Frachtbilanz</a><a href="#fracht-faellmittel">3. Fällmittel</a><a href="#fracht-soll-ist">4. Soll–Ist</a><a href="#fracht-vergleich">5. Produktvergleich</a><a href="#fracht-zusammenfassung">6. Zusammenfassung</a></nav>
       <div class="fracht-layout"><form data-module-form novalidate><section id="fracht-datengrundlage"><h3>1. Datengrundlage</h3>
       <p>${plant?`Anlage: ${esc(plant.master?.name||'Unbenannte Anlage')} ${originBadge()}`:'Keine aktive Anlage ausgewählt; Speichern ist nur anlagenbezogen möglich.'}</p>
@@ -219,6 +224,7 @@ export function renderFrachtbilanz(workspace,plant,{onBack}={}){
       ${f('conditions','oxidation','Oxidationsbedingungen','','search')}${f('conditions','separation','Flockenbildung / Feststoffabscheidung','','search')}</div></details></section>
       <section id="fracht-zusammenfassung"><h3>6. Zusammenfassung</h3><div class="form-actions"><button type="button" data-save>Stand speichern</button><button type="button" data-load>Gespeicherten Stand laden</button><button type="button" data-reset>Zurücksetzen</button></div></section></form>
       <aside class="fracht-results" data-module-results aria-live="polite"></aside></div></div>`;
+    bindMolarComparison(workspace.querySelector('[data-molar-comparison]'),state.molarComparison);
     const nav=workspace.querySelector('.fracht-nav');
     let activate=()=>{};
     if(typeof window!=='undefined'){
@@ -338,7 +344,7 @@ export function renderFrachtbilanz(workspace,plant,{onBack}={}){
         const validGroups=['common','phosphorus','current','alternative','consumption','conditions','origins'].every(key=>saved.inputs?.[key]&&typeof saved.inputs[key]==='object'&&!Array.isArray(saved.inputs[key]))&&
           (saved.inputs?.helpers===undefined||saved.inputs.helpers&&typeof saved.inputs.helpers==='object'&&!Array.isArray(saved.inputs.helpers));
         if(saved.schemaVersion!==1||saved.plantId!==String(plant.id)||!validGroups||!Array.isArray(saved.inputs.parameters)||!Number.isFinite(Date.parse(saved.savedAt)))throw new Error('Unbekannter oder ungültiger Modulstand.');
-        state={...saved.inputs,helpers:{...emptyHelpers,...saved.inputs.helpers}};
+        state={...saved.inputs,helpers:{...emptyHelpers,...saved.inputs.helpers},molarComparison:normalizeMolarState(saved.inputs.molarComparison,plant)};
         render();
         message(`Modulstand vom ${new Date(saved.savedAt).toLocaleString('de-DE')} geladen.`);
       }catch(error){console.error(error);message(`Modulstand konnte nicht geladen werden: ${error.message}`);}
