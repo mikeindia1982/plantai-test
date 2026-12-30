@@ -4201,6 +4201,7 @@ function closeProductRequestModal(){
   setTimeout(()=>{modal.hidden=true;backdrop.hidden=true;},220);
 }
 function bindProductRequestActions(plant){
+  $$('[data-sales-quick]').forEach(button=>button.onclick=()=>{const action=button.dataset.salesQuick;if(action==='report')return showGlobalPage('reports');if(action==='supply'){const section=$('#commercialSupplySection');if(!section){alert('Versorgungsprognose nicht verfügbar.');return;}const details=section.querySelectorAll('[data-supply-details]');if(details.length===1){details[0].open=true;details[0].scrollIntoView({block:'start'});}else section.scrollIntoView({block:'start'});return;}const selector={order:'[data-direct-order]',request:'#openRequestModal',offer:'[data-new-offer]'}[action];const target=selector&&$(selector);if(target)target.click();else alert('Diese Funktion ist im aktuellen Arbeitsmodus nicht verfügbar.');});
   bindContractSection(document.querySelector('[data-contract-section]'),plant,products,employeeProfile,{save:savePlants,onChange:()=>showPlantDashboard('sales'),makeId});
   const openButtons=$$("#openRequestModal");
   openButtons.forEach(button=>button.addEventListener("click",()=>openProductRequestModal(plant)));
@@ -4444,7 +4445,7 @@ function bindSalesFunnelActions(plant){
 function renderPlantVisitsPage(plant){return `${renderVisits(plant)}${renderPlantTimeline(plant)}`;}
 function renderPlantTasksPage(plant){return renderActionCenter(plant);}
 function renderPlantSalesPage(plant){
-  return `${renderSalesFunnelSection(plant)}
+  return `<section class="sales-quick-actions" aria-label="Vertrieb Schnellzugriff"><h2>Vertrieb – Schnellzugriff</h2><div class="sales-quick-grid"><button type="button" class="button primary" data-sales-quick="order">Bestellung erfassen</button><button type="button" class="button secondary" data-sales-quick="request">Angebot anfragen</button><button type="button" class="button secondary" data-sales-quick="offer">Kundenangebot erfassen</button><button type="button" class="button secondary" data-sales-quick="supply">Bestand aktualisieren</button><button type="button" class="button secondary" data-sales-quick="report">Freitagsauswertung</button></div></section>${renderSalesFunnelSection(plant)}
     <section class="dashboard-section"><div class="section-heading"><div><p class="eyebrow">Technischer Vertrieb</p><h2>Interne Anfrage erstellen</h2><p class="form-note">Öffne die Produkt-Auswahl, wähle Positionen und sende dann die interne Anfrage-Mail.</p></div></div>
       <div class="info-box"><strong>Schritt 1:</strong> Produkte wählen und Positionen in der Anfrage zusammenstellen.</div>
       <div class="section-actions"><button class="button primary" type="button" id="openRequestModal">Anfrage vorbereiten</button></div>
