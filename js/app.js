@@ -1618,9 +1618,9 @@ function bindHomeQuickActions(){
       if(!selectPlant(select.value)){ $("#homeQuickMessage").textContent="Anlage konnte nicht ausgewählt werden.";return;}
       close();
       if(action==="appointment"){showPlantDashboard("visits");showVisitForm();return;}
-      if(action==="visit"){showPlantDashboard("overview");showVisitMode();return;}
+      if(action==="visit"){showPlantDashboard("overview");$("#startVisit")?.click();return;}
       showPlantDashboard("sales");
-      if(action==="request"){openProductRequestModal(activePlant());return;}
+      if(action==="request"){$("#openRequestModal")?.click();return;}
       const page=appView.querySelector('.plant-page[data-current-page="sales"]');
       const id=activePlantId;
       // The sales panel is mounted by its existing enhancement on the next frame.
@@ -3575,7 +3575,8 @@ function showVisitForm(visitId=null,prefill=null){
   };
   toggleVisitOnlyFields();
   $("[name=appointmentType]").onchange=toggleVisitOnlyFields;
-  $("#cancelVisit").onclick=showPlantDashboard;
+  const visitForm=$("#visitForm"),visitFormGuard=registerFieldEditor(visitForm);
+  $("#cancelVisit").onclick=()=>{if(discardFieldEdits(visitForm))showPlantDashboard("visits");};
   $("#visitForm").onsubmit=e=>{
     e.preventDefault();
     const fd=new FormData(e.currentTarget);
@@ -3586,12 +3587,13 @@ function showVisitForm(visitId=null,prefill=null){
     if(!start||!end||end<=start)return alert("Das Terminende muss nach dem Beginn liegen.");
     if(saved.status==="done"&&!saved.completedAt)saved.completedAt=new Date().toISOString();
     if(saved.status!=="done")saved.completedAt="";
+    const previousVisits=plant.visits,previousUpdatedAt=plant.updatedAt;
     plant.visits=plant.visits||[];
     plant.visits=existing?plant.visits.map(v=>v.id===saved.id?saved:v):[...plant.visits,saved];
     plant.visits.sort((a,b)=>String(a.start).localeCompare(String(b.start)));
     plant.updatedAt=new Date().toISOString();
-    if(!savePlants())return;
-    showPlantDashboard();
+    if(!savePlants()){plant.visits=previousVisits;plant.updatedAt=previousUpdatedAt;return;}
+    visitFormGuard.clean();showPlantDashboard("visits");
     if(saved.status==="done"&&!wasDone)showCompletionFollowUpDialog({plant,sourceType:"visit",source:saved});
   };
 }
