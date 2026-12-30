@@ -90,23 +90,31 @@
     return element?clean(element.value):clean(fallback);
   }
   function snapshotVisit(visit){
+    const workspace=document.querySelector('.visit-workspace');
+    if(workspace?.dataset.visitId!==visit.id)return {...visit};
+    const value=(selector,fallback='')=>{
+      const element=workspace.querySelector(selector);
+      return element?clean(element.value):clean(fallback);
+    };
     const measurements={...(visit.measurements||{})};
     const comparison={...(visit.comparison||{})};
-    if(document.querySelector('.visit-workspace')){
-      for(const key of ['flow','pOut','nh4Out','cakeTs','polymer','custom'])measurements[key]=liveValue(`[name="vm.${key}"]`,measurements[key]);
-      for(const key of ['beforeProduct','afterProduct','beforeDose','afterDose','beforeCost','afterCost','beforeQuality','afterQuality'])comparison[key]=liveValue(`[name="vc.${key}"]`,comparison[key]);
-    }
+    const walkthrough={...(visit.walkthrough||{})};
+    for(const key of ['flow','pOut','nh4Out','cakeTs','polymer','custom'])measurements[key]=value(`[name="vm.${key}"]`,measurements[key]);
+    for(const key of ['beforeProduct','afterProduct','beforeDose','afterDose','beforeCost','afterCost','beforeQuality','afterQuality'])comparison[key]=value(`[name="vc.${key}"]`,comparison[key]);
+    for(const key of ['status','since','measures','notes'])walkthrough[key]=value(`[name="vw.${key}"]`,walkthrough[key]);
+    const symptomFields=[...workspace.querySelectorAll('[name^="vw.symptom."]')];
+    if(symptomFields.length)walkthrough.symptoms=symptomFields.filter(el=>el.checked).map(el=>el.name.slice('vw.symptom.'.length));
     return {
       ...visit,
-      initialSituation:liveValue('[name="vr.initialSituation"]',visit.initialSituation),
-      workPerformed:liveValue('[name="vr.workPerformed"]',visit.workPerformed),
-      chemistryChanges:liveValue('[name="vr.chemistryChanges"]',visit.chemistryChanges),
-      settingChanges:liveValue('[name="vr.settingChanges"]',visit.settingChanges),
-      result:liveValue('[name="vr.result"]',visit.result),
-      recommendation:liveValue('[name="vr.recommendation"]',visit.recommendation),
-      nextSteps:liveValue('[name="vr.nextSteps"]',visit.nextSteps),
-      summary:liveValue('#visitSummary',visit.summary||visit.notes),
-      measurements,comparison
+      initialSituation:value('[name="vr.initialSituation"]',visit.initialSituation),
+      workPerformed:value('[name="vr.workPerformed"]',visit.workPerformed),
+      chemistryChanges:value('[name="vr.chemistryChanges"]',visit.chemistryChanges),
+      settingChanges:value('[name="vr.settingChanges"]',visit.settingChanges),
+      result:value('[name="vr.result"]',visit.result),
+      recommendation:value('[name="vr.recommendation"]',visit.recommendation),
+      nextSteps:value('[name="vr.nextSteps"]',visit.nextSteps),
+      summary:value('#visitSummary',visit.summary||visit.notes),
+      measurements,comparison,walkthrough
     };
   }
   function addSection(sections,id,title,parts){
@@ -295,7 +303,12 @@
     button.className='button secondary';
     button.dataset.visitReportOpen='true';
     button.textContent=existing?'Besuchsbericht ansehen':'Berichtsvorschau';
-    button.onclick=()=>showReportDialog({plant,visit,finishAfter:false,existingOnly:Boolean(existing)});
+    button.onclick=()=>{
+      const current=currentVisitContext();
+      if(!current||current.plant.id!==plant.id||current.visit.id!==visit.id)return;
+      const saved=getReport(current.plant.id,current.visit.id);
+      showReportDialog({...current,finishAfter:false,existingOnly:Boolean(saved)});
+    };
     finish.insertAdjacentElement('beforebegin',button);
     if(existing){
       const badge=document.createElement('div');
