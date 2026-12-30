@@ -663,3 +663,7 @@ input[readonly]{background:var(--surface-soft);cursor:not-allowed}
 .fracht-results p,.fracht-results li{overflow-wrap:break-word}
 .fracht-module .fracht-origin{display:inline-block;color:var(--primary);font-size:.75rem;font-weight:700}
 @media print{.fracht-header-actions,.fracht-header [data-module-back],.fracht-nav,.fracht-module .form-actions{display:none}}
+
+/* R24: shared quick/detail comparison, responsive and readable. */
+.fracht-molar-comparison{min-width:0;margin:0 0 16px;padding:16px;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface)}
+.fracht-molar-comparison [hidden]{display:none!important}.fracht-molar-comparison [data-molar-result]{margin:12px 0}.fracht-molar-comparison dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px}.fracht-molar-comparison dl>div{padding:10px;background:var(--surface-soft);border-radius:var(--radius-control);min-width:0}.fracht-molar-comparison dt{font-size:.85rem;color:var(--muted)}.fracht-molar-comparison dd{margin:4px 0 0;font-weight:700;overflow-wrap:anywhere}.fracht-molar-comparison textarea{width:100%;margin:8px 0}.fracht-molar-comparison fieldset{margin:8px 0}
