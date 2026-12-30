@@ -1,3 +1,4 @@
+import {registerFieldEditor,discardFieldEdits} from './field-edit-guard.js';
 import {salesReport,contractForecast,employeeKey,weekRange,localDay,normalizeContract,validContract} from './sales-controlling-core.js';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(n,d=2)=>Number.isFinite(n)?new Intl.NumberFormat('de-DE',{maximumFractionDigits:d}).format(n):'–';
@@ -67,7 +68,8 @@ export function contractSection(plant,products,profile){
 }
 export function bindContractSection(root,plant,products,profile,{save,onChange,makeId}){
   if(!root)return;
-  const persist=list=>{const before=plant.salesContracts;plant.salesContracts=list;if(!save()){plant.salesContracts=before;return false;}onChange();return true;};
+  const form=root.querySelector('[data-contract-form]'),guard=registerFieldEditor(form);
+  const persist=list=>{const before=plant.salesContracts;plant.salesContracts=list;if(!save()){plant.salesContracts=before;return false;}guard.clean();onChange();return true;};
   root.querySelector('[data-contract-form]').onsubmit=e=>{
     e.preventDefault();const data=Object.fromEntries(new FormData(e.target)),product=products.find(p=>p.id===data.productId&&p.productType==='chemical'&&p.isActive!==false),employee=employeeKey(profile);
     const c=normalizeContract({...data,id:makeId(),plantId:plant.id,productName:product?.name||'',employeeId:employee.id,employeeName:employee.name,updatedAt:new Date().toISOString()});
