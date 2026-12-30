@@ -27,7 +27,7 @@ export function confirmOrder(offer,input,employee={},now=new Date().toISOString(
   if(!offer?.id||!offer?.plantId||!clean(offer.productName)||offer.confirmedOrder)return null;
   const kg=positive(input.kg),date=dayKey(input.date),price=num(input.pricePerKg);
   const tank=offer.packageType==='tanker'?num(input.tankerCount):0;
-  if(kg===null||!date||date>localDay(new Date(now))||tank===null||!Number.isInteger(tank)||(offer.packageType==='tanker'&&tank<1)||!clean(input.reference))return null;
+  if(kg===null||(![undefined,null,''].includes(input.pricePerKg)&&price===null)||!date||date>localDay(new Date(now))||tank===null||!Number.isInteger(tank)||(offer.packageType==='tanker'&&tank<1)||!clean(input.reference))return null;
   return normalizeConfirmedOrder({id:'order:'+offer.id,date,kg,tankerCount:tank,pricePerKg:price,reference:input.reference,productId:offer.productId,productName:offer.productName,employeeId:employee.id,employeeName:employee.name,contractId:input.contractId,confirmedAt:now});
 }
 export function cancelOrder(order,reason,now=new Date().toISOString(),date=dayKey(now)){
