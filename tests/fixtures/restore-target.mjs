@@ -62,9 +62,9 @@ async function verifySyntheticPayload(p){
  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  guard(same(p.local.entries,local),'NOT_SYNTHETIC_FIXTURE');
  let pdf='%PDF-1.4\n';
- const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> >>'];
+ const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> /Contents 4 0 R >>','<< /Length 26 >>\nstream\n0 0 0 rg\n20 20 60 60 re f\nendstream'];
  const offsets=[];for(let i=0;i<objects.length;i++){offsets.push(pdf.length);pdf+=(i+1)+' 0 obj\n'+objects[i]+'\nendobj\n';}
- const xref=pdf.length;pdf+='xref\n0 4\n0000000000 65535 f \n'+offsets.map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+ const xref=pdf.length;pdf+='xref\n0 5\n0000000000 65535 f \n'+offsets.map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
  const canvas=document.createElement('canvas');canvas.width=canvas.height=1;
  const ctx=canvas.getContext('2d');ctx.fillStyle='rgb(32,96,160)';ctx.fillRect(0,0,1,1);
  const png=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('PNG_ENCODE')),'image/png'));
@@ -134,11 +134,11 @@ export async function inspectRestoredFiles(){
  const text=await pdf.blob.text(),old=await legacy.blob.text();
  guard(text===old&&text.startsWith('%PDF-1.4\n')&&text.endsWith('%%EOF\n'),'PDF_HEADER');
  const match=/startxref\n(\d+)\n%%EOF\n$/.exec(text);
- guard(match&&text.slice(Number(match[1])).startsWith('xref\n0 4\n'),'PDF_XREF');
+ guard(match&&text.slice(Number(match[1])).startsWith('xref\n0 5\n'),'PDF_XREF');
  const rows=text.slice(Number(match[1])).split('\n');
- for(let i=1;i<=3;i++){const offset=Number(rows[i+2].slice(0,10));guard(text.slice(offset).startsWith(i+' 0 obj\n'),'PDF_OBJECT_OFFSET');}
+ for(let i=1;i<=4;i++){const offset=Number(rows[i+2].slice(0,10));guard(text.slice(offset).startsWith(i+' 0 obj\n'),'PDF_OBJECT_OFFSET');}
  guard(text.includes('/Type /Catalog /Pages 2 0 R')&&text.includes('/Kids [3 0 R] /Count 1'),'PDF_PAGE_TREE');
- return {imageDecoded:true,imagePixels:true,pdfStructure:true,legacyPdfEqual:true};
+ return {imageDecoded:true,imagePixels:true,pdfStructure:true,legacyPdfEqual:true,pdfBase64:btoa(text),legacyBase64:btoa(old)};
 }
 export async function inspectFailedTarget(){
  checkTarget(location.origin,location.pathname);
