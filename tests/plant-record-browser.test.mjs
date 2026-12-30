@@ -304,7 +304,9 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     assert.ok(cacheState.keys.includes(expectedCache),`Expected current cache ${expectedCache}; found ${cacheState.keys.join(', ')}`);
     assert.ok(cacheState.hasIndex,'Current cache must contain the application shell');
     await evaluate(`document.querySelector('[data-global-view="today"]').click()`);await sleep(200);
-    assert.equal(await evaluate(`document.querySelector('#dashboard h1')?.textContent`),'Übersicht');
+    assert.equal(await evaluate(`document.querySelector('#dashboard h1')?.textContent`),'Mein Arbeitstag');
+    assert.equal(await evaluate(`document.querySelector('#dashboard').classList.contains('hidden')`),false);
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('#dashboard .r30-action'),b=>b.dataset.homeQuick)`),['request','order','appointment','contacts']);
     assert.ok(await evaluate(`!!document.querySelector('#dashboardSalesVolume [data-sales-period]')`));
     await evaluate(`document.querySelector('[data-primary-view="plants"]').click();document.querySelector('[data-open-plant]').click();document.querySelector('[data-plant-page="record"]').click()`);
     assert.equal(await evaluate(`document.querySelectorAll('.record-disclosure').length`),10);
