@@ -21,6 +21,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Ensure test-only PDF renderer is available
+        run: |
+          if ! command -v pdftoppm >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+          pdftoppm -v
       - name: Run regression tests including isolated browser and offline restart
         shell: bash
         run: |
@@ -40,6 +47,16 @@ jobs:
           VTA_TEST_CDP=http://127.0.0.1:9224 VTA_LAYOUT_TEST_URL=http://localhost:5501/ node --test --test-concurrency=1 tests/*.test.mjs tests/*.test.js
       - name: Build isolated test PWA
         run: node scripts/build-test-pwa.mjs
+      - name: Verify restore harness excluded from PWA
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          files = sorted(p.relative_to('_site').as_posix() for p in Path('_site').rglob('*') if p.is_file())
+          assert files, 'Empty build'
+          forbidden = [p for p in files if 'tests' in p.split('/') or 'restore-source' in p or 'restore-target' in p or 'restore-browser' in p]
+          assert not forbidden, forbidden
+          print(f'Build isolation verified: {len(files)} files; no restore harness')
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: plantai-test-pwa
