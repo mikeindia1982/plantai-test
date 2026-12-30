@@ -54,11 +54,7 @@
   function saveGuideState(plantId,visitId,state){
     const all=guideMap();
     all[guideKey(plantId,visitId)]={...state,updatedAt:new Date().toISOString()};
-    const keys=Object.keys(all);
-    if(keys.length>40){
-      keys.sort((a,b)=>String(all[a]?.updatedAt||'').localeCompare(String(all[b]?.updatedAt||'')));
-      keys.slice(0,keys.length-30).forEach(key=>delete all[key]);
-    }
+    // Keep visit-linked guide answers; reports and open visits may still refer to them.
     writeJson(localStorage,GUIDE_STORAGE,all);
   }
   function latestActiveVisit(plant){
@@ -69,7 +65,8 @@
   function currentVisitContext(){
     const plant=activePlant();
     if(!plant)return null;
-    const visit=latestActiveVisit(plant);
+    const displayedId=document.querySelector('.visit-workspace')?.dataset.visitId;
+    const visit=displayedId?(plant.visits||[]).find(item=>item.id===displayedId&&item.modeStatus==='active'):latestActiveVisit(plant);
     return visit?{plant,visit}:null;
   }
   function defaultGuideState(plant,visit){
@@ -78,6 +75,7 @@
     if(firstIntake)sessionStorage.removeItem(FIRST_INTAKE_START);
     return {
       mode:firstIntake?'first-intake':'standard',
+      walkthroughVersion:1,
       reason:'',
       step:0,
       answers:{},
@@ -94,6 +92,11 @@
     state.intake=state.intake&&typeof state.intake==='object'?state.intake:{};
     state.intakePhase=state.intakePhase||'collect';
     state.step=Math.max(0,Number(state.step)||0);
+    if(state.walkthroughVersion!==1){
+      if((state.mode==='standard'&&state.reason)||(state.mode==='first-intake'&&state.intakePhase==='post-transfer'))state.step+=1;
+      state.walkthroughVersion=1;
+      saveGuideState(plant.id,visit.id,state);
+    }
     return state;
   }
 
@@ -193,12 +196,13 @@
         finishStep()
       ];
     }
-    return steps;
+    return steps.length?[panelStep('Anlagenrundgang','Anlage gemeinsam in Augenschein nehmen','Halte sichtbare Auffälligkeiten, Beginn und bisherige Maßnahmen fest. Wenn der Rundgang nicht möglich ist, dokumentiere das.'),...steps]:steps;
   }
 
   function firstIntakeSteps(state){
     if(state.intakePhase==='post-transfer'){
       return [
+        panelStep('Anlagenrundgang','Anlage gemeinsam in Augenschein nehmen','Sichtbare Auffälligkeiten und bisherige Maßnahmen aufnehmen.'),
         panelStep('Fotodokumentation','Anlage fotografisch ergänzen','Füge bei Bedarf einige aussagekräftige Fotos zur Erstaufnahme hinzu.'),
         panelStep('Auffälligkeiten und Aufgaben','Offene Punkte festhalten','Halte fehlende Informationen oder direkt erkannte Maßnahmen als Aufgabe fest.'),
         panelStep('Besuchsnotiz','Erstaufnahme zusammenfassen','Ergänze eine kurze Abschlussnotiz zur neu aufgenommenen Anlage.'),
