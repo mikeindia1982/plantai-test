@@ -1,4 +1,4 @@
-import {installFieldGuard,registerFieldEditor} from "./field-edit-guard.js";
+import {installFieldGuard,registerFieldEditor,discardFieldEdits} from "./field-edit-guard.js";
 import {normalizeContract} from "./sales-controlling-core.js";
 import {renderSalesControlling,contractSection,bindContractSection} from "./sales-controlling-ui.js?v=0.12.1-r26-sales-controlling";
 import {normalizeVisitTrials,renderVisitTrials,readVisitTrials,updateTrialResults} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
@@ -4141,7 +4141,7 @@ function bindProductRequestForm(plant){
     });
     const validation=requestModule.validateRequestPosition(position);
     if(!validation.valid){alert(validation.errors.join("\n"));return;}
-    productRequestDirty=true;
+    productRequestDirty=true;registerFieldEditor(document.querySelector('#requestModal')).mark();
     productRequestState.positions=[...productRequestState.positions,position];
     productRequestState.quantity=1;productRequestState.packageSize="";
     updateModal();
@@ -4160,7 +4160,7 @@ function bindProductRequestForm(plant){
   $$('[data-remove-request-position]').forEach(button=>button.addEventListener("click",()=>{
     const index=Number(button.dataset.removeRequestPosition);
     if(Number.isNaN(index)) return;
-    productRequestDirty=true;
+    productRequestDirty=true;registerFieldEditor(document.querySelector('#requestModal')).mark();
     productRequestState.positions=productRequestState.positions.filter((_,i)=>i!==index);
     updateModal();
   }));
@@ -4185,7 +4185,7 @@ function openProductRequestModal(plant,record=null){
   requestAnimationFrame(()=>{backdrop.classList.add("open");modal.classList.add("open");});
   document.body.classList.add("modal-open");
   const closeButton=document.querySelector("#closeRequestModal");
-  const closeDraft=()=>{if(productRequestDirty&&!confirm('Ungespeicherte Änderungen an der Anfrage verwerfen?'))return;closeProductRequestModal();};
+  const closeDraft=()=>{if(discardFieldEdits(modal))closeProductRequestModal();};
   if(closeButton) closeButton.onclick = closeDraft;
   backdrop.onclick = closeDraft;
 }
