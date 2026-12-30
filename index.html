@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="visits-ui.css?v=0.11.0-alpha.28">
   <link rel="stylesheet" href="demo-workspace.css?v=0.11.0-alpha.29">
   <link rel="stylesheet" href="demo-management-dashboard.css?v=0.11.0-alpha.83-carbon-nano1">
-  <link rel="stylesheet" href="navigation-enhancements.css?v=0.12.1-r4">
+  <link rel="stylesheet" href="navigation-enhancements.css?v=0.12.1-r20-simple-navigation">
   <link rel="stylesheet" href="firebase-auth.css?v=0.11.0-alpha.40">
   <link rel="stylesheet" href="firebase-plant-migration.css?v=0.11.0-alpha.43">
   <link rel="stylesheet" href="firebase-task-sync.css?v=0.11.0-alpha.45">
@@ -79,9 +79,9 @@
 
     <nav class="global-navigation" aria-label="Hauptbereiche">
       <p class="nav-group-label">Arbeitsplatz</p>
-      <button class="global-nav-item active" type="button" data-global-view="today"><svg aria-hidden="true"><use href="#icon-home"/></svg><strong>Übersicht</strong></button>
+      <button class="global-nav-item active" type="button" data-global-view="today"><svg aria-hidden="true"><use href="#icon-home"/></svg><strong>Startseite</strong></button>
       <button class="global-nav-item" type="button" data-primary-view="plants"><svg aria-hidden="true"><use href="#icon-plant"/></svg><strong>Anlagen</strong></button>
-      <button class="global-nav-item" type="button" data-global-view="appointments"><svg aria-hidden="true"><use href="#icon-calendar"/></svg><strong>Besuche</strong></button>
+      <button class="global-nav-item" type="button" data-global-view="appointments"><svg aria-hidden="true"><use href="#icon-calendar"/></svg><strong>Termine</strong></button>
       <button class="global-nav-item" type="button" data-global-view="tasks-global"><svg aria-hidden="true"><use href="#icon-tasks"/></svg><strong>Aufgaben</strong></button>
       <p class="nav-group-label">Werkzeuge</p>
       <button class="global-nav-item" type="button" data-primary-view="calculators"><svg aria-hidden="true"><use href="#icon-calculator"/></svg><strong>Verfahrenstechnik</strong></button>
@@ -113,7 +113,7 @@
       <div class="topbar-left">
         <button id="sidebarOpen" class="icon-button menu-toggle" type="button" aria-label="Menü öffnen"><svg aria-hidden="true"><use href="#icon-menu"/></svg></button>
         <button id="sidebarToggle" class="icon-button sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="true" aria-label="Seitennavigation einklappen"><svg aria-hidden="true"><use href="#icon-menu"/></svg></button>
-        <button id="breadcrumbHome" class="breadcrumb-home" type="button">PlantAI by VTA · Test</button>
+        <button id="breadcrumbHome" class="breadcrumb-home" type="button" aria-label="Zur Startseite" title="Zur Startseite"><svg aria-hidden="true"><use href="#icon-home"/></svg><span>Startseite</span></button>
         <span id="breadcrumbSeparator" class="breadcrumb-separator hidden">›</span>
         <span id="breadcrumbCurrent" class="breadcrumb-current"></span>
       </div>
@@ -163,8 +163,8 @@
 <script src="js/demo-i18n.js?v=0.11.0-alpha.82-demo-i18n1"></script>
 <script src="js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1"></script>
 <script type="module" src="js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1"></script>
-<script src="js/navigation-enhancements.js?v=0.12.1-r11"></script>
-<script type="module" src="js/app.js?v=0.12.1-r19-backup-review"></script>
+<script src="js/navigation-enhancements.js?v=0.12.1-r20-simple-navigation"></script>
+<script type="module" src="js/app.js?v=0.12.1-r20-simple-navigation"></script>
 <script type="module" src="js/knowledge-entry.js?v=0.11.0-alpha.77-knowledge1"></script>
 <script type="module" src="js/product-dosing-profile-ui.js?v=0.11.0-alpha.76-influent-dosing1"></script>
 <script type="module" src="js/open-map-provider.js?v=0.12.1-r14"></script>
