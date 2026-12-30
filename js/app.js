@@ -1,3 +1,4 @@
+import {normalizeVisitTrials,renderVisitTrials,readVisitTrials,updateTrialResults} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
 import {$,$$} from "./utils.js";
 import {calculators as individualCalculators} from "./calculators.js?v=0.12.1-r18";
 import {renderFrachtbilanz} from "./frachtbilanz-ui.js?v=0.12.1-r18";
@@ -390,6 +391,7 @@ function normalizeVisit(value={}){
     comparison:{beforeProduct:source.comparison?.beforeProduct||"",afterProduct:source.comparison?.afterProduct||"",beforeDose:source.comparison?.beforeDose||"",afterDose:source.comparison?.afterDose||"",beforeCost:source.comparison?.beforeCost||"",afterCost:source.comparison?.afterCost||"",beforeQuality:source.comparison?.beforeQuality||"",afterQuality:source.comparison?.afterQuality||""},
     status:source.status||"planned",notes:source.notes||"",modeStatus:source.modeStatus||"not-started",startedAt:source.startedAt||"",completedAt:source.completedAt||"",
     walkthrough:normalizeWalkthrough(source.walkthrough),
+    trials:normalizeVisitTrials(source.trials),
     checklist:{...Object.fromEntries(VISIT_CHECKLIST.map(([key])=>[key,false])),...(source.checklist||{})},
     measurements:{flow:source.measurements?.flow||"",pOut:source.measurements?.pOut||"",nh4Out:source.measurements?.nh4Out||"",cakeTs:source.measurements?.cakeTs||"",polymer:source.measurements?.polymer||"",custom:source.measurements?.custom||""},
     findings:Array.isArray(source.findings)?source.findings.map(f=>({id:f.id||makeId(),severity:f.severity||"info",text:f.text||"",createdAt:f.createdAt||new Date().toISOString(),resolved:Boolean(f.resolved)})):[],photos:Array.isArray(source.photos)?source.photos:[],summary:source.summary||""
@@ -3588,6 +3590,7 @@ function showVisitMode(visitId=null){
       <section class="visit-panel span-full"><div class="section-heading"><div><p class="eyebrow">Bedarfsermittlung</p><h2>Anlagenrundgang</h2><p class="form-note">Beobachtungen aufnehmen, ohne eine Ursache vorwegzunehmen. Nur tatsächlich geprüfte Bereiche bewerten.</p></div></div><div class="form-grid">${selectField("vw.status","Gesamteindruck beim Rundgang",visit.walkthrough.status,[["","Noch nicht beurteilt"],["normal","Unauffällig"],["attention","Auffälligkeiten"],["critical","Akute Störung / Havarie"],["limited","Nicht oder nur teilweise möglich"]])}<div class="span-2 check-grid">${VISIT_SYMPTOMS.map(([id,label])=>checkboxField(`vw.symptom.${id}`,label,visit.walkthrough.symptoms.includes(id))).join("")}</div>${field("vw.since","Seit wann besteht die Auffälligkeit?",visit.walkthrough.since)}<label class="field-label span-2">Bisherige Maßnahmen / Wirkung<textarea name="vw.measures">${esc(visit.walkthrough.measures)}</textarea></label><label class="field-label span-2">Beobachtungen / Hinweise<textarea name="vw.notes">${esc(visit.walkthrough.notes)}</textarea></label><p class="form-note span-2">Bei akuter Störung oder Havarie: zuständiges Betriebspersonal informieren, örtliche Sicherheitsvorgaben beachten. Keine automatische Dosierempfehlung.</p></div></section>
       <section class="visit-panel"><div class="section-heading"><div><p class="eyebrow">Rundgang</p><h2>Besuchscheckliste</h2></div></div><div class="visit-checklist">${VISIT_CHECKLIST.map(([key,label])=>`<label><input type="checkbox" data-check="${key}" ${visit.checklist[key]?"checked":""}><span>${label}</span></label>`).join("")}</div></section>
       <section class="visit-panel"><div class="section-heading"><div><p class="eyebrow">Messwerte</p><h2>Vor-Ort-Werte</h2></div></div><div class="form-grid visit-measurements">${field("vm.flow","Abwasserzufluss [m³/d]",visit.measurements.flow,"number")}${field("vm.pOut","Pges Ablauf [mg/l]",visit.measurements.pOut,"number")}${field("vm.nh4Out","NH₄-N Ablauf [mg/l]",visit.measurements.nh4Out,"number")}${field("vm.cakeTs","Trockenrückstand entwässerter Schlamm (TRentw) [%]",visit.measurements.cakeTs,"number")}${field("vm.polymer","Flockungsmittel [kg WS/Mg TS]",visit.measurements.polymer,"number")}<label class="field-label">Weitere Messwerte<textarea name="vm.custom">${esc(visit.measurements.custom)}</textarea></label></div><button class="button secondary" id="saveMeasurements" type="button">Messwerte speichern</button></section>
+      ${renderVisitTrials(visit.trials,products.filter(p=>p.productType==="chemical"||isChemicalProduct(p)),plant.parameters?.sludgeAge||"")}
       <section class="visit-panel span-full"><div class="section-heading"><div><p class="eyebrow">Besuchsbericht</p><h2>Strukturierte Dokumentation</h2><p class="form-note">Diese Angaben bilden den späteren OneNote-Ersatz und bleiben auswertbar.</p></div></div><div class="form-grid">
         <label class="field-label span-2">Ausgangssituation<textarea name="vr.initialSituation">${esc(visit.initialSituation)}</textarea></label>
         <label class="field-label span-2">Durchgeführte Tätigkeiten<textarea name="vr.workPerformed">${esc(visit.workPerformed)}</textarea></label>
@@ -3612,6 +3615,7 @@ function showVisitMode(visitId=null){
     const workspace=appView.querySelector(".visit-workspace");
     const status=appView.querySelector("#visitDraftStatus");
     let failed=false;
+    updateTrialResults(workspace,visit.trials);
     const saveDraft=()=>{
       if(!workspace.isConnected)return true;
       for(const key of ["flow","pOut","nh4Out","cakeTs","polymer","custom"]){const el=workspace.querySelector(`[name="vm.${key}"]`);if(el)visit.measurements[key]=el.value;}
@@ -3619,13 +3623,15 @@ function showVisitMode(visitId=null){
       for(const key of ["beforeProduct","afterProduct","beforeDose","afterDose","beforeCost","afterCost","beforeQuality","afterQuality"]){const el=workspace.querySelector(`[name="vc.${key}"]`);if(el)visit.comparison[key]=el.value;}
       for(const key of ["status","since","measures","notes"]){const el=workspace.querySelector(`[name="vw.${key}"]`);if(el)visit.walkthrough[key]=el.value;}
       visit.walkthrough.symptoms=VISIT_SYMPTOMS.filter(([id])=>workspace.querySelector(`[name="vw.symptom.${id}"]`)?.checked).map(([id])=>id);
+      visit.trials=readVisitTrials(workspace,visit.trials);
+      updateTrialResults(workspace,visit.trials);
       visit.summary=workspace.querySelector("#visitSummary")?.value??visit.summary;visit.notes=visit.summary;
       failed=!persist({quiet:true,refreshSelector:false});
       status.textContent=failed?"Nicht gespeichert – bitte freien Speicher prüfen. Eingaben bleiben bis zum erfolgreichen Speichern geöffnet.":"Lokal gespeichert";
       status.classList.toggle("warning",failed);
       return !failed;
     };
-    const isDraftField=el=>el?.matches?.("[name^=\x27vm.\x27],[name^=\x27vr.\x27],[name^=\x27vc.\x27],[name^=\x27vw.\x27],#visitSummary");
+    const isDraftField=el=>el?.matches?.("[name^=\x27vm.\x27],[name^=\x27vr.\x27],[name^=\x27vc.\x27],[name^=\x27vw.\x27],[name^=\x27vt.\x27],#visitSummary");
     workspace.addEventListener("input",event=>{if(isDraftField(event.target))saveDraft();});
     workspace.addEventListener("change",event=>{if(isDraftField(event.target))saveDraft();});
     visitDraftGuard=()=>!workspace.isConnected||!failed||saveDraft();
