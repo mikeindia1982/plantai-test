@@ -5,7 +5,7 @@ const kg=n=>fmt(n/1000,3)+' t';
 const money=n=>new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(n);
 const date=v=>v?String(v).split('-').reverse().join('.'):'–';
 const option=(id,label,selected='')=>'<option value="'+esc(id)+'"'+(id===selected?' selected':'')+'>'+esc(label)+'</option>';
-const readOffers=()=>{try{const v=JSON.parse(localStorage.getItem('vta-sales-offers-v01')||'[]');if(!Array.isArray(v))throw Error('Ungültiger Angebotsbestand');return v;}catch{return null;}};
+const readOffers=()=>{try{const v=JSON.parse(localStorage.getItem('vta-sales-offers-v01')||'[]');if(!Array.isArray(v)||v.some(o=>!o||typeof o!=='object'||Array.isArray(o)))throw Error('Ungültiger Angebotsbestand');return v;}catch{return null;}};
 const input=(name,label,type='text',value='',attrs='')=>'<label class="field-label">'+esc(label)+'<input name="'+esc(name)+'" type="'+type+'" value="'+esc(value)+'" '+attrs+'></label>';
 export function renderSalesControlling(host,plants,profile){
   if(localStorage.getItem('vta-workspace-mode-v01')==='demo'){host.innerHTML='<p class="form-note">Vertriebsdaten sind im Demo-Modus nicht verfügbar.</p>';return;}
@@ -52,7 +52,7 @@ export function renderSalesControlling(host,plants,profile){
   };
   host.querySelectorAll('input,select').forEach(el=>el.addEventListener('change',refresh));
   host.querySelectorAll('[data-week]').forEach(b=>b.onclick=()=>{const d=new Date();if(b.dataset.week==='previous')d.setDate(d.getDate()-7);const r=weekRange(d);host.querySelector('[name="from"]').value=r.from;host.querySelector('[name="to"]').value=r.to;refresh();});
-  host.querySelector('[data-print-report]').onclick=()=>window.print();
+  host.querySelector('[data-print-report]').onclick=()=>{if(!salesReport({offers,plants,from:get('from'),to:get('to')}))return;window.print();};
   refresh();
 }
 export function contractSection(plant,products,profile){
