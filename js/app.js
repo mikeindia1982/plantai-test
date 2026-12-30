@@ -1,3 +1,4 @@
+import {installFieldGuard,registerFieldEditor} from "./field-edit-guard.js";
 import {normalizeContract} from "./sales-controlling-core.js";
 import {renderSalesControlling,contractSection,bindContractSection} from "./sales-controlling-ui.js?v=0.12.1-r26-sales-controlling";
 import {normalizeVisitTrials,renderVisitTrials,readVisitTrials,updateTrialResults} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
@@ -2009,6 +2010,7 @@ function renderTechnicalAssets(plant,{chemicalsOnly=false}={}){
   </div></section>`;
 }
 
+installFieldGuard({activePlantId:()=>activePlantId,query:()=>state.query||''});
 let plantFormGuard=null;
 let plantExitApproved=false;
 function guardPlantForm(form){
@@ -3573,6 +3575,11 @@ window.addEventListener("change",event=>{
 window.addEventListener("beforeunload",event=>{
   if(visitDraftGuard&&!visitDraftGuard()){event.preventDefault();event.returnValue="";}
 });
+window.addEventListener("popstate",event=>{
+  if(!visitDraftGuard||visitDraftGuard())return;
+  event.stopImmediatePropagation();
+  history.pushState(currentHistoryNavigationState(),"");
+},true);
 function showVisitMode(visitId=null){
   const plant=activePlant();if(!plant)return;
   const now=new Date(),localValue=d=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
@@ -4174,6 +4181,7 @@ function openProductRequestModal(plant,record=null){
   content.innerHTML=renderProductRequestSection(plant);
   bindProductRequestForm(plant);
   modal.hidden=false;backdrop.hidden=false;
+  registerFieldEditor(modal,{isDirty:()=>productRequestDirty,onDiscard:()=>closeProductRequestModal()});
   requestAnimationFrame(()=>{backdrop.classList.add("open");modal.classList.add("open");});
   document.body.classList.add("modal-open");
   const closeButton=document.querySelector("#closeRequestModal");
@@ -4186,6 +4194,7 @@ function closeProductRequestModal(){
   const modal=document.querySelector("#requestModal");
   if(!backdrop||!modal||modal.hidden) return;
   productRequestDirty=false;
+  registerFieldEditor(modal).clean();
   modal.classList.remove("open");backdrop.classList.remove("open");
   document.body.classList.remove("modal-open");
   backdrop.onclick = null;
