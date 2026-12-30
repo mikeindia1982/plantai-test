@@ -357,6 +357,19 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     await evaluate(`document.querySelector('[data-reset]').click();document.querySelector('[data-load]').click()`);await sleep(150);
     assert.equal(await evaluate(`document.querySelector('[data-molar-comparison] [name="current.ws"]').value`),'2,2');
     assert.equal(await evaluate(`document.querySelector('[data-molar-comparison] [name="mode"]').value`),'detail');
+    // R25: drafts are plant-linked, not transmitted, and reopen without losing positions.
+    await evaluate(`document.querySelector('#breadcrumbHome').click();document.querySelector('[data-primary-view="plants"]').click();Array.from(document.querySelectorAll('[data-open-plant]')).find(el=>el.dataset.openPlant===${JSON.stringify(plantId)}).click();document.querySelector('[data-plant-page="sales"]').click();document.querySelector('#openRequestModal').click()`);await sleep(250);
+    assert.ok(await evaluate(`!document.querySelector('#requestModal').hidden`));
+    assert.equal(await evaluate(`document.querySelector('[name="requestType"]').value`),'offer');
+    assert.equal(await evaluate(`document.querySelector('[name="requestMassArgument"]').checked`),false);
+    await evaluate(`(()=>{const form=document.querySelector('#productRequestForm'),type=form.querySelector('[name="requestProductTypeFilter"]');type.value='chemical';type.dispatchEvent(new Event('change',{bubbles:true}));const p=document.querySelector('[name="requestProductId"]');p.selectedIndex=0;p.dispatchEvent(new Event('change',{bubbles:true}));const packageField=document.querySelector('[name="requestPackageSize"]');packageField.selectedIndex=1;packageField.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#addRequestPosition').click();document.querySelector('#saveRequestDraft').click()})()`);await sleep(300);
+    const draftR25=await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id===${JSON.stringify(plantId)}).productRequests.find(r=>r.status==='draft')`);
+    assert.equal(draftR25.positions.length,1);
+    assert.equal(draftR25.requestedAt,'');
+    assert.equal(draftR25.snapshot,null);
+    await evaluate(`document.querySelector('[data-request-edit]').click()`);await sleep(150);
+    assert.ok(await evaluate(`document.querySelector('#requestModalContent .request-position-list article')!==null`));
+    await evaluate(`document.querySelector('#closeRequestModal').click()`);await sleep(300);
     assert.deepEqual(errors,[]);
     assert.deepEqual(firebaseRequests,[],'Firebase requests must remain disabled in the pilot');
   }finally{
