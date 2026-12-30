@@ -13,7 +13,7 @@ export function registerFieldEditor(root,{isDirty,onDiscard,watch=true}={}){
   if(!root)return {clean(){},mark(){}};
   if(editors.has(root))return editors.get(root).handle;
   let dirty=false,navState=null;
-  const entry={root,isDirty:isDirty||(()=>dirty),nav:()=>navState,discard:()=>{
+  const entry={root,isDirty:()=>dirty||Boolean(isDirty?.()),nav:()=>navState,discard:()=>{
     dirty=false;navState=null;
     delete root.dataset.fieldDirty;
     if(onDiscard)onDiscard();
