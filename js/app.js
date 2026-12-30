@@ -1601,7 +1601,7 @@ function bindHomeQuickActions(){
   const panel=$("#homeQuickPanel");if(!panel)return;
   const close=()=>{panel.hidden=true;panel.innerHTML="";};
   const headings={request:"Für welche Anlage möchtest du ein Angebot anfordern?",order:"Für welche Anlage möchtest du eine Bestellung erfassen?",appointment:"Für welche Anlage möchtest du einen Termin anlegen?",visit:"Welche Anlage möchtest du besuchen?"};
-  const selectPlant=id=>{if(!plants.some(p=>p.id===id))return false;activePlantId=id;try{localStorage.setItem(STORAGE_ACTIVE_PLANT,id);refreshPlantSelector();}catch{return false;}return true;};
+  const selectPlant=id=>{if(!plants.some(p=>p.id===id))return false;try{localStorage.setItem(STORAGE_ACTIVE_PLANT,id);activePlantId=id;renderPlantSelector();}catch{return false;}return true;};
   $$('[data-home-quick]').forEach(button=>button.onclick=()=>{
     const action=button.dataset.homeQuick;
     if(action==="contacts"){close();showGlobalPage("contacts");return;}
@@ -1647,7 +1647,7 @@ function showContactDirectory(){
       row.plant.communications=[...old,{id:makeId(),type:phone?"phone":"mail",title:phone?"Anruf gestartet":"E-Mail geöffnet",recipient,subject:"",note:row.c.name||"",createdAt:new Date().toISOString(),employee:employeeDisplayName()}];
       if(!savePlants({refreshSelector:false})){row.plant.communications=old;e.preventDefault();alert("Kommunikation konnte nicht gespeichert werden. Bitte erneut versuchen.");}
     }));
-    list.querySelectorAll('[data-directory-plant]').forEach(b=>b.onclick=()=>{activePlantId=b.dataset.directoryPlant;localStorage.setItem(STORAGE_ACTIVE_PLANT,activePlantId);showPlantDashboard("overview");});
+    list.querySelectorAll('[data-directory-plant]').forEach(b=>b.onclick=()=>{try{localStorage.setItem(STORAGE_ACTIVE_PLANT,b.dataset.directoryPlant);activePlantId=b.dataset.directoryPlant;renderPlantSelector();showPlantDashboard("overview");}catch{alert("Anlage konnte nicht geöffnet werden.");}});
   };
   search.oninput=render;render();
 }
