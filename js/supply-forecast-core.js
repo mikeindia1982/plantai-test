@@ -57,11 +57,13 @@ export function calculateSupply(plant,dosing,raw,{today=localDay(),deliveries=[]
   const rawStock=decimal(s.currentStock);
   let stock=s.stockBasis==='percent'?(rawStock!==null&&rawStock<=100&&capacity!==null?rawStock/100*capacity:null):rawStock;
   if(stock===null)errors.push('Bestand oder Füllstand (0–100 %) fehlt / ungültig.');
+  if(s.stockBasis==='percent'&&capacity===null)stock=null;
   if(stock!==null&&capacity!==null&&stock>capacity)errors.push('Bestand überschreitet nutzbare Kapazität.');
   const minimum=decimal(s.minimumStock),lead=decimal(s.leadDays),safety=decimal(s.safetyDays);
   if(minimum===null||lead===null||safety===null)errors.push('Mindestbestand, Lieferzeit und zusätzliche Sicherheitszeit ausdrücklich angeben (0 zulässig).');
   if(minimum!==null&&capacity!==null&&minimum>capacity)errors.push('Mindestbestand überschreitet Lagerkapazität.');
   const selected=new Set(s.deliveryIds),available=new Map(deliveries.map(d=>[d.id,d]));
+  if(stockDay!==null&&deliveries.some(d=>day(d.date)>stockDay&&day(d.date)<=now&&!selected.has(d.id)))errors.push('Neue passende Lieferung nach Bestandsstichtag: bitte Lagerzuordnung bestätigen oder aktuellen Bestand erfassen.');
   const movements=[];
   for(const id of selected){
     const d=available.get(id);
@@ -110,5 +112,5 @@ export function calculateSupply(plant,dosing,raw,{today=localDay(),deliveries=[]
   }
   const annualDays=decimal(s.operationDaysPerYear),annual=annualDays!==null&&annualDays<=366&&value!==null?value*annualDays:null;
   if(clean(s.operationDaysPerYear)&&(annualDays===null||annualDays>366))warnings.push('Betriebstage pro Jahr prüfen.');
-  return {value,unit,liters:litres,kg,density,stock,capacity,nominal,estimatedStock,minimum,lead,safety,reorderLevel,daysToReorder,daysToEmpty,orderDate,emptyDate,arrivalDate,freeOnArrival,orderFits,deliveryTotal,annual,errors,warnings,level,label,reason:errors.join(' · ')};
+  return {value,unit,liters:litres,kg,density,stock,capacity,nominal,estimatedStock,minimum,lead,safety,reorderLevel:errors.length?null:reorderLevel,daysToReorder,daysToEmpty,orderDate,emptyDate,arrivalDate,freeOnArrival,orderFits,deliveryTotal,annual,errors,warnings,level,label,reason:errors.join(' · ')};
 }
