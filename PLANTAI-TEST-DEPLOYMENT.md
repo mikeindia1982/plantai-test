@@ -1,3 +1,24 @@
+# R29 – Freigabe der bestehenden reinen Pilotumgebung
+
+Stand: 30.12.2026. **Gültiger aktueller Freigabeweg.** Der Eigentümer hat erklärt, dass die bisherige Anwendung nicht im Alltag verwendet wird und ihr Datenbestand leer ist. Die bisherige Pages-Adresse soll als reine Pilotumgebung weiterverwendet werden. Es werden keine Browserdaten gelöscht, keine Produktivdaten migriert und keine Firebase-Schreibmodule aktiviert. Die historische Dokumentation unten beschreibt den früheren separaten Testaufbau.
+
+## Test-only-Freigabe
+
+Vorgesehenes Ziel: https://mikeindia1982.github.io/plantai-test/
+
+- Die Freigabe gilt nur für synthetische Testdaten. Die Website und das Repository sind nicht als geschützter Produktivbetrieb freigegeben.
+- Vor der manuellen Bestätigung prüfen, dass **keine produktiv genutzte Anwendung oder produktiven Browserdaten auf derselben Origin** (https://mikeindia1982.github.io) liegen. Eine andere Repository-Unterseite allein isoliert Browserdaten nicht.
+- GitHub Pages muss auf GitHub Actions eingestellt sein. Der Workflow ist manuell und auf das Repository `mikeindia1982/plantai-test`, Branch `test-deploy`, beschränkt.
+- Im Workflow *PlantAI test PWA* die Eingaben `deploy` und `confirm_test_only` bewusst aktivieren. Beide sind standardmäßig aus. Der vollständige Regressionstest und PWA-Build müssen vor der Veröffentlichung erfolgreich sein.
+- Der Release-Job prüft die tatsächlich von GitHub Pages konfigurierte HTTPS-Zieladresse einschließlich Pfad. Ein gleich-originiger Eintrag in `PLANTAI_PRODUCTION_ORIGIN` sperrt auch im Test-only-Modus die Veröffentlichung. Einen veralteten Eintrag erst nach Bestätigung der Stilllegung in den Repository-Variablen korrigieren oder entfernen; keine anderen Produktivkonfigurationen ändern. Ein widersprechender `PLANTAI_TEST_ORIGIN` sperrt ebenfalls.
+- Für späteren parallelen Produktivbetrieb bleibt der bisherige separate-Origin-Modus mit `PLANTAI_ISOLATION_CONFIRMED=true` und unterschiedlichen Test-/Produktiv-Origins erhalten. In diesem Modus bleibt `confirm_test_only` aus.
+
+Nach erfolgreichem Deployment: veröffentlichten Commit, tatsächliche URL, PWA-Start und Offline-Neustart überprüfen. Reale Geräteabnahme anhand von [R28_FIELD_ACCEPTANCE.md](docs/R28_FIELD_ACCEPTANCE.md). Keine echte Kundeninformation oder vertrauliche Dokumente in der öffentlichen Pilotumgebung verwenden.
+
+Die CI-Ergebnisse des neuen Release-Gates und die Live-Veröffentlichung werden erst nach dem tatsächlichen Workflow-Lauf bestätigt.
+
+---
+
 # PlantAI by VTA – Test-Deployment-Vorbereitung
 
 Stand: 1. Dezember 2026
