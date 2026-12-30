@@ -428,6 +428,38 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     }
     await evaluate(`document.querySelector('[data-sales-quick="report"]').click()`);await sleep(250);
     assert.ok(await evaluate(`!!document.querySelector('#salesControllingReport')`));
+    // R30.1: home actions reuse the existing forms and require explicit plant selection.
+    await evaluate(`document.querySelector('#breadcrumbHome').click()`);await sleep(250);
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.r30-action'),b=>b.dataset.homeQuick)`),['request','order','appointment','contacts']);
+    for(const width of [320,390,1365]){
+      await call('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<700});await sleep(150);
+      assert.ok(await evaluate(`(()=>{const el=document.querySelector('.r30-action-grid');return el.scrollWidth<=el.clientWidth+1&&Array.from(el.querySelectorAll('button')).every(b=>b.getBoundingClientRect().height>=44)})()`),`R30 home actions at ${width}px`);
+    }
+    await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await sleep(150);
+    const chooseHome=async action=>{
+      await evaluate(`document.querySelector('#breadcrumbHome').click();document.querySelector('[data-home-quick="${action}"]').click()`);
+      assert.equal(await evaluate(`document.querySelector('#homeQuickContinue').disabled`),true);
+      await evaluate(`(()=>{const s=document.querySelector('#homeQuickPlant');s.value=${JSON.stringify(plantId)};s.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#homeQuickContinue').click()})()`);await sleep(350);
+    };
+    await chooseHome('request');
+    assert.equal(await evaluate(`document.querySelector('#requestModal').hidden`),false);
+    await evaluate(`document.querySelector('#closeRequestModal').click()`);await sleep(350);
+    await chooseHome('order');
+    assert.ok(await evaluate(`!!document.querySelector('[data-direct-order-form]')`));
+    await evaluate(`document.querySelector('[data-direct-order-form] [data-order-close]').click()`);
+    await chooseHome('appointment');
+    assert.ok(await evaluate(`!!document.querySelector('#visitForm')`));
+    await evaluate(`(()=>{const f=document.querySelector('#visitForm');f.elements.namedItem('title').value='R30-Testtermin';f.elements.namedItem('title').dispatchEvent(new Event('input',{bubbles:true}));f.requestSubmit()})()`);await sleep(200);
+    assert.ok(await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id===${JSON.stringify(plantId)}).visits.some(v=>v.title==='R30-Testtermin')`));
+    // Synthetic contact, not a real phone call or message.
+    await evaluate(`(()=>{const key='abwasser-plants-v07',p=JSON.parse(localStorage.getItem(key));p.find(x=>x.id===${JSON.stringify(plantId)}).contacts.push({name:'R30 Kontaktprobe',role:'Betriebsleiter',phone:'+49 30 000000',email:'r30@example.invalid'});localStorage.setItem(key,JSON.stringify(p))})()`);
+    await call('Page.reload',{ignoreCache:false});await sleep(3000);
+    await evaluate(`document.querySelector('#breadcrumbHome').click();document.querySelector('[data-home-quick="contacts"]').click()`);await sleep(200);
+    await evaluate(`(()=>{const q=document.querySelector('#contactDirectorySearch');q.value='R30 Kontaktprobe';q.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+    assert.equal(await evaluate(`document.querySelectorAll('.r30-contact-card').length`),1);
+    await evaluate(`(()=>{for(const a of document.querySelectorAll('[data-directory-call],[data-directory-mail]')){a.addEventListener('click',e=>e.preventDefault(),{once:true});a.click()}})()`);
+    const logged=await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id===${JSON.stringify(plantId)}).communications.filter(c=>c.note==='R30 Kontaktprobe').map(c=>[c.type,c.recipient,c.title])`);
+    assert.deepEqual(logged,[['phone','+4930000000','Anruf gestartet'],['mail','r30@example.invalid','E-Mail geöffnet']]);
     assert.deepEqual(errors,[]);
     assert.deepEqual(firebaseRequests,[],'Firebase requests must remain disabled in the pilot');
   }finally{
