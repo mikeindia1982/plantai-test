@@ -1,5 +1,5 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r22-visit-workflow`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r22-visit-report-fix`;
 const FILES=[
   "./",
   "./index.html",
@@ -39,7 +39,7 @@ const FILES=[
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/navigation-enhancements.js?v=0.12.1-r20-simple-navigation",
-  "./js/app.js?v=0.12.1-r22-visit-workflow",
+  "./js/app.js?v=0.12.1-r22-visit-report-fix",
   "./js/plant-record.js?v=0.12.1-r4",
   "./js/knowledge-entry.js?v=0.11.0-alpha.77-knowledge1",
   "./js/components/knowledge-base.js",
@@ -66,7 +66,7 @@ const FILES=[
   "./js/document-review-enhancements.js?v=0.11.0-alpha.23",
   "./js/visit-guide-enhancements.js?v=0.12.1-r22-visit-workflow",
   "./js/newsletter-consent.js?v=0.11.0-alpha.74-newsletter-consent1",
-  "./js/visit-report-enhancements.js?v=0.12.1-r22-visit-workflow",
+  "./js/visit-report-enhancements.js?v=0.12.1-r22-visit-report-fix",
   "./js/visits-ui-enhancements.js?v=0.11.0-alpha.28",
   "./js/components/product-image.js",
   "./js/process/flow-schema.js",
