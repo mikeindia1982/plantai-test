@@ -3,7 +3,7 @@ const CACHE=`${CACHE_PREFIX}v0.12.1-r24-molar-comparison`;
 const FILES=[
   "./",
   "./index.html",
-  "./styles.css?v=0.11.0-alpha.19",
+  "./styles.css?v=0.12.1-r24-molar-comparison",
   "./clean-edition.css?v=0.12.1-r16",
   "./images/vta-logo.png",
   "./images/products/chemical/lab-bottle-base.png",
