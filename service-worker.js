@@ -1,5 +1,5 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r23-visit-trials`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r24-molar-comparison`;
 const FILES=[
   "./",
   "./index.html",
@@ -39,7 +39,7 @@ const FILES=[
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/navigation-enhancements.js?v=0.12.1-r20-simple-navigation",
-  "./js/app.js?v=0.12.1-r23-visit-trials",
+  "./js/app.js?v=0.12.1-r24-molar-comparison",
   "./js/plant-record.js?v=0.12.1-r4",
   "./js/knowledge-entry.js?v=0.11.0-alpha.77-knowledge1",
   "./js/components/knowledge-base.js",
@@ -86,7 +86,9 @@ const FILES=[
   "./js/calculators.js?v=0.12.1-r18",
   "./js/calculation-prefill.js?v=0.12.1-r18",
   "./js/frachtbilanz-core.js",
-  "./js/frachtbilanz-ui.js?v=0.12.1-r18",
+  "./js/frachtbilanz-ui.js?v=0.12.1-r24-molar-comparison",
+  "./js/molar-comparison-core.js",
+  "./js/molar-comparison-ui.js",
   "./js/biologie-core.js?v=0.12.1-r18",
   "./js/biologie-ui.js?v=0.12.1-r18",
   "./js/influent-dosing-calculator.js",
