@@ -44,7 +44,7 @@ test('precache contains every local dependency and excludes inactive schema asse
   assert.doesNotMatch(worker,/client\.navigate\(/);
   const cleanTheme=html.match(/href="(clean-edition\.css\?v=[^"]+)"/)?.[1];
   assert.ok(cleanTheme,'Clean theme must have an explicit revision');
-  for(const name of [cleanTheme,'js/navigation-enhancements.js?v=0.12.1-r20-simple-navigation','images/vta-logo.png','js/process/flow-schema.js','images/products/chemical/lab-bottle-base.png','js/biologie-core.js?v=0.12.1-r18','js/biologie-ui.js?v=0.12.1-r18']){
+  for(const name of [cleanTheme,'js/navigation-enhancements.js?v=0.12.1-r30-complete-ux','images/vta-logo.png','js/process/flow-schema.js','images/products/chemical/lab-bottle-base.png','js/biologie-core.js?v=0.12.1-r18','js/biologie-ui.js?v=0.12.1-r18']){
     assert.ok(worker.includes(`"./${name}"`),name);
   }
   for(const name of ['plant-hero-base.png','plant-schema-photorealistic.webp','js/process/process-schema-3d.js','js/page-transitions.js']){
