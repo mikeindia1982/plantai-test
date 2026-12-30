@@ -27,12 +27,12 @@ export function confirmOrder(offer,input,employee={},now=new Date().toISOString(
   if(!offer?.id||!offer?.plantId||!clean(offer.productName)||offer.confirmedOrder)return null;
   const kg=positive(input.kg),date=dayKey(input.date),price=num(input.pricePerKg);
   const tank=offer.packageType==='tanker'?num(input.tankerCount):0;
-  if(kg===null||!date||date>dayKey(now)||tank===null||!Number.isInteger(tank)||(offer.packageType==='tanker'&&tank<1)||!clean(input.reference))return null;
+  if(kg===null||!date||date>localDay(new Date(now))||tank===null||!Number.isInteger(tank)||(offer.packageType==='tanker'&&tank<1)||!clean(input.reference))return null;
   return normalizeConfirmedOrder({id:'order:'+offer.id,date,kg,tankerCount:tank,pricePerKg:price,reference:input.reference,productId:offer.productId,productName:offer.productName,employeeId:employee.id,employeeName:employee.name,contractId:input.contractId,confirmedAt:now});
 }
 export function cancelOrder(order,reason,now=new Date().toISOString(),date=dayKey(now)){
   const r=normalizeConfirmedOrder(order);
-  if(!r||r.cancelledAt||!clean(reason)||!dayKey(date)||date<r.date)return null;
+  if(!r||r.cancelledAt||!clean(reason)||!dayKey(date)||date<r.date||date>localDay(new Date(now)))return null;
   return {...r,cancelledAt:now,cancelledDate:date,cancellationReason:clean(reason)};
 }
 export function normalizeContract(value={}){
@@ -45,7 +45,7 @@ export function salesReport({offers=[],plants=[],from,to,employeeId='',plantId='
   from=dayKey(from);to=dayKey(to);
   if(!from||!to||from>to)return null;
   const plantMap=new Map(plants.map(p=>[p.id,p]));
-  const rows=[],offerKeys=new Set(),unverified=[],seen=new Set(),warnings=[];
+  const rows=[],offerKeys=new Set(),orderKeys=new Set(),unverified=[],seen=new Set(),seenOrders=new Set(),warnings=[];
   const match=(o,emp,prod)=> (!employeeId||emp===employeeId)&&(!plantId||o.plantId===plantId)&&(!productId||prod===productId);
   let kg=0,tankers=0,tankerUnknown=0,pricedKg=0,knownValue=0,cancelledKg=0,cancelledTankers=0,unpricedCount=0,missingEmployee=0;
   for(const o of offers){
@@ -53,7 +53,7 @@ export function salesReport({offers=[],plants=[],from,to,employeeId='',plantId='
     const order=normalizeConfirmedOrder(o.confirmedOrder);
     const emp=clean(o.employeeId),prod=clean(o.productId)||'name:'+clean(o.productName);
     // A customer offer is explicitly dated and numbered; multiple positions of one offer count once.
-    if(match(o,emp,prod)&&inRange(dayKey(o.offerDate),from,to)&&clean(o.offerNumber)){
+    if(o.kind!=='direct-order'&&match(o,emp,prod)&&inRange(dayKey(o.offerDate),from,to)&&clean(o.offerNumber)){
       offerKeys.add(JSON.stringify([o.plantId,clean(o.offerNumber)]));
     }
     if(!order){
@@ -61,6 +61,7 @@ export function salesReport({offers=[],plants=[],from,to,employeeId='',plantId='
       continue;
     }
     const orderProd=order.productId||'name:'+order.productName;
+    if(seenOrders.has(order.id)){warnings.push('Doppelte Bestell-ID: '+order.id);continue;}seenOrders.add(order.id);
     if(!match(o,order.employeeId,orderProd))continue;
     const base={orderId:order.id,offerId:o.id,plantId:o.plantId,plantName:plantMap.get(o.plantId)?.master?.name||'Anlage nicht im Bestand',productId:orderProd,productName:order.productName,employeeId:order.employeeId,employeeName:order.employeeName||'Nicht zugeordnet',reference:order.reference,pricePerKg:order.pricePerKg,contractId:order.contractId};
     const add=(date,sign)=>{
@@ -70,7 +71,7 @@ export function salesReport({offers=[],plants=[],from,to,employeeId='',plantId='
       if(value===null||!Number.isFinite(value))unpricedCount++;else{knownValue+=value;pricedKg+=quantity;}
       if(!order.employeeId)missingEmployee++;
     };
-    if(inRange(order.date,from,to))add(order.date,1);
+    if(inRange(order.date,from,to)){add(order.date,1);orderKeys.add(JSON.stringify([o.plantId,order.reference||order.id,order.date]));}
     if(order.cancelledAt&&inRange(order.cancelledDate,from,to)){add(order.cancelledDate,-1);cancelledKg+=order.kg;cancelledTankers+=order.tankerCount||0;}
   }
   rows.sort((a,b)=>a.date.localeCompare(b.date)||a.orderId.localeCompare(b.orderId)||a.kind.localeCompare(b.kind));
@@ -79,7 +80,7 @@ export function salesReport({offers=[],plants=[],from,to,employeeId='',plantId='
     const key=JSON.stringify([r.employeeId,r.productId]),g=groups.get(key)||{employeeId:r.employeeId,employeeName:r.employeeName,productId:r.productId,productName:r.productName,kg:0,tankers:0,knownValue:0,missingPrices:0};
     g.kg+=r.kg;g.tankers+=r.tankerCount||0;if(r.value===null)g.missingPrices++;else g.knownValue+=r.value;groups.set(key,g);
   }
-  return {from,to,offerCount:offerKeys.size,orderCount:rows.filter(r=>r.kind==='order').length,cancellationCount:rows.filter(r=>r.kind==='cancellation').length,kg,tankers,tankerUnknown,pricedKg,knownValue,unpricedCount,missingEmployee,cancelledKg,cancelledTankers,unverified,rows,groups:[...groups.values()],warnings};
+  return {from,to,offerCount:offerKeys.size,orderCount:orderKeys.size,cancellationCount:rows.filter(r=>r.kind==='cancellation').length,kg,tankers,tankerUnknown,pricedKg,knownValue,unpricedCount,missingEmployee,cancelledKg,cancelledTankers,unverified,rows,groups:[...groups.values()],warnings};
 }
 export function contractForecast(contracts,offers,{employeeId='',plantId='',productId='',asOf=localDay()}={}){
   const seen=new Set(),result=[];
@@ -96,4 +97,13 @@ export function contractForecast(contracts,offers,{employeeId='',plantId='',prod
     result.push({...c,orderedKg,remainingKg:Math.max(0,c.kg-orderedKg),excessKg:Math.max(0,orderedKg-c.kg)});
   }
   return result;
+}
+
+export function createDirectOrder({id,plantId,productId,productName,packageType,input,employee,now=new Date().toISOString()}={}){
+  const base={id,plantId,productId,productName,packageType,kind:'direct-order',offerNumber:'',offerDate:'',employeeId:employee?.id||'',employeeName:employee?.name||''};
+  const order=confirmOrder(base,input||{},employee,now);
+  return order?{...base,confirmedOrder:order,status:'ordered',orderedAt:order.date,createdAt:now,updatedAt:now,packageCount:packageType==='tanker'?order.tankerCount:1,packageSizeKg:packageType==='tanker'?order.kg/order.tankerCount:order.kg,pricePerKg:order.pricePerKg}:null;
+}
+export function duplicateOrder(offers,plantId,order,excludeId=''){
+  return offers.some(o=>o.id!==excludeId&&o.plantId===plantId&&o.confirmedOrder&&!o.confirmedOrder.cancelledAt&&clean(o.confirmedOrder.reference).toLowerCase()===clean(order.reference).toLowerCase()&&((order.productId&&o.confirmedOrder.productId)?order.productId===o.confirmedOrder.productId:clean(order.productName).toLowerCase()===clean(o.confirmedOrder.productName).toLowerCase()));
 }
