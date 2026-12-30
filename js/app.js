@@ -1,6 +1,6 @@
 import {installFieldGuard,registerFieldEditor,discardFieldEdits} from "./field-edit-guard.js";
 import {normalizeContract} from "./sales-controlling-core.js";
-import {renderSalesControlling,contractSection,bindContractSection} from "./sales-controlling-ui.js?v=0.12.1-r26-sales-controlling";
+import {renderSalesControlling,contractSection,bindContractSection} from "./sales-controlling-ui.js?v=0.12.1-r28-field-usability";
 import {normalizeVisitTrials,renderVisitTrials,readVisitTrials,updateTrialResults} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
 import {$,$$} from "./utils.js";
 import {calculators as individualCalculators} from "./calculators.js?v=0.12.1-r18";
