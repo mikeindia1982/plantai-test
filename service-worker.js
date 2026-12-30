@@ -1,5 +1,5 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r20-simple-navigation`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r21-plant-record`;
 const FILES=[
   "./",
   "./index.html",
@@ -14,7 +14,7 @@ const FILES=[
   "./demo-workspace.css?v=0.11.0-alpha.29",
   "./demo-management-dashboard.css?v=0.11.0-alpha.83-carbon-nano1",
   "./demo-carbon-nano.css?v=0.11.0-alpha.83-carbon-nano1",
-  "./navigation-enhancements.css?v=0.12.1-r20-simple-navigation",
+  "./navigation-enhancements.css?v=0.12.1-r21-plant-record",
   "./firebase-auth.css?v=0.11.0-alpha.40",
   "./firebase-plant-migration.css?v=0.11.0-alpha.43",
   "./firebase-task-sync.css?v=0.11.0-alpha.45",
@@ -39,7 +39,7 @@ const FILES=[
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/navigation-enhancements.js?v=0.12.1-r20-simple-navigation",
-  "./js/app.js?v=0.12.1-r20-simple-navigation",
+  "./js/app.js?v=0.12.1-r21-plant-record",
   "./js/plant-record.js?v=0.12.1-r4",
   "./js/knowledge-entry.js?v=0.11.0-alpha.77-knowledge1",
   "./js/components/knowledge-base.js",
