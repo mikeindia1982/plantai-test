@@ -51,7 +51,7 @@ export function mountActivityReview(root,{plants,save,makeId,openPlant,onChange}
     form.onsubmit=e=>{
       e.preventDefault();
       const p=plants.find(x=>x.id===row.p.id),entry=p?.communications?.find(x=>x.id===row.c.id),data=Object.fromEntries(new FormData(form)),outcomes=entry?.type==='phone'?CALL_OUTCOMES:MAIL_OUTCOMES,msg=form.querySelector('[data-review-message]');
-      if(!entry||entry.outcome||!Object.hasOwn(outcomes,data.outcome)){msg.textContent='Eintrag oder Ergebnis prüfen.';return;}
+      if(!entry||!entry.reviewPending||entry.outcome||!Object.hasOwn(outcomes,data.outcome)){msg.textContent='Eintrag oder Ergebnis prüfen.';return;}
       if(data.followUpDate&&(!dayKey(data.followUpDate)||data.followUpDate<localDay())){msg.textContent='Bitte ein gültiges zukünftiges oder heutiges Datum wählen.';return;}
       const before=p.communications,actions=p.actions,stamp=new Date().toISOString();
       p.communications=before.map(c=>c.id===entry.id?{...c,outcome:data.outcome,outcomeNote:String(data.outcomeNote||'').trim(),outcomeAt:stamp,followUpDate:data.followUpDate||'',reviewPending:false}:c);
@@ -80,7 +80,7 @@ export function mountRoutePlanner(root,{plants,save,makeVisit,openPlant,refresh}
     gpsButton.disabled=true;gpsStatus.textContent='Standort wird ermittelt …';
     navigator.geolocation.getCurrentPosition(p=>{gpsButton.disabled=false;gps=coordinates({latitude:p.coords.latitude,longitude:p.coords.longitude});gpsStatus.textContent=gps?'GPS übernommen. Keine laufende Ortung.':'Ungültiger Standort.';invalidate();},()=>{gpsButton.disabled=false;gpsStatus.textContent='Standort nicht verfügbar. Bitte eine Anlage als Startpunkt wählen.';},{enableHighAccuracy:false,timeout:10000,maximumAge:0});
   };
-  const calculate=()=>routeProposal(plants,{...values(),origin:source(),...fieldSources()});
+  const calculate=()=>{const now=new Date();return routeProposal(plants,{...values(),origin:source(),nowMinute:now.getHours()*60+now.getMinutes(),...fieldSources()});};
   const snapshot=p=>JSON.stringify(p.rows.map(r=>[r.plantId,r.start,r.end,r.fixed,r.position]));
   form.onsubmit=e=>{
     e.preventDefault();proposal=calculate();signature=snapshot(proposal);
@@ -91,7 +91,7 @@ export function mountRoutePlanner(root,{plants,save,makeVisit,openPlant,refresh}
       (p.rows.length?'<ol class="r30-route-list">'+p.rows.map((r,i)=>'<li><span class="r30-route-number">'+(i+1)+'</span><div><strong>'+esc(r.startTime+' – '+r.endTime+' · '+r.plantName)+'</strong><span>'+esc(r.fixed?'Fixtermin · '+r.title:r.reasons.join(' · '))+'</span>'+(r.fixed?'':'<label class="check-field"><input type="checkbox" data-route-select="'+i+'" checked>Als geplanten Termin übernehmen</label>')+'</div></li>').join('')+'</ol>':'<p>Keine fälligen Anlagen mit passenden Koordinaten und Zeitfenstern.</p>')+
       '<p class="form-note">'+p.warnings.map(esc).join(' · ')+'</p>'+
       (p.rows.some(r=>!r.fixed)?'<button class="button primary" type="button" data-route-commit>Ausgewählte Besuchsvorschläge speichern</button>':'')+
-      (url?'<p><a class="button secondary" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Straßenroute extern in Google Maps prüfen</a></p><p class="form-note">Nur beim Öffnen werden die ausgewählten geografischen Punkte an Google Maps übergeben. Die Zeitfenster sind weiterhin nicht geprüft.</p>':p.rows.some(r=>r.position)?'<p class="form-note">Bei mehr als vier geografischen Stopps bitte Teilstrecken separat prüfen.</p>':'')+'<p role="status" data-route-message></p>';
+      (url?'<p><a class="button secondary" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Straßenroute extern in Google Maps prüfen</a></p><p class="form-note">Nur beim Öffnen werden die geografischen Punkte des gesamten Vorschlags an Google Maps übergeben. Die Zeitfenster sind weiterhin nicht geprüft.</p>':p.rows.some(r=>r.position)?'<p class="form-note">Bei mehr als vier geografischen Stopps bitte Teilstrecken separat prüfen.</p>':'')+'<p role="status" data-route-message></p>';
     out.querySelector('[data-route-commit]')?.addEventListener('click',()=>{
       const msg=out.querySelector('[data-route-message]'),fresh=calculate();
       if(!proposal||fresh.errors.length||snapshot(fresh)!==signature){msg.textContent='Planungsdaten haben sich geändert. Bitte neu berechnen.';return;}
