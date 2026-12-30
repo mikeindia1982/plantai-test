@@ -340,6 +340,23 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     assert.equal(await evaluate(`document.querySelector('[name="vw.since"]').value`),'Seit drei Tagen');
     assert.equal(await evaluate(`document.querySelector('[name="vt.lab.samples.a.product"]').value`),'Testprodukt');
     assert.equal(await evaluate(`document.querySelector('[name="vt.shipment.sampleId"]').value`),'R23-01');
+    // R24: quick/detail modes share product data and saved module state while offline.
+    await evaluate(`document.querySelector('#leaveVisit').click();document.querySelector('[data-plant-page="chemicals"]').click();document.querySelector('[data-process-calculator="frachtbilanz"]').click()`);await sleep(250);
+    assert.ok(await evaluate(`!!document.querySelector('[data-molar-comparison]')`));
+    await evaluate(`(()=>{const root=document.querySelector('[data-molar-comparison]');for(const [name,value] of [['current.ws','2,2'],['alternative.ws','3'],['consumption','100'],['unit','t/a'],['current.price','0,3'],['alternative.price','0,35']]){const field=root.querySelector('[name="'+name+'"]');field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}))}})()`);
+    assert.ok(await evaluate(`document.querySelector('[data-molar-result]').textContent.includes('26,67 %')&&document.querySelector('[data-molar-result]').textContent.includes('73,33 t/a')`));
+    assert.equal(await evaluate(`document.querySelector('[data-molar-argument]').value`),'');
+    await evaluate(`(()=>{const field=document.querySelector('[data-molar-comparison] [name="massArgument"]');field.checked=true;field.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+    assert.ok(await evaluate(`document.querySelector('[data-molar-argument]').value.includes('Bis zu 26 %')`));
+    await evaluate(`(()=>{const root=document.querySelector('[data-molar-comparison]');for(const [name,value] of [['mode','detail'],['phosphorus.inletMode','concentration'],['phosphorus.inletFlow','1000'],['phosphorus.inletConcentration','8'],['phosphorus.outletFlow','900'],['phosphorus.actual','1,4'],['phosphorus.limit','2'],['phosphorus.target','1'],['phosphorus.nonchemical','3,1'],['phosphorus.beta','1']]){const field=root.querySelector('[name="'+name+'"]');field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}))}})()`);
+    assert.ok(await evaluate(`document.querySelector('[data-molar-result]').textContent.includes('4 kg P/d')&&document.querySelector('[data-molar-result]').textContent.includes('58,7 kg/d')`));
+    await evaluate(`document.querySelector('[data-header-save]').click()`);
+    const storedMolar=await evaluate(`JSON.parse(localStorage.getItem('vta-frachtbilanz-v1:production:'+encodeURIComponent(${JSON.stringify(plantId)})))?.inputs?.molarComparison`);
+    assert.equal(storedMolar.current.ws,'2,2');
+    assert.equal(storedMolar.phosphorus.nonchemical,'3,1');
+    await evaluate(`document.querySelector('[data-reset]').click();document.querySelector('[data-load]').click()`);await sleep(150);
+    assert.equal(await evaluate(`document.querySelector('[data-molar-comparison] [name="current.ws"]').value`),'2,2');
+    assert.equal(await evaluate(`document.querySelector('[data-molar-comparison] [name="mode"]').value`),'detail');
     assert.deepEqual(errors,[]);
     assert.deepEqual(firebaseRequests,[],'Firebase requests must remain disabled in the pilot');
   }finally{
