@@ -1,3 +1,4 @@
+import {trialReportLines} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
 (()=>{
   const STORAGE_PLANTS='abwasser-plants-v07';
   const STORAGE_ACTIVE_PLANT='abwasser-active-plant-v07';
@@ -193,6 +194,7 @@
     addSection(sections,'purpose',firstIntake?'Anlass der Erstaufnahme':'Anlass und Ziel',purpose);
     if(firstIntake)addSection(sections,'intake','Anlagen-Erstaufnahme',intakeLines(state,plant));
     addSection(sections,'walkthrough','Anlagenrundgang und Bedarfsermittlung',walkthroughLines(visit));
+    for(const trialSection of trialReportLines(visit.trials))addSection(sections,trialSection.id,trialSection.title,trialSection.lines);
     addSection(sections,'findings','Feststellungen',[clean(visit.initialSituation),...findingLines(visit)]);
     addSection(sections,'measurements','Betriebs- und Messwerte',measurementLines(visit));
     addSection(sections,'work','Durchgeführte Tätigkeiten',visit.workPerformed);
