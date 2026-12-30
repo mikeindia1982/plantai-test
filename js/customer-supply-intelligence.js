@@ -48,7 +48,7 @@ import {SUPPLY_DEFAULTS,normalizeSupply,calculateSupply,eligibleDeliveries,local
   function conflictFor(plant,dosing,index,supply,store){
     if(!supply.confirmed)return false;
     return (plant.dosingSystems||[]).some((other,i)=>{
-      if(i===index||other.status&&other.status!=='active')return false;
+      if((dosing.id?other.id===dosing.id:i===index)||other.status&&other.status!=='active')return false;
       const r=supplyRecord(store,plant,other,i).state;
       return r.confirmed&&((supply.tankId&&supply.tankId===r.tankId)||supply.deliveryIds.some(id=>r.deliveryIds.includes(id)));
     });
@@ -70,7 +70,7 @@ import {SUPPLY_DEFAULTS,normalizeSupply,calculateSupply,eligibleDeliveries,local
     for(const plant of readPlants()){
       const customer=plantData(store,plant.id).customer;
       if(customer.status==='at-risk')result.push({id:`risk:${plant.id}`,plantId:plant.id,severity:'orange',kind:'customer',title:`${plant.master?.name||'Kläranlage'} · Kunde gefährdet`,detail:customer.reason||'Kundenbeziehung und nächste Vertriebsaktivität prüfen.'});
-      (plant.dosingSystems||[]).forEach((dosing,index)=>{const supply=supplyRecord(store,plant,dosing,index).state,forecast=calculateForecast(plant,dosing,supply,{conflict:conflictFor(plant,dosing,index,supply,store)});if(!['red','orange','yellow'].includes(forecast.level))return;result.push({id:`supply:${plant.id}:${supplyKey(dosing,index)}`,plantId:plant.id,severity:forecast.level,kind:'supply',title:`${plant.master?.name||'Kläranlage'} · ${dosing.productName||dosing.name||`Dosierstation ${index+1}`}`,detail:forecastDetail(forecast)})});
+      (plant.dosingSystems||[]).forEach((dosing,index)=>{const supply=supplyRecord(store,plant,dosing,index).state,forecast=calculateForecast(plant,dosing,supply,{conflict:conflictFor(plant,dosing,index,supply,store)});if(!['red','orange','yellow'].includes(forecast.level)&&!(supply.confirmed&&forecast.errors.length))return;result.push({id:`supply:${plant.id}:${supplyKey(dosing,index)}`,plantId:plant.id,severity:forecast.errors.length?'yellow':forecast.level,kind:'supply',title:`${plant.master?.name||'Kläranlage'} · ${dosing.productName||dosing.name||`Dosierstation ${index+1}`}`,detail:forecastDetail(forecast)})});
     }
     const rank={red:4,orange:3,yellow:2,blue:1,gray:0};return result.sort((a,b)=>(rank[b.severity]||0)-(rank[a.severity]||0)||a.title.localeCompare(b.title,'de'));
   }
@@ -172,9 +172,9 @@ import {SUPPLY_DEFAULTS,normalizeSupply,calculateSupply,eligibleDeliveries,local
         if(!v.confirmed){msg.textContent='Bitte Eingaben ausdrücklich bestätigen.';return;}
         const fresh=activePlant(),d=fresh?.dosingSystems?.find(d=>d.id===item.dosing.id);
         if(!fresh||fresh.id!==plant.id||!d||d.productName!==item.dosing.productName){msg.textContent='Anlage oder Produkt hat sich geändert. Bitte neu öffnen.';return;}
-        const f=calculateForecast(fresh,d,v,{deliveries:eligibleDeliveries(fresh,d,readOffers()),conflict:conflictFor(fresh,d,item.index,v,readStore())});
+        const freshIndex=fresh.dosingSystems.findIndex(x=>x.id===d.id);const f=calculateForecast(fresh,d,v,{deliveries:eligibleDeliveries(fresh,d,readOffers()),conflict:conflictFor(fresh,d,freshIndex,v,readStore())});
         if(f.errors.length){msg.textContent=f.errors.join(' · ');return;}
-        try{saveSupply(fresh,d,item.index,v);delete form.dataset.dirty;section.dataset.signature='';queue();}catch{msg.textContent='Speicherung fehlgeschlagen. Eingaben bleiben geöffnet.';}
+        try{saveSupply(fresh,d,freshIndex,v);delete form.dataset.dirty;section.dataset.signature='';queue();}catch{msg.textContent='Speicherung fehlgeschlagen. Eingaben bleiben geöffnet.';}
       };
     });
   }
