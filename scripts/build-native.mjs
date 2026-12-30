@@ -80,11 +80,11 @@ index = index.replace(/\s*<link[^>]+href=["']vta-theme\.css\?v=[^"']+["'][^>]*>\
 // Native Navigation V2: force a fresh WebKit request after each synced build.
 index = index.replace(
   /navigation-enhancements\.css\?v=[^"']+/i,
-  'navigation-enhancements.css?v=0.11.0-alpha.66-nav5'
+  'navigation-enhancements.css?v=0.12.1-r20-simple-navigation'
 );
 index = index.replace(
   /js\/navigation-enhancements\.js\?v=[^"']+/i,
-  'js/navigation-enhancements.js?v=0.12.1-r11'
+  'js/navigation-enhancements.js?v=0.12.1-r20-simple-navigation'
 );
 
 // Native Firebase is offline-first. The generated iOS bundle must never boot
