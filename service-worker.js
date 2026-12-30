@@ -1,5 +1,5 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r18-terminology2`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r19-backup-review`;
 const FILES=[
   "./",
   "./index.html",
@@ -39,7 +39,7 @@ const FILES=[
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/navigation-enhancements.js?v=0.12.1-r11",
-  "./js/app.js?v=0.12.1-r18",
+  "./js/app.js?v=0.12.1-r19-backup-review",
   "./js/plant-record.js?v=0.12.1-r4",
   "./js/knowledge-entry.js?v=0.11.0-alpha.77-knowledge1",
   "./js/components/knowledge-base.js",
@@ -74,6 +74,10 @@ const FILES=[
   "./js/repositories/document-repository.js",
   "./js/repositories/operator-repository.js",
   "./js/services/audit-service.js",
+  "./js/components/backup-review.js",
+  "./js/services/backup-service.js",
+  "./js/services/backup-validator.js",
+  "./js/services/backup-limits.js",
   "./js/services/operator-lookup-service.js",
   "./js/components/pdf-viewer.js",
   "./js/qrcode-offline.js",
