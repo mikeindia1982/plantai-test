@@ -76,6 +76,7 @@
     return {
       mode:firstIntake?'first-intake':'standard',
       walkthroughVersion:1,
+      trialStepVersion:1,
       reason:'',
       step:0,
       answers:{},
@@ -95,6 +96,12 @@
     if(state.walkthroughVersion!==1){
       if((state.mode==='standard'&&state.reason)||(state.mode==='first-intake'&&state.intakePhase==='post-transfer'))state.step+=1;
       state.walkthroughVersion=1;
+      saveGuideState(plant.id,visit.id,state);
+    }
+    if(state.trialStepVersion!==1){
+      const base=baseSteps(state),index=trialStepIndex(state,base);
+      if(index>=0&&state.step>=index)state.step+=1;
+      state.trialStepVersion=1;
       saveGuideState(plant.id,visit.id,state);
     }
     return state;
@@ -219,7 +226,17 @@
       {kind:'intake-review',title:'Erstaufnahme prüfen'}
     ];
   }
-  function currentSteps(state){return state.mode==='first-intake'?firstIntakeSteps(state):normalSteps(state)}
+  function baseSteps(state){return state.mode==='first-intake'?firstIntakeSteps(state):normalSteps(state)}
+  function trialStepIndex(state,steps){
+    if(state.mode==='first-intake'&&state.intakePhase!=='post-transfer')return -1;
+    const report=steps.findIndex(step=>step.kind==='panel'&&step.panel==='Strukturierte Dokumentation');
+    return report>=0?report:steps.findIndex(step=>step.kind==='finish');
+  }
+  function currentSteps(state){
+    const steps=baseSteps(state),index=trialStepIndex(state,steps);
+    if(index>=0)steps.splice(index,0,panelStep('Labor- und Betriebsversuche','Versuche dokumentieren (optional)','Erfasse bei Bedarf Laborversuch, Probenversand oder die Vorbereitung eines Betriebsversuchs. Andernfalls einfach weiter.'));
+    return steps;
+  }
 
   function panels(workspace){return [...workspace.children].filter(child=>child.classList.contains('visit-panel'))}
   function panelByTitle(workspace,title){return panels(workspace).find(panel=>panel.querySelector('h2')?.textContent.trim()===title)||null}
