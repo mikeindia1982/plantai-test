@@ -243,6 +243,8 @@
   }
 
   const MORE_ITEMS=[
+    ['contacts','Telefonbuch','☎','[data-global-view="contacts"]'],
+    ['tour','Tourenplanung','↗','[data-global-view="tour"]'],
     ['documents','Dokumente','▤','[data-global-view="documents"]'],
     ['products','Produkte','◇','[data-global-view="products"]'],
     ['knowledge','Wissen','◇','[data-knowledge-view="knowledge"]'],
