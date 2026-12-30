@@ -369,6 +369,16 @@ const VISIT_CHECKLIST=[
   ["dewatering","Schlammentwässerung geprüft"],
   ["tasks","Aufgaben festgehalten"]
 ];
+const VISIT_SYMPTOMS=[
+  ["floating-sludge","Schwimmschlamm"],["bulking","Blähschlamm / Absetzprobleme"],["foam","Schaum"],["rising-sludge","Aufsteigender Schlamm / Gasbildung"],["solids","Feststoffaustrag"],["nitrification","Nitrifikation auffällig"],["denitrification","Denitrifikation auffällig"],["floc","Schwache Flockenbildung"],["phosphorus","Phosphorablauf auffällig"],["dewatering","Entwässerung auffällig"],["odor","Geruch"],["other","Sonstiges"]
+];
+function normalizeWalkthrough(value={}){
+  const source=value&&typeof value==="object"?value:{};
+  return {status:["normal","attention","critical","limited"].includes(source.status)?source.status:"",symptoms:Array.isArray(source.symptoms)?source.symptoms.filter(x=>typeof x==="string"):[],since:String(source.since??""),measures:String(source.measures??""),notes:String(source.notes??"")};
+}
+function activeFieldVisit(plant){
+  return (plant.visits||[]).filter(v=>(v.appointmentType||"visit")==="visit"&&v.modeStatus==="active").sort((a,b)=>String(b.startedAt||b.start||"").localeCompare(String(a.startedAt||a.start||"")))[0];
+}
 function normalizeVisit(value={}){
   const source=value&&typeof value==="object"?value:{};
   return {
@@ -379,6 +389,7 @@ function normalizeVisit(value={}){
     result:source.result||"",recommendation:source.recommendation||"",nextSteps:source.nextSteps||"",
     comparison:{beforeProduct:source.comparison?.beforeProduct||"",afterProduct:source.comparison?.afterProduct||"",beforeDose:source.comparison?.beforeDose||"",afterDose:source.comparison?.afterDose||"",beforeCost:source.comparison?.beforeCost||"",afterCost:source.comparison?.afterCost||"",beforeQuality:source.comparison?.beforeQuality||"",afterQuality:source.comparison?.afterQuality||""},
     status:source.status||"planned",notes:source.notes||"",modeStatus:source.modeStatus||"not-started",startedAt:source.startedAt||"",completedAt:source.completedAt||"",
+    walkthrough:normalizeWalkthrough(source.walkthrough),
     checklist:{...Object.fromEntries(VISIT_CHECKLIST.map(([key])=>[key,false])),...(source.checklist||{})},
     measurements:{flow:source.measurements?.flow||"",pOut:source.measurements?.pOut||"",nh4Out:source.measurements?.nh4Out||"",cakeTs:source.measurements?.cakeTs||"",polymer:source.measurements?.polymer||"",custom:source.measurements?.custom||""},
     findings:Array.isArray(source.findings)?source.findings.map(f=>({id:f.id||makeId(),severity:f.severity||"info",text:f.text||"",createdAt:f.createdAt||new Date().toISOString(),resolved:Boolean(f.resolved)})):[],photos:Array.isArray(source.photos)?source.photos:[],summary:source.summary||""
@@ -850,7 +861,7 @@ function loadPlants(){
     return Array.isArray(parsed)?parsed.map(normalizePlant):[];
   }catch{return []}
 }
-function savePlants({builtInDemoOnly=false}={}){
+function savePlants({builtInDemoOnly=false,quiet=false,refreshSelector=true}={}){
   try{
     const previous=localStorage.getItem(STORAGE_PLANTS);
     let savedPlants=plants;
@@ -873,11 +884,11 @@ function savePlants({builtInDemoOnly=false}={}){
     if(localStorage.getItem(STORAGE_PLANTS)!==payload)throw new Error("Speicherprüfung fehlgeschlagen");
     if(activePlantId)localStorage.setItem(STORAGE_ACTIVE_PLANT,activePlantId);
     else localStorage.removeItem(STORAGE_ACTIVE_PLANT);
-    renderPlantSelector();
+    if(refreshSelector)renderPlantSelector();
     return true;
   }catch(error){
     console.error("Anlagendaten konnten nicht gespeichert werden",error);
-    alert("Die Anlagendaten konnten im Browser nicht gespeichert werden. Bitte freien Speicher prüfen und die Seite nicht schließen.");
+    if(!quiet)alert("Die Anlagendaten konnten im Browser nicht gespeichert werden. Bitte freien Speicher prüfen und die Seite nicht schließen.");
     return false;
   }
 }
@@ -3543,10 +3554,23 @@ function renderVisits(plant){
     <div class="visits-list">${history.length?renderVisitCards(plant,history):`<div class="empty-panel compact"><p>Noch keine vergangenen oder erledigten Termine.</p></div>`}</div>
   </section>`;
 }
+let visitDraftGuard=null;
+window.addEventListener("click",event=>{
+  if(!visitDraftGuard||visitDraftGuard())return;
+  if(event.target.closest("button,a,summary")){event.preventDefault();event.stopImmediatePropagation();}
+},true);
+window.addEventListener("change",event=>{
+  if(event.target.id==="activePlantSelect"&&visitDraftGuard&&!visitDraftGuard()){
+    event.target.value=activePlantId;event.stopImmediatePropagation();
+  }
+},true);
+window.addEventListener("beforeunload",event=>{
+  if(visitDraftGuard&&!visitDraftGuard()){event.preventDefault();event.returnValue="";}
+});
 function showVisitMode(visitId=null){
   const plant=activePlant();if(!plant)return;
   const now=new Date(),localValue=d=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-  let visit=visitId?(plant.visits||[]).find(v=>v.id===visitId):null;
+  let visit=visitId?(plant.visits||[]).find(v=>v.id===visitId):activeFieldVisit(plant);
   if(!visit){
     visit=normalizeVisit({title:`Besuch ${plant.master.name||"Kläranlage"}`,start:localValue(now),end:localValue(new Date(now.getTime()+60*60*1000)),contact:plant.contacts?.[0]?.name||"",status:"planned",modeStatus:"active",startedAt:new Date().toISOString()});
     plant.visits=[...(plant.visits||[]),visit];plant.updatedAt=new Date().toISOString();if(!savePlants())return;
@@ -3554,13 +3578,14 @@ function showVisitMode(visitId=null){
     visit=normalizeVisit(visit);if(visit.modeStatus==="not-started"){visit.modeStatus="active";visit.startedAt=visit.startedAt||new Date().toISOString();}
     plant.visits=plant.visits.map(v=>v.id===visit.id?visit:v);savePlants();
   }
-  const persist=()=>{plant.visits=plant.visits.map(v=>v.id===visit.id?visit:v);plant.updatedAt=new Date().toISOString();return savePlants();};
+  const persist=(options={})=>{plant.visits=plant.visits.map(v=>v.id===visit.id?visit:v);plant.updatedAt=new Date().toISOString();return savePlants(options);};
   const render=()=>{
     const done=VISIT_CHECKLIST.filter(([key])=>visit.checklist[key]).length;
     setView("plantDashboard");setBreadcrumb(`Anlagen › ${plant.master.name||"Unbenannte Anlage"} › Besuch`);
     appView.innerHTML=`<section class="page-header visit-mode-header"><div><p class="eyebrow">Besuchsmodus</p><h1>${esc(plant.master.name||"Unbenannte Anlage")}</h1><p class="subtitle">${visit.modeStatus==="completed"?"Besuch abgeschlossen":`Gestartet ${formatDateTime(visit.startedAt)}`}</p></div><div class="visit-header-actions"><button class="button secondary" id="leaveVisit" type="button">Zur Anlagenakte</button><button class="button primary" id="finishVisit" type="button">${visit.modeStatus==="completed"?"Besuch wieder öffnen":"Besuch beenden"}</button></div></section>
     <section class="visit-overview"><article><span>Fortschritt</span><strong>${done}/${VISIT_CHECKLIST.length}</strong><div class="visit-progress large"><span style="width:${Math.round(done/VISIT_CHECKLIST.length*100)}%"></span></div></article><article><span>Ansprechpartner</span><strong>${esc(visit.contact||"Nicht gewählt")}</strong></article><article><span>Beginn</span><strong>${formatDateTime(visit.startedAt||visit.start)}</strong></article></section>
-    <div class="visit-workspace">
+    <div class="visit-workspace" data-visit-id="${esc(visit.id)}">
+      <section class="visit-panel span-full"><div class="section-heading"><div><p class="eyebrow">Bedarfsermittlung</p><h2>Anlagenrundgang</h2><p class="form-note">Beobachtungen aufnehmen, ohne eine Ursache vorwegzunehmen. Nur tatsächlich geprüfte Bereiche bewerten.</p></div></div><div class="form-grid">${selectField("vw.status","Gesamteindruck beim Rundgang",visit.walkthrough.status,[["","Noch nicht beurteilt"],["normal","Unauffällig"],["attention","Auffälligkeiten"],["critical","Akute Störung / Havarie"],["limited","Nicht oder nur teilweise möglich"]])}<div class="span-2 check-grid">${VISIT_SYMPTOMS.map(([id,label])=>checkboxField(`vw.symptom.${id}`,label,visit.walkthrough.symptoms.includes(id))).join("")}</div>${field("vw.since","Seit wann besteht die Auffälligkeit?",visit.walkthrough.since)}<label class="field-label span-2">Bisherige Maßnahmen / Wirkung<textarea name="vw.measures">${esc(visit.walkthrough.measures)}</textarea></label><label class="field-label span-2">Beobachtungen / Hinweise<textarea name="vw.notes">${esc(visit.walkthrough.notes)}</textarea></label><p class="form-note span-2">Bei akuter Störung oder Havarie: zuständiges Betriebspersonal informieren, örtliche Sicherheitsvorgaben beachten. Keine automatische Dosierempfehlung.</p></div></section>
       <section class="visit-panel"><div class="section-heading"><div><p class="eyebrow">Rundgang</p><h2>Besuchscheckliste</h2></div></div><div class="visit-checklist">${VISIT_CHECKLIST.map(([key,label])=>`<label><input type="checkbox" data-check="${key}" ${visit.checklist[key]?"checked":""}><span>${label}</span></label>`).join("")}</div></section>
       <section class="visit-panel"><div class="section-heading"><div><p class="eyebrow">Messwerte</p><h2>Vor-Ort-Werte</h2></div></div><div class="form-grid visit-measurements">${field("vm.flow","Abwasserzufluss [m³/d]",visit.measurements.flow,"number")}${field("vm.pOut","Pges Ablauf [mg/l]",visit.measurements.pOut,"number")}${field("vm.nh4Out","NH₄-N Ablauf [mg/l]",visit.measurements.nh4Out,"number")}${field("vm.cakeTs","Trockenrückstand entwässerter Schlamm (TRentw) [%]",visit.measurements.cakeTs,"number")}${field("vm.polymer","Flockungsmittel [kg WS/Mg TS]",visit.measurements.polymer,"number")}<label class="field-label">Weitere Messwerte<textarea name="vm.custom">${esc(visit.measurements.custom)}</textarea></label></div><button class="button secondary" id="saveMeasurements" type="button">Messwerte speichern</button></section>
       <section class="visit-panel span-full"><div class="section-heading"><div><p class="eyebrow">Besuchsbericht</p><h2>Strukturierte Dokumentation</h2><p class="form-note">Diese Angaben bilden den späteren OneNote-Ersatz und bleiben auswertbar.</p></div></div><div class="form-grid">
@@ -3582,9 +3607,29 @@ function showVisitMode(visitId=null){
       <section class="visit-panel span-full"><div class="section-heading"><div><p class="eyebrow">Heute aufgefallen</p><h2>Auffälligkeiten und Aufgaben</h2></div></div><form id="findingForm" class="finding-entry"><select name="severity"><option value="info">Hinweis</option><option value="warning">Beobachten</option><option value="critical">Handlungsbedarf</option><option value="task">Aufgabe</option></select><input name="text" required placeholder="Beobachtung oder Aufgabe eintragen"><button class="button primary" type="submit">Hinzufügen</button></form><div class="finding-list">${visit.findings.length?visit.findings.map(f=>`<article class="finding-item ${esc(f.severity)}"><div><span>${f.severity==="critical"?"Handlungsbedarf":f.severity==="warning"?"Beobachten":f.severity==="task"?"Aufgabe":"Hinweis"}</span><p>${esc(f.text)}</p><small>${formatDateTime(f.createdAt)}</small></div><button type="button" data-remove-finding="${f.id}" aria-label="Eintrag löschen">×</button></article>`).join(""):`<p class="muted-small">Noch keine Auffälligkeiten dokumentiert.</p>`}</div></section>
       <section class="visit-panel span-full"><div class="section-heading"><div><p class="eyebrow">Fotos</p><h2>Fotodokumentation</h2></div><label class="button secondary file-label-inline">Fotos hinzufügen<input id="visitPhotoInput" type="file" accept="image/*" capture="environment" multiple></label></div><p class="muted-small">Fotos werden ausschließlich lokal in dieser App gespeichert. Maximal 6 Fotos pro Besuch.</p><div class="visit-photo-grid">${visit.photos.length?visit.photos.map(ph=>`<figure><img src="${ph.dataUrl}" alt="Besuchsfoto"><figcaption>${esc(ph.name||"Foto")}<button type="button" data-remove-photo="${ph.id}">Löschen</button></figcaption></figure>`).join(""):`<div class="empty-panel compact"><p>Noch keine Fotos hinterlegt.</p></div>`}</div></section>
       <section class="visit-panel span-full"><div class="section-heading"><div><p class="eyebrow">Zusammenfassung</p><h2>Besuchsnotiz</h2></div></div><textarea id="visitSummary" rows="6" placeholder="Gespräch, Empfehlungen, nächste Schritte …">${esc(visit.summary||visit.notes||"")}</textarea><button class="button secondary" id="saveVisitSummary" type="button">Notiz speichern</button></section>
-    </div>`;
+    </div><p id="visitDraftStatus" role="status" aria-live="polite" class="form-note">Eingaben werden lokal zwischengespeichert.</p>`;
     enableDecimalInputs(appView);
-    $("#leaveVisit").onclick=showPlantDashboard;
+    const workspace=appView.querySelector(".visit-workspace");
+    const status=appView.querySelector("#visitDraftStatus");
+    let failed=false;
+    const saveDraft=()=>{
+      if(!workspace.isConnected)return true;
+      for(const key of ["flow","pOut","nh4Out","cakeTs","polymer","custom"]){const el=workspace.querySelector(`[name="vm.${key}"]`);if(el)visit.measurements[key]=el.value;}
+      for(const key of ["initialSituation","workPerformed","chemistryChanges","settingChanges","result","recommendation","nextSteps"]){const el=workspace.querySelector(`[name="vr.${key}"]`);if(el)visit[key]=el.value;}
+      for(const key of ["beforeProduct","afterProduct","beforeDose","afterDose","beforeCost","afterCost","beforeQuality","afterQuality"]){const el=workspace.querySelector(`[name="vc.${key}"]`);if(el)visit.comparison[key]=el.value;}
+      for(const key of ["status","since","measures","notes"]){const el=workspace.querySelector(`[name="vw.${key}"]`);if(el)visit.walkthrough[key]=el.value;}
+      visit.walkthrough.symptoms=VISIT_SYMPTOMS.filter(([id])=>workspace.querySelector(`[name="vw.symptom.${id}"]`)?.checked).map(([id])=>id);
+      visit.summary=workspace.querySelector("#visitSummary")?.value??visit.summary;visit.notes=visit.summary;
+      failed=!persist({quiet:true,refreshSelector:false});
+      status.textContent=failed?"Nicht gespeichert – bitte freien Speicher prüfen. Eingaben bleiben bis zum erfolgreichen Speichern geöffnet.":"Lokal gespeichert";
+      status.classList.toggle("warning",failed);
+      return !failed;
+    };
+    const isDraftField=el=>el?.matches?.("[name^=\x27vm.\x27],[name^=\x27vr.\x27],[name^=\x27vc.\x27],[name^=\x27vw.\x27],#visitSummary");
+    workspace.addEventListener("input",event=>{if(isDraftField(event.target))saveDraft();});
+    workspace.addEventListener("change",event=>{if(isDraftField(event.target))saveDraft();});
+    visitDraftGuard=()=>!workspace.isConnected||!failed||saveDraft();
+    $("#leaveVisit").onclick=()=>showPlantDashboard("overview");
     $("#finishVisit").onclick=()=>{const wasDone=visit.status==="done";visit.modeStatus=visit.modeStatus==="completed"?"active":"completed";visit.status=visit.modeStatus==="completed"?"done":"planned";visit.completedAt=visit.modeStatus==="completed"?new Date().toISOString():"";if(!persist())return;render();if(visit.status==="done"&&!wasDone)showCompletionFollowUpDialog({plant,sourceType:"visit",source:visit});};
     $$('[data-check]').forEach(el=>el.onchange=()=>{visit.checklist[el.dataset.check]=el.checked;persist();render();});
     $("#saveMeasurements").onclick=()=>{for(const key of ["flow","pOut","nh4Out","cakeTs","polymer","custom"]){const el=appView.querySelector(`[name="vm.${key}"]`);visit.measurements[key]=el?.value||"";}visit.checklist.measurements=true;if(persist())render();};
@@ -3653,11 +3698,11 @@ function openPlantActions(plant){return (plant.actions||[]).filter(a=>a.status!=
 function renderTodayCockpit(plant){
   const primary=plant.contacts?.[0];
   const visits=[...(plant.visits||[])];
-  const last=visits.filter(v=>v.modeStatus==="completed"||v.status==="done").sort((a,b)=>String(b.completedAt||b.start||b.startedAt||"").localeCompare(String(a.completedAt||a.start||a.startedAt||"")))[0];
+  const last=visits.filter(v=>(v.appointmentType||"visit")==="visit"&&(v.modeStatus==="completed"||v.status==="done")).sort((a,b)=>String(b.completedAt||b.start||b.startedAt||"").localeCompare(String(a.completedAt||a.start||a.startedAt||"")))[0];
   const actions=openPlantActions(plant);
   const diagnostics=plantDiagnostics(plant);
   return `<section class="today-cockpit">
-    <div class="section-heading"><div><p class="eyebrow">Einsatzcockpit</p><h2>Heute beim Kunden</h2></div><button class="button visit-start" id="startVisitCockpit" type="button">▶ Besuch starten</button></div>
+    <div class="section-heading"><div><p class="eyebrow">Einsatzcockpit</p><h2>Heute beim Kunden</h2></div><button class="button visit-start" id="startVisitCockpit" type="button">${activeFieldVisit(plant)?"Besuch fortsetzen":"Besuch starten"}</button></div>
     <div class="today-grid">
       <article class="today-card"><span>Ansprechpartner</span><strong>${esc(primary?.name||"Nicht hinterlegt")}</strong><small>${esc(primary?.role||"")}</small><div class="today-links">${primary?.mobile||primary?.phone?`<a href="tel:${esc(primary.mobile||primary.phone)}">Anrufen</a>`:""}${primary?.email?`<a href="mailto:${esc(primary.email)}">E-Mail</a>`:""}</div></article>
       <article class="today-card"><span>Letzter Besuch</span><strong>${last?formatDateTime(last.completedAt||last.start):"Noch kein Besuch"}</strong><small>${last?esc(String(last.summary||last.result||last.purpose||"Dokumentation vorhanden").slice(0,220)):""}</small><button type="button" class="button secondary compact" data-jump-page="visits">Historie öffnen</button></article>
@@ -3854,7 +3899,7 @@ function plantHeader(plant){
   return `<section class="plant-hero plant-shell-header">
     <div><p class="eyebrow">Digitale Anlagenakte</p><h1>${esc(plant.master.name||"Unbenannte Anlage")}</h1>
     <p class="subtitle">${[plant.operator?.name,plant.master.internalNumber,type,plant.master.capacityPE?`${fmtInteger(plant.master.capacityPE)} EW Ausbaugröße`:"",plant.master.actualPE?`${fmtInteger(plant.master.actualPE)} EW Belastung`:""].filter(Boolean).map(esc).join(" · ")}</p></div>
-    <div class="hero-actions"><button class="button primary visit-start" id="startVisit" type="button">Besuch starten</button>${phone?telLink(phone):""}${email?mailLink(email):""}<button class="button secondary" id="openNavigation" type="button">Route starten</button><button class="button secondary" id="editPlant" type="button">Bearbeiten</button></div>
+    <div class="hero-actions"><button class="button primary visit-start" id="startVisit" type="button">${activeFieldVisit(plant)?"Besuch fortsetzen":"Besuch starten"}</button>${phone?telLink(phone):""}${email?mailLink(email):""}<button class="button secondary" id="openNavigation" type="button">Route starten</button><button class="button secondary" id="editPlant" type="button">Bearbeiten</button></div>
   </section>`;
 }
 function plantPageNavigation(active){
@@ -4399,6 +4444,7 @@ function showPlantDashboard(page){
   $("#editDewatering")?.addEventListener("click",showDewateringForm);$("#editDosing")?.addEventListener("click",showDosingForm);$("#editTanks")?.addEventListener("click",showTankForm);
   $("#editParameters")?.addEventListener("click",()=>showPlantForm(plant.id));
   $("#addVisit")?.addEventListener("click",()=>showVisitForm());
+  $("#startVisitMain")?.addEventListener("click",()=>showVisitMode());
   $("#quickActionForm")?.addEventListener("submit",e=>{e.preventDefault();const fd=new FormData(e.currentTarget),title=String(fd.get("title")||"").trim();if(!title)return;plant.actions=[...(plant.actions||[]),{id:makeId(),title,status:"open",priority:fd.get("priority")||"normal",dueDate:fd.get("dueDate")||"",component:"",sourceVisitId:"",createdAt:new Date().toISOString(),completedAt:"",autoGenerated:false,followUpType:"",followUpSourceId:"",taskType:fd.get("taskType")||"general",contactName:fd.get("contactName")||""}];if(savePlants())showPlantDashboard("tasks");});
   $$(`[data-toggle-action]`).forEach(b=>b.onclick=()=>{const a=(plant.actions||[]).find(x=>x.id===b.dataset.toggleAction);if(!a)return;const wasDone=a.status==="done";a.status=a.status==="done"?"open":"done";a.completedAt=a.status==="done"?new Date().toISOString():"";if(wasDone)a.completionOutcome="";if(!savePlants())return;showPlantDashboard("tasks");if(a.status==="done"&&!wasDone)showCompletionFollowUpDialog({plant,sourceType:"task",source:a});});
   $$(`[data-delete-action]`).forEach(b=>b.onclick=()=>{if(!confirm("Aufgabe wirklich löschen?"))return;plant.actions=(plant.actions||[]).filter(a=>a.id!==b.dataset.deleteAction);if(savePlants())showPlantDashboard("tasks");});
