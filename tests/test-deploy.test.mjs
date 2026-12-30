@@ -30,5 +30,37 @@ test('pilot has its own PWA identity and manually gated Pages deployment',async(
   assert.doesNotMatch(workflow,/\n  push:/);
   assert.match(workflow,/github\.repository == 'mikeindia1982\/plantai-test'/);
   assert.match(workflow,/PLANTAI_ISOLATION_CONFIRMED/);
-  assert.match(workflow,/test\.origin===prod\.origin/);
+  assert.match(workflow,/inputs\.deploy && \(inputs\.confirm_test_only \|\| vars\.PLANTAI_ISOLATION_CONFIRMED == 'true'\)/);
+  assert.match(workflow,/confirm_test_only:\s*\n[^\n]*\n\s*type: boolean\s*\n\s*default: false/);
+  assert.match(workflow,/verifyTestDeployment\(/);
+  assert.match(workflow,/needs: build/);
+  assert.ok(workflow.indexOf('Verify explicitly authorized test destination')<workflow.indexOf('actions/deploy-pages@'));
+  assert.match(await read('scripts/verify-test-deployment.mjs'),/test\.origin===prod\.origin/);
+});
+
+
+import {verifyTestDeployment,PILOT_URL} from '../scripts/verify-test-deployment.mjs';
+
+test('R29 explicitly confirmed test-only mode accepts only designated HTTPS site',()=>{
+  assert.equal(verifyTestDeployment({actualUrl:PILOT_URL,testOnlyConfirmed:true}),'test-only');
+  assert.equal(verifyTestDeployment({actualUrl:PILOT_URL.slice(0,-1),testOnlyConfirmed:true}),'test-only');
+  for(const actualUrl of ['http://mikeindia1982.github.io/plantai-test/','https://mikeindia1982.github.io/other/','https://another.github.io/plantai-test/','https://mikeindia1982.github.io/plantai-test/?unsafe=1']){
+    assert.throws(()=>verifyTestDeployment({actualUrl,testOnlyConfirmed:true}));
+  }
+});
+
+test('R29 refuses missing confirmation, conflicting settings and configured production on pilot origin',()=>{
+  assert.throws(()=>verifyTestDeployment({actualUrl:PILOT_URL}));
+  assert.throws(()=>verifyTestDeployment({actualUrl:PILOT_URL,testOnlyConfirmed:true,productionOrigin:'https://mikeindia1982.github.io/production/'}));
+  assert.throws(()=>verifyTestDeployment({actualUrl:PILOT_URL,testOnlyConfirmed:true,testOrigin:'https://wrong.example.org'}));
+  assert.throws(()=>verifyTestDeployment({actualUrl:PILOT_URL,testOnlyConfirmed:'true'}));
+});
+
+test('R29 preserves the independent separate-origin release guard',()=>{
+  const base={actualUrl:PILOT_URL,testOrigin:PILOT_URL,productionOrigin:'https://production.example.org',isolationConfirmed:true};
+  assert.equal(verifyTestDeployment(base),'separate-origin');
+  assert.throws(()=>verifyTestDeployment({...base,productionOrigin:'https://mikeindia1982.github.io/production/'}));
+  assert.throws(()=>verifyTestDeployment({...base,productionOrigin:''}));
+  assert.throws(()=>verifyTestDeployment({...base,isolationConfirmed:false}));
+  assert.throws(()=>verifyTestDeployment({...base,actualUrl:'https://wrong.example.org'}));
 });
