@@ -12,7 +12,7 @@ import {backupReviewMarkup,mountBackupReview} from "./components/backup-review.j
 import {renderProductImage,isChemicalProduct} from "./components/product-image.js";
 import {defaultFlowSchema,normalizeFlowSchema} from "./process/flow-schema.js";
 import {renderPlantRecordSections} from "./plant-record.js?v=0.12.1-r4";
-import * as requestModule from "./product-requests.js";
+import * as requestModule from "./product-requests.js?v=0.12.1-r25-offer-requests";
 import {renderTenderRadarPage,getTenderUnreadCount} from "./tenders/tender-radar-ui.js";
 import {tenderScanService} from "./tenders/services/tender-scan-service.js";
 
