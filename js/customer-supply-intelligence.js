@@ -1,5 +1,6 @@
+import {SUPPLY_DEFAULTS,normalizeSupply,calculateSupply,eligibleDeliveries,localDay} from './supply-forecast-core.js';
 (() => {
-  const BUILD='0.11.0-alpha.56-commercial1';
+  const BUILD='0.12.1-r27-supply-forecast';
   const STORE_KEY='abwasser-commercial-intelligence-v01';
   const PLANTS_KEY='abwasser-plants-v07';
   const ACTIVE_PLANT_KEY='abwasser-active-plant-v07';
@@ -20,14 +21,14 @@
   };
   const POTENTIAL={low:'Niedrig',medium:'Mittel',high:'Hoch',strategic:'Strategisch'};
   const DEFAULT_CUSTOMER={status:'unclassified',potential:'medium',statusSince:'',reason:'',competitor:''};
-  const DEFAULT_SUPPLY={doseUnit:'lh',currentDose:'',doseDate:'',operatingHoursPerDay:'24',currentStock:'',stockUnit:'l',stockDate:'',minimumStock:'',leadDays:'5',safetyDays:'3',typicalOrderQuantity:'',densityOverrideKgL:'',updatedAt:''};
+  const DEFAULT_SUPPLY=SUPPLY_DEFAULTS;
 
   let scheduled=false;
   let startupRetry=null;
 
   const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const num=value=>{const normalized=String(value??'').trim().replace(',','.');if(!normalized)return null;const parsed=Number(normalized);return Number.isFinite(parsed)?parsed:null};
-  const isoToday=()=>new Date().toISOString().slice(0,10);
+  const isoToday=()=>localDay();
   const formatDate=value=>{const date=new Date(`${value}T12:00:00`);return Number.isNaN(date.getTime())?'–':date.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'})};
   const formatNumber=(value,digits=1)=>Number.isFinite(value)?value.toLocaleString('de-DE',{maximumFractionDigits:digits,minimumFractionDigits:digits}):'–';
   const addDays=(date,days)=>{const copy=new Date(date);copy.setDate(copy.getDate()+Math.max(0,Math.ceil(days)));return copy};
@@ -35,48 +36,41 @@
 
   function readPlants(){try{const value=JSON.parse(localStorage.getItem(PLANTS_KEY)||'[]');return Array.isArray(value)?value:[]}catch{return []}}
   function readStore(){try{const value=JSON.parse(localStorage.getItem(STORE_KEY)||'{}');return value&&typeof value==='object'?{version:1,plants:{},...value,plants:value.plants&&typeof value.plants==='object'?value.plants:{}}:{version:1,plants:{}}}catch{return {version:1,plants:{}}}}
-  function writeStore(store){localStorage.setItem(STORE_KEY,JSON.stringify({...store,version:1,updatedAt:new Date().toISOString()}));window.dispatchEvent(new CustomEvent('abwasser:commercial-intelligence-changed'));queue()}
+  function writeStore(store){const previous=localStorage.getItem(STORE_KEY);if(previous!==null){const parsed=JSON.parse(previous);if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)||parsed.plants&&typeof parsed.plants!=='object')throw Error('Ungültiger Bestandsdatensatz');}const payload=JSON.stringify({...store,version:1,updatedAt:new Date().toISOString()});localStorage.setItem(STORE_KEY,payload);if(localStorage.getItem(STORE_KEY)!==payload)throw Error('Speicherprüfung fehlgeschlagen');window.dispatchEvent(new CustomEvent('abwasser:commercial-intelligence-changed'));queue()}
   function activePlant(){const id=localStorage.getItem(ACTIVE_PLANT_KEY)||'';return readPlants().find(plant=>String(plant?.id||'')===String(id))||null}
   function plantData(store,plantId){const raw=store.plants?.[plantId]||{};return {customer:{...DEFAULT_CUSTOMER,...(raw.customer||{})},supplies:raw.supplies&&typeof raw.supplies==='object'?raw.supplies:{}}}
   function supplyKey(dosing,index){return dosing?.id?String(dosing.id):`index:${index}`}
-  function supplyRecord(store,plant,dosing,index){const data=plantData(store,plant.id),key=supplyKey(dosing,index),fallback=`index:${index}`,raw=data.supplies[key]||data.supplies[fallback]||{};return {key,state:{...DEFAULT_SUPPLY,...raw}}}
+  function supplyRecord(store,plant,dosing,index){const data=plantData(store,plant.id),key=supplyKey(dosing,index),fallback=`index:${index}`,legacy=data.supplies[fallback],raw=data.supplies[key]||legacy||{};return {key,state:normalizeSupply(data.supplies[key]?raw:{...raw,confirmed:false})}}
   function saveCustomer(plantId,patch){const store=readStore(),current=plantData(store,plantId),next={...current.customer,...patch};if(next.status!==current.customer.status&&!patch.statusSince)next.statusSince=isoToday();store.plants[plantId]={...(store.plants[plantId]||{}),customer:next,supplies:current.supplies};writeStore(store)}
-  function saveSupply(plant,dosing,index,patch){const store=readStore(),current=plantData(store,plant.id),{key,state}=supplyRecord(store,plant,dosing,index),next={...state,...patch,updatedAt:new Date().toISOString()};if(next.currentDose&&!next.doseDate)next.doseDate=isoToday();if(next.currentStock&&!next.stockDate)next.stockDate=isoToday();const supplies={...current.supplies,[key]:next},fallback=`index:${index}`;if(key!==fallback)delete supplies[fallback];store.plants[plant.id]={...(store.plants[plant.id]||{}),customer:current.customer,supplies};writeStore(store)}
+  function saveSupply(plant,dosing,index,patch){const store=readStore(),current=plantData(store,plant.id),{key,state}=supplyRecord(store,plant,dosing,index),next=normalizeSupply({...state,...patch,updatedAt:new Date().toISOString()});const supplies={...current.supplies,[key]:next};store.plants[plant.id]={...(store.plants[plant.id]||{}),customer:current.customer,supplies};writeStore(store)}
 
-  function dailyConsumption(plant,dosing,supply){
-    const dose=num(supply.currentDose);
-    if(!(dose>0))return {value:null,unit:supply.stockUnit||'l',reason:'Aktuelle Dosiermenge fehlt'};
-    const hours=Math.min(24,Math.max(0,num(supply.operatingHoursPerDay)??24));
-    const density=num(supply.densityOverrideKgL)??num(dosing?.densityKgL);
-    let liters=null,kg=null,reason='';
-    if(supply.doseUnit==='lh')liters=dose*hours;
-    else if(supply.doseUnit==='ld')liters=dose;
-    else if(supply.doseUnit==='mlm3'){const flow=num(plant?.parameters?.flow);if(!(flow>0))reason='Volumenstrom der Anlage fehlt';else liters=dose*flow/1000}
-    else if(supply.doseUnit==='kgd')kg=dose;
-    if(liters!==null&&density>0)kg=liters*density;
-    if(kg!==null&&liters===null&&density>0)liters=kg/density;
-    const stockUnit=supply.stockUnit==='kg'?'kg':'l',value=stockUnit==='kg'?kg:liters;
-    if(value===null&&!reason)reason='Für die Umrechnung wird die Dichte benötigt';
-    return {value,unit:stockUnit,liters,kg,density,reason};
+  function readOffers(){try{const list=JSON.parse(localStorage.getItem('vta-sales-offers-v01')||'[]');return Array.isArray(list)?list:[]}catch{return []}}
+  function conflictFor(plant,dosing,index,supply,store){
+    if(!supply.confirmed)return false;
+    return (plant.dosingSystems||[]).some((other,i)=>{
+      if(i===index||other.status&&other.status!=='active')return false;
+      const r=supplyRecord(store,plant,other,i).state;
+      return r.confirmed&&((supply.tankId&&supply.tankId===r.tankId)||supply.deliveryIds.some(id=>r.deliveryIds.includes(id)));
+    });
   }
-  function calculateForecast(plant,dosing,supply){
-    const daily=dailyConsumption(plant,dosing,supply),stock=num(supply.currentStock),minimum=Math.max(0,num(supply.minimumStock)??0),lead=Math.max(0,num(supply.leadDays)??0),safety=Math.max(0,num(supply.safetyDays)??0),today=isoToday(),elapsed=supply.stockDate?dayDiff(supply.stockDate,today):0;
-    const estimatedStock=stock!==null&&daily.value!==null?Math.max(0,stock-(daily.value*elapsed)):stock;
-    const reorderLevel=daily.value!==null?minimum+daily.value*(lead+safety):null;
-    const daysToReorder=estimatedStock!==null&&daily.value>0&&reorderLevel!==null?(estimatedStock-reorderLevel)/daily.value:null;
-    const daysToEmpty=estimatedStock!==null&&daily.value>0?estimatedStock/daily.value:null;
-    let level='gray',label='Prognose unvollständig';
-    if(daily.value!==null&&estimatedStock!==null){if(estimatedStock<=0){level='red';label='Bestand rechnerisch aufgebraucht'}else if(daysToReorder<=0){level='red';label='Bestellpunkt erreicht'}else if(daysToReorder<=3){level='orange';label='Bestellung sehr zeitnah'}else if(daysToReorder<=10){level='yellow';label='Bestellung vorbereiten'}else{level='green';label='Versorgung im Plan'}}
-    return {...daily,stock,estimatedStock,minimum,lead,safety,reorderLevel,daysToReorder,daysToEmpty,level,label,orderDate:daysToReorder!==null?addDays(new Date(),daysToReorder):null,emptyDate:daysToEmpty!==null?addDays(new Date(),daysToEmpty):null,elapsed};
+  function calculateForecast(plant,dosing,supply,options={}){
+    return calculateSupply(plant,dosing,supply,{deliveries:eligibleDeliveries(plant,dosing,readOffers()),...options});
   }
-  function forecastDetail(forecast){if(forecast.value===null)return forecast.reason||'Dosierdaten ergänzen';if(forecast.estimatedStock===null)return `Verbrauch ca. ${formatNumber(forecast.value)} ${forecast.unit}/d · aktuellen Bestand ergänzen`;if(forecast.daysToReorder<=0){const overdue=Math.max(0,Math.ceil(Math.abs(forecast.daysToReorder)));return `${formatNumber(forecast.estimatedStock)} ${forecast.unit} geschätzt · Bestellpunkt ${overdue?`seit ca. ${overdue} Tagen überschritten`:'erreicht'}`}return `${formatNumber(forecast.estimatedStock)} ${forecast.unit} geschätzt · Bestellung in ca. ${Math.ceil(forecast.daysToReorder)} Tagen · leer in ca. ${Math.ceil(forecast.daysToEmpty)} Tagen`}
-
+  function forecastDetail(f){
+    if(f.errors.length)return f.errors.join(' · ');
+    const details=[];
+    if(f.value!==null)details.push('Verbrauch ca. '+formatNumber(f.value)+' '+f.unit+'/d');
+    if(f.estimatedStock!==null)details.push('Bestand ca. '+formatNumber(f.estimatedStock)+' '+f.unit);
+    if(f.daysToReorder!==null)details.push(f.daysToReorder<=0?'Bestellpunkt erreicht':'Bestellung bis ca. '+formatDate(f.orderDate));
+    return [...details,...f.warnings].join(' · ');
+  }
   function alerts(){
+    if(localStorage.getItem('vta-workspace-mode-v01')==='demo')return [];
     const store=readStore(),result=[];
     for(const plant of readPlants()){
       const customer=plantData(store,plant.id).customer;
       if(customer.status==='at-risk')result.push({id:`risk:${plant.id}`,plantId:plant.id,severity:'orange',kind:'customer',title:`${plant.master?.name||'Kläranlage'} · Kunde gefährdet`,detail:customer.reason||'Kundenbeziehung und nächste Vertriebsaktivität prüfen.'});
-      (plant.dosingSystems||[]).forEach((dosing,index)=>{const supply=supplyRecord(store,plant,dosing,index).state,forecast=calculateForecast(plant,dosing,supply);if(!['red','orange','yellow'].includes(forecast.level))return;result.push({id:`supply:${plant.id}:${supplyKey(dosing,index)}`,plantId:plant.id,severity:forecast.level,kind:'supply',title:`${plant.master?.name||'Kläranlage'} · ${dosing.productName||dosing.name||`Dosierstation ${index+1}`}`,detail:forecastDetail(forecast)})});
+      (plant.dosingSystems||[]).forEach((dosing,index)=>{const supply=supplyRecord(store,plant,dosing,index).state,forecast=calculateForecast(plant,dosing,supply,{conflict:conflictFor(plant,dosing,index,supply,store)});if(!['red','orange','yellow'].includes(forecast.level))return;result.push({id:`supply:${plant.id}:${supplyKey(dosing,index)}`,plantId:plant.id,severity:forecast.level,kind:'supply',title:`${plant.master?.name||'Kläranlage'} · ${dosing.productName||dosing.name||`Dosierstation ${index+1}`}`,detail:forecastDetail(forecast)})});
     }
     const rank={red:4,orange:3,yellow:2,blue:1,gray:0};return result.sort((a,b)=>(rank[b.severity]||0)-(rank[a.severity]||0)||a.title.localeCompare(b.title,'de'));
   }
@@ -113,15 +107,76 @@
   }
   function applyPlantFilter(){const selected=localStorage.getItem(FILTER_KEY)||'all',query=document.querySelector('#plantListSearch')?.value.trim().toLowerCase()||'';let count=0;document.querySelectorAll('.plant-card,[data-plant-row]').forEach(card=>{const hidden=(selected!=='all'&&card.dataset.customerStatus!==selected)||(card.hasAttribute('data-plant-row')&&!card.dataset.search.includes(query));if(card.hidden!==hidden)card.hidden=hidden;if(!hidden)count++});const counter=document.querySelector('#plantListCount');if(counter){const text=`${count} ${count===1?'Anlage':'Anlagen'} angezeigt`;if(counter.textContent!==text)counter.textContent=text}const reset=document.querySelector('.plant-filter-reset');if(reset)reset.hidden=selected==='all'&&!query;document.querySelector('[data-commercial-filter]')?.classList.toggle('is-active',selected!=='all')}
 
-  function supplyEditorPreview(block,plant,dosing){const values={...DEFAULT_SUPPLY};block.querySelectorAll('[data-supply-field]').forEach(input=>values[input.dataset.supplyField]=input.value.trim());const forecast=calculateForecast(plant,dosing,values),preview=block.querySelector('[data-supply-preview]');if(!preview)return;preview.innerHTML=`<span class="forecast-chip ${forecast.level}">${esc(forecast.label)}</span> <span>${esc(forecastDetail(forecast))}</span>`}
-  function augmentDosingForm(){
-    const form=document.querySelector('#dosingForm'),plant=activePlant();if(!form||!plant)return;const sections=[...form.querySelectorAll('#standaloneDosingEditor > .form-section')],store=readStore();sections.forEach((section,index)=>{if(section.querySelector('[data-supply-editor]'))return;const dosing=plant.dosingSystems?.[index]||{},supply=supplyRecord(store,plant,dosing,index).state,block=document.createElement('div');block.className='supply-editor-block';block.dataset.supplyEditor=String(index);block.innerHTML=`<h3>Aktueller Betrieb & Bestelllogik</h3><p class="supply-editor-note">Die aktuelle Dosiermenge wird zur Verbrauchs- und Reichweitenprognose genutzt. Förderleistung der Pumpe und tatsächliche Dosierung bleiben getrennte Werte.</p><div class="commercial-grid"><label class="commercial-field">Aktuelle Dosierung<input data-supply-field="currentDose" inputmode="decimal" value="${esc(supply.currentDose)}"></label><label class="commercial-field">Einheit<select data-supply-field="doseUnit"><option value="lh" ${supply.doseUnit==='lh'?'selected':''}>l/h</option><option value="ld" ${supply.doseUnit==='ld'?'selected':''}>l/d</option><option value="mlm3" ${supply.doseUnit==='mlm3'?'selected':''}>ml/m³</option><option value="kgd" ${supply.doseUnit==='kgd'?'selected':''}>kg/d</option></select></label><label class="commercial-field">Stand Dosierung<input data-supply-field="doseDate" type="date" value="${esc(supply.doseDate)}"></label><label class="commercial-field">Betriebszeit [h/d]<input data-supply-field="operatingHoursPerDay" inputmode="decimal" value="${esc(supply.operatingHoursPerDay)}"></label><label class="commercial-field">Aktueller Bestand<input data-supply-field="currentStock" inputmode="decimal" value="${esc(supply.currentStock)}"></label><label class="commercial-field">Bestandseinheit<select data-supply-field="stockUnit"><option value="l" ${supply.stockUnit==='l'?'selected':''}>Liter</option><option value="kg" ${supply.stockUnit==='kg'?'selected':''}>kg</option></select></label><label class="commercial-field">Bestand erfasst am<input data-supply-field="stockDate" type="date" value="${esc(supply.stockDate)}"></label><label class="commercial-field">Mindestbestand<input data-supply-field="minimumStock" inputmode="decimal" value="${esc(supply.minimumStock)}"></label><label class="commercial-field">Lieferzeit [Tage]<input data-supply-field="leadDays" inputmode="decimal" value="${esc(supply.leadDays)}"></label><label class="commercial-field">Sicherheitsreserve [Tage]<input data-supply-field="safetyDays" inputmode="decimal" value="${esc(supply.safetyDays)}"></label><label class="commercial-field">Typische Bestellmenge<input data-supply-field="typicalOrderQuantity" inputmode="decimal" value="${esc(supply.typicalOrderQuantity)}"></label><label class="commercial-field">Dichte [kg/l] (optional)<input data-supply-field="densityOverrideKgL" inputmode="decimal" value="${esc(supply.densityOverrideKgL||dosing.densityKgL||'')}"></label></div><div class="supply-live-forecast" data-supply-preview></div>`;section.append(block);block.querySelectorAll('input,select').forEach(input=>input.addEventListener('input',()=>supplyEditorPreview(block,plant,{...dosing,productName:form.elements.namedItem(`d.${index}.productName`)?.value||dosing.productName||'',densityKgL:form.elements.namedItem(`d.${index}.densityKgL`)?.value||dosing.densityKgL||''})));supplyEditorPreview(block,plant,dosing)});
-    if(form.dataset.commercialSupplySubmit!==BUILD){form.dataset.commercialSupplySubmit=BUILD;form.addEventListener('submit',()=>{const currentPlant=activePlant();if(!currentPlant)return;[...form.querySelectorAll('[data-supply-editor]')].forEach(block=>{const index=Number(block.dataset.supplyEditor),dosing=currentPlant.dosingSystems?.[index]||{},patch={};block.querySelectorAll('[data-supply-field]').forEach(input=>patch[input.dataset.supplyField]=input.value.trim());saveSupply(currentPlant,dosing,index,patch)})},true)}
+  const opts=(values,selected)=>values.map(([key,label])=>'<option value="'+esc(key)+'"'+(selected===key?' selected':'')+'>'+esc(label)+'</option>').join('');
+  const input=(key,label,value,type='text')=>'<label class="commercial-field">'+esc(label)+'<input name="'+esc(key)+'" type="'+type+'" '+(type==='text'?'inputmode="decimal" ':'')+'value="'+esc(value??'')+'"></label>';
+  const select=(key,label,value,values)=>'<label class="commercial-field">'+esc(label)+'<select name="'+esc(key)+'">'+opts(values,value)+'</select></label>';
+  function forecastMetrics(f){
+    const metric=(label,value)=>'<div><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></div>';
+    const quantity=n=>Number.isFinite(n)?formatNumber(n)+' '+f.unit:'–';
+    return '<span class="forecast-chip '+f.level+'">'+esc(f.label)+'</span><div class="commercial-supply-metrics">'+
+      metric('Bestand heute (geschätzt)',quantity(f.estimatedStock))+metric('Bestellen bis ca.',f.orderDate?formatDate(f.orderDate):'–')+metric('Reichweite',f.daysToEmpty===null?'–':formatNumber(f.daysToEmpty)+' Tage')+
+      metric('Bestellpunkt',quantity(f.reorderLevel))+metric('Freier Platz zum Liefertermin',quantity(f.freeOnArrival))+metric('Typische Menge passt?',f.orderFits===null?'–':f.orderFits?'Rechnerisch ja':'Nein')+
+      '</div><p class="form-note">'+esc(forecastDetail(f))+'</p>'+(f.annual!==null&&!f.errors.length?'<p class="form-note">Jahresbedarf (Szenario): '+esc(quantity(f.annual))+'</p>':'');
   }
-
+  function supplyEditor(plant,dosing,index,supply,deliveries){
+    const s=normalizeSupply(supply);
+    const tanks=(plant.tankSystems||[]).filter(t=>!t.status||t.status==='active');
+    const flow=s.flowM3Day||plant.parameters?.flow||'';
+    const match=String(dosing.consumption||'').trim().match(/^(\d+(?:[.,]\d+)?)\s*(kg\/d|l\/d)$/i);
+    const dose=s.currentDose||(match?match[1]:'');
+    const unit=s.currentDose?s.doseUnit:match?(match[2].toLowerCase()==='kg/d'?'kgd':'ld'):s.doseUnit;
+    return '<details data-supply-details><summary>Verbrauch & Bestand erfassen</summary><form data-supply-form data-index="'+index+'"><p class="form-note">Vorbelegte Werte sind Angaben aus der Anlagenakte bzw. dem letzten Stand. Produkt: '+esc(dosing.productName||'Nicht hinterlegt')+'. Keine Pumpen-Nennleistung verwenden. Ein Lager nur einmal, mit dem gesamten Verbrauch, erfassen.</p><div class="commercial-grid">'+
+      select('consumptionMode','Verbrauchsbasis',s.consumptionMode,[['','Bitte wählen'],['measured','Gemessener mittlerer Tagesverbrauch'],['continuous','Kontinuierliche Dosierung (24 h/d)'],['demand','Bedarfsgerechte / zeitweise Dosierung']])+input('currentDose','Tatsächlicher Verbrauch / Dosierwert',dose)+select('doseUnit','Einheit',unit,[['kgd','kg/d'],['ld','L/d'],['lh','L/h'],['mlm3','ml/m³']])+input('doseDate','Stand Verbrauch',s.doseDate,'date')+
+      input('operatingHoursPerDay','Mittlere aktive Dosierzeit [h/d]',s.operatingHoursPerDay)+input('flowM3Day','Mittlerer Tagesdurchfluss [m³/d]',flow)+
+      select('tankId','Zugeordnetes Lager',s.tankId,[['','Separates / integriertes Lager'],...tanks.map(t=>[String(t.id),(t.name||'Tank')+' · '+(t.volume||'?')+' L Nennvolumen'])])+
+      select('stockUnit','Einheit Lager / Bestellmenge',s.stockUnit,[['l','Liter'],['kg','kg']])+input('capacity','Nutzbare Lagerkapazität (gewählte Einheit)',s.capacity)+
+      select('stockBasis','Bestandsangabe',s.stockBasis,[['amount','Menge in Lagereinheit'],['percent','Füllstand [% nutzbarer Kapazität]']])+input('currentStock','Gemessener Bestand / Füllstand',s.currentStock)+input('stockDate','Bestandsstichtag',s.stockDate,'date')+
+      input('minimumStock','Mindestbestand (Lagereinheit)',s.minimumStock)+input('leadDays','Lieferzeit [Tage]',s.leadDays)+input('safetyDays','Zusätzliche Sicherheitszeit [Tage]',s.safetyDays)+input('typicalOrderQuantity','Übliche Bestellmenge (Lagereinheit, optional)',s.typicalOrderQuantity)+
+      '</div><details><summary>Weitere Angaben (optional)</summary><div class="commercial-grid">'+input('densityOverrideKgL','Bestätigte Produktdichte [kg/L]',s.densityOverrideKgL||dosing.densityKgL||'')+input('operationDaysPerYear','Betriebstage pro Jahr',s.operationDaysPerYear)+'</div></details>'+
+      '<details><summary>Tatsächliche Lieferungen berücksichtigen</summary><p class="form-note">Nur ausdrücklich zugeordnete, bestätigte Lieferungen nach dem Bestandsstichtag. Gleichentags erfasste Lieferungen müssen bereits im gemessenen Bestand enthalten sein. Bei unklarer Reihenfolge Bestand neu messen.</p>'+
+      (deliveries.length?deliveries.map(d=>'<label class="check-field"><input type="checkbox" name="deliveryId" value="'+esc(d.id)+'"'+(s.deliveryIds.includes(d.id)?' checked':'')+'> '+esc(formatDate(d.date)+' · '+formatNumber(d.kg)+' kg · '+d.reference)+'</label>').join(''):'<p class="form-note">Keine eindeutig passenden dokumentierten Lieferungen vorhanden.</p>')+
+      s.deliveryIds.filter(id=>!deliveries.some(d=>d.id===id)).map(id=>'<label class="check-field"><input type="checkbox" name="deliveryId" value="'+esc(id)+'" checked> Nicht mehr verfügbare Lieferung – bitte Bestand abgleichen.</label>').join('')+
+      '</details><label class="check-field"><input name="confirmed" type="checkbox"> Ich bestätige Produkt, Verbrauch, Bestand, Kapazität und Lieferannahmen. Nicht erfasste Lieferungen/Entnahmen sind berücksichtigt.</label><div class="supply-live-forecast" data-supply-preview></div><div class="commercial-form-actions"><button type="submit" class="button primary">Versorgungsdaten speichern</button></div><p role="status" data-supply-message></p></form></details>';
+  }
   function supplyWorkspace(){
-    const page=document.querySelector('.plant-page[data-current-page="sales"]'),plant=activePlant();if(!page||!plant)return;const store=readStore(),customer=plantData(store,plant.id).customer,items=(plant.dosingSystems||[]).map((dosing,index)=>{const supply=supplyRecord(store,plant,dosing,index).state;return {dosing,index,supply,forecast:calculateForecast(plant,dosing,supply)}}),signature=JSON.stringify([customer,...items.map(item=>[item.dosing.id,item.dosing.productName,item.supply])]);let section=page.querySelector('#commercialSupplySection');if(section?.dataset.signature===signature)return;if(section)section.remove();section=document.createElement('section');section.id='commercialSupplySection';section.className='commercial-supply-section';section.dataset.signature=signature;
-    section.innerHTML=`<div class="commercial-card-head"><div><p class="eyebrow">Verbrauch & Nachbestellung</p><h2>Versorgungsprognose</h2><p>Aktuelle Dosiermengen mit Bestand, Lieferzeit und Sicherheitsreserve verknüpfen.</p></div>${customerChip(customer)}</div>${items.length?`<div class="commercial-supply-list">${items.map(({dosing,index,forecast})=>`<article class="commercial-supply-card"><div class="commercial-supply-card-head"><div><h3>${esc(dosing.productName||dosing.name||`Dosierstation ${index+1}`)}</h3><p>${esc(dosing.name||'Dosiertechnik')} · ${forecast.value!==null?`Verbrauch ca. ${formatNumber(forecast.value)} ${esc(forecast.unit)}/d`:'Dosiermenge noch nicht vollständig'}</p></div><span class="forecast-chip ${forecast.level}">${esc(forecast.label)}</span></div><div class="commercial-supply-metrics"><div><span>Bestand heute</span><strong>${forecast.estimatedStock!==null?`${formatNumber(forecast.estimatedStock)} ${esc(forecast.unit)}`:'–'}</strong></div><div><span>Bestellung</span><strong>${forecast.orderDate?formatDate(forecast.orderDate.toISOString().slice(0,10)):'–'}</strong></div><div><span>Reichweite</span><strong>${forecast.daysToEmpty!==null?`${Math.max(0,Math.ceil(forecast.daysToEmpty))} Tage`:'–'}</strong></div></div><p class="form-note">${esc(forecastDetail(forecast))}</p></article>`).join('')}</div>`:'<div class="empty-panel compact"><p>Noch keine Dosierstation vorhanden. Lege zuerst die Dosiertechnik der Anlage an.</p></div>'}<div class="commercial-form-actions"><button type="button" class="button secondary" data-open-dose-editor>Dosierwerte & Bestelllogik bearbeiten</button></div>`;page.prepend(section);section.querySelector('[data-open-dose-editor]')?.addEventListener('click',openDosingEditor);
+    if(localStorage.getItem('vta-workspace-mode-v01')==='demo')return;
+    const page=document.querySelector('.plant-page[data-current-page="sales"]'),plant=activePlant();if(!page||!plant)return;
+    const store=readStore(),customer=plantData(store,plant.id).customer,offers=readOffers();
+    const items=(plant.dosingSystems||[]).map((dosing,index)=>{
+      const supply=supplyRecord(store,plant,dosing,index).state,deliveries=eligibleDeliveries(plant,dosing,offers);
+      const forecast=calculateForecast(plant,dosing,supply,{deliveries,conflict:conflictFor(plant,dosing,index,supply,store)});
+      return {dosing,index,supply,deliveries,forecast};
+    });
+    const signature=JSON.stringify([plant.id,isoToday(),customer,plant.tankSystems,plant.parameters?.flow,...items.map(i=>[i.dosing,i.supply,i.deliveries,i.forecast])]);
+    let section=page.querySelector('#commercialSupplySection');
+    if(section?.dataset.signature===signature)return;
+    // Do not discard an open dirty editor on an unrelated dashboard update.
+    if(section?.querySelector('[data-supply-form][data-dirty="true"]'))return;
+    if(section)section.remove();section=document.createElement('section');section.id='commercialSupplySection';section.className='commercial-supply-section';section.dataset.signature=signature;
+    section.innerHTML='<div class="commercial-card-head"><div><p class="eyebrow">Verbrauch & Nachbestellung</p><h2>Versorgungsprognose</h2><p>Bestelltermin aus dokumentierten Beständen, realem Verbrauch und Lieferzeit. Keine Live-Messung.</p></div>'+customerChip(customer)+'</div>'+
+    (items.length?'<div class="commercial-supply-list">'+items.map(({dosing,index,supply,deliveries,forecast})=>'<article class="commercial-supply-card"><h3>'+esc(dosing.productName||dosing.name||'Dosierstation '+(index+1))+'</h3><div data-supply-result>'+forecastMetrics(forecast)+'</div>'+supplyEditor(plant,dosing,index,supply,deliveries)+'</article>').join('')+'</div>':'<div class="empty-panel compact"><p>Noch keine Dosierstation vorhanden. Zuerst Dosiertechnik anlegen.</p></div>')+
+    '<div class="commercial-form-actions"><button type="button" class="button secondary" data-open-dose-editor>Dosiertechnik bearbeiten</button></div>';
+    page.prepend(section);section.querySelector('[data-open-dose-editor]')?.addEventListener('click',openDosingEditor);
+    section.querySelectorAll('[data-supply-form]').forEach(form=>{
+      const item=items[Number(form.dataset.index)];
+      const values=()=>{
+        const data=new FormData(form),raw=Object.fromEntries(data);
+        delete raw.deliveryId;
+        return normalizeSupply({...item.supply,...raw,schemaVersion:2,confirmed:data.has('confirmed'),productName:item.dosing.productName||'',deliveryIds:data.getAll('deliveryId')});
+      };
+      const preview=()=>{const v=values();form.querySelector('[data-supply-preview]').innerHTML=forecastMetrics(calculateForecast(plant,item.dosing,v,{deliveries:item.deliveries,conflict:conflictFor(plant,item.dosing,item.index,v,readStore())}));};
+      form.addEventListener('input',()=>{form.dataset.dirty='true';preview()});
+      form.addEventListener('change',()=>{form.dataset.dirty='true';preview()});
+      form.onsubmit=e=>{
+        e.preventDefault();const msg=form.querySelector('[data-supply-message]'),v=values();
+        if(!v.confirmed){msg.textContent='Bitte Eingaben ausdrücklich bestätigen.';return;}
+        const fresh=activePlant(),d=fresh?.dosingSystems?.find(d=>d.id===item.dosing.id);
+        if(!fresh||fresh.id!==plant.id||!d||d.productName!==item.dosing.productName){msg.textContent='Anlage oder Produkt hat sich geändert. Bitte neu öffnen.';return;}
+        const f=calculateForecast(fresh,d,v,{deliveries:eligibleDeliveries(fresh,d,readOffers()),conflict:conflictFor(fresh,d,item.index,v,readStore())});
+        if(f.errors.length){msg.textContent=f.errors.join(' · ');return;}
+        try{saveSupply(fresh,d,item.index,v);delete form.dataset.dirty;section.dataset.signature='';queue();}catch{msg.textContent='Speicherung fehlgeschlagen. Eingaben bleiben geöffnet.';}
+      };
+    });
   }
 
   function openDosingEditor(){localStorage.setItem(PLANT_PAGE_KEY,'technology');const select=document.querySelector('#activePlantSelect'),plant=activePlant();if(select&&plant&&[...select.options].some(option=>option.value===String(plant.id))){select.value=String(plant.id);select.dispatchEvent(new Event('change',{bubbles:true}));setTimeout(()=>document.querySelector('#editDosing')?.click(),60)}}
@@ -138,9 +193,9 @@
   function appReady(){const layout=document.querySelector('.app-layout'),gate=document.querySelector('#firebaseAuthGate');return Boolean(layout&&!layout.hasAttribute('inert')&&(!gate||gate.hidden))}
   function startupNotice(){if(sessionStorage.getItem(STARTUP_SESSION_KEY)==='1')return;if(!appReady()){clearTimeout(startupRetry);startupRetry=setTimeout(startupNotice,500);return}sessionStorage.setItem(STARTUP_SESSION_KEY,'1');const list=alerts();if(!list.length)return;const toast=document.createElement('aside');toast.className='commercial-startup-toast';toast.innerHTML=`<h2>${list.length} Vertriebs- und Bestellhinweis${list.length===1?'':'e'}</h2><p>${esc(list[0].title)} · ${esc(list[0].detail)}${list.length>1?` · +${list.length-1} weitere`:''}</p><div class="commercial-startup-actions"><button type="button" class="button secondary" data-open-commercial>Hinweise öffnen</button><button type="button" class="button secondary" data-close-commercial-start>Schließen</button></div>`;document.body.append(toast);toast.querySelector('[data-open-commercial]').addEventListener('click',()=>{toast.remove();toggleNotificationPanel()});toast.querySelector('[data-close-commercial-start]').addEventListener('click',()=>toast.remove())}
 
-  function reconcile(){installStyles();ensureBell();augmentPlantHeader();customerCard();augmentPlantList();augmentDosingForm();supplyWorkspace();dashboardAlerts()}
+  function reconcile(){installStyles();ensureBell();augmentPlantHeader();customerCard();augmentPlantList();supplyWorkspace();dashboardAlerts()}
   function queue(){if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;reconcile()})}
 
-  const root=document.querySelector('#mainContent')||document.body;new MutationObserver(queue).observe(root,{childList:true,subtree:true});window.addEventListener('storage',queue);window.addEventListener('pageshow',()=>{queue();startupNotice()});window.addEventListener('abwasser:commercial-intelligence-changed',queue);document.addEventListener('visibilitychange',()=>{if(!document.hidden)queue()});installStyles();queue();startupNotice();
+  const root=document.querySelector('#mainContent')||document.body;new MutationObserver(queue).observe(root,{childList:true,subtree:true});window.addEventListener('storage',queue);window.addEventListener('pageshow',()=>{queue();startupNotice()});window.addEventListener('abwasser:commercial-intelligence-changed',queue);window.addEventListener('vta:sales-offers-updated',queue);document.addEventListener('visibilitychange',()=>{if(!document.hidden)queue()});installStyles();queue();startupNotice();
   globalThis.AbwasserCommercialIntelligence=Object.freeze({build:BUILD,calculateForecast,alerts,applyPlantFilter,refresh:queue,storageKey:STORE_KEY});
 })();
