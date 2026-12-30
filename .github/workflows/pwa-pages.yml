@@ -5,7 +5,11 @@ on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: Deploy only after test isolation is confirmed
+        description: Publish the tested PWA to GitHub Pages
+        type: boolean
+        default: false
+      confirm_test_only:
+        description: Confirm entire Pages origin is test-only; no production app or data; synthetic data only
         type: boolean
         default: false
 
@@ -64,30 +68,39 @@ jobs:
           include-hidden-files: true
 
   deploy:
-    if: inputs.deploy && vars.PLANTAI_ISOLATION_CONFIRMED == 'true'
+    if: github.repository == 'mikeindia1982/plantai-test' && github.ref == 'refs/heads/test-deploy' && inputs.deploy && (inputs.confirm_test_only || vars.PLANTAI_ISOLATION_CONFIRMED == 'true')
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pages: write
       id-token: write
+    concurrency:
+      group: plantai-test-pages-release
+      cancel-in-progress: false
     environment:
       name: plantai-test
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - uses: actions/download-artifact@v4
         with:
           name: plantai-test-pwa
           path: _site
       - uses: actions/configure-pages@v5
         id: pages
-      - name: Verify configured origin is explicitly isolated
+      - name: Verify explicitly authorized test destination
         env:
           ACTUAL_URL: ${{ steps.pages.outputs.base_url }}
           TEST_ORIGIN: ${{ vars.PLANTAI_TEST_ORIGIN }}
           PRODUCTION_ORIGIN: ${{ vars.PLANTAI_PRODUCTION_ORIGIN }}
+          ISOLATION_CONFIRMED: ${{ vars.PLANTAI_ISOLATION_CONFIRMED }}
+          TEST_ONLY_CONFIRMED: ${{ inputs.confirm_test_only }}
         run: |
-          node -e "const [actual,test,prod]=[process.env.ACTUAL_URL,process.env.TEST_ORIGIN,process.env.PRODUCTION_ORIGIN].map(x=>new URL(x)); if(actual.protocol!=='https:' || test.protocol!=='https:' || prod.protocol!=='https:' || actual.origin!==test.origin || test.origin===prod.origin) throw Error('Separate HTTPS test origin not confirmed');"
+          node --input-type=module -e "import {verifyTestDeployment} from './scripts/verify-test-deployment.mjs'; console.log('Verified release policy:', verifyTestDeployment({actualUrl:process.env.ACTUAL_URL,testOrigin:process.env.TEST_ORIGIN,productionOrigin:process.env.PRODUCTION_ORIGIN,isolationConfirmed:process.env.ISOLATION_CONFIRMED==='true',testOnlyConfirmed:process.env.TEST_ONLY_CONFIRMED==='true'}));"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
