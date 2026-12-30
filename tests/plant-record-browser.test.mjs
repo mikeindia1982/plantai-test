@@ -196,6 +196,13 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     await evaluate(`document.querySelector('[data-primary-view="plants"]').click();document.querySelector('[data-open-plant]').click();document.querySelector('[data-plant-page="record"]').click()`);
     await sleep(300);
     assert.equal(await evaluate(`document.querySelectorAll('.record-disclosure').length`),10);
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.plant-nav-primary [data-plant-page]'),el=>el.dataset.plantPage)`),['overview','chemicals','technology','sales','visits']);
+    await evaluate(`document.querySelector('[data-plant-page="chemicals"]').click()`);await sleep(100);
+    assert.ok(await evaluate(`!!document.querySelector('#editDosing')&&!!document.querySelector('#editTanks')&&!document.querySelector('#editDewatering')`));
+    await evaluate(`document.querySelector('[data-plant-page="overview"]').click()`);await sleep(100);
+    assert.ok(await evaluate(`!!document.querySelector('.plant-quick-location')&&!!document.querySelector('[data-jump-page="visits"]')&&!!document.querySelector('[data-jump-page="tasks"]')`));
+    assert.ok(await evaluate(`document.querySelector('#openNavigation').closest('details')===null`));
+    await evaluate(`document.querySelector('[data-plant-page="record"]').click()`);
     assert.equal(await evaluate(`document.querySelectorAll('.plant-record input,.plant-record select,.plant-record textarea').length`),0);
     for(const [section,field,value] of [
       ['master','master.name','Test Anlage'],
