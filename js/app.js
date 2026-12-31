@@ -1,4 +1,5 @@
-import {mountCentralPlantMaster} from "./central-plant-master-ui.js";
+import {commitDirectMaster,readLocalMaster} from "./central-plant-master.js";
+import {mountCentralPlantMaster,mountMasterOverview} from "./central-plant-master-ui.js";
 import {mountPlantMigrationCheck} from "./plant-migration-ui.js";
 import {mountPlantCatalog} from "./plant-catalog-ui.js";
 import {applyCatalogPlan} from "./plant-catalog.js";
@@ -2032,7 +2033,7 @@ const plantListState={query:"",type:"all",sortKey:"",sortDirection:1};
 
 function showPlantImport(){
   setView("plants");setBreadcrumb("Anlagen importieren");
-  mountPlantImport(appView,{getPlants:()=>plants,commit:commitPlantImport,back:()=>showApplication("plants"),openCatalog:showPlantCatalog,downloadCatalog:downloadJson});
+  mountPlantImport(appView,{getPlants:()=>plants,commit:commitPlantImport,back:()=>showApplication("plants"),openCatalog:showPlantCatalog,downloadCatalog:downloadJson,commitMaster:!r44RuntimeTest?async records=>commitDirectMaster(await readLocalMaster(),records):null});
 }
 function catalogRuntimeAllowed(){return r44RuntimeTest&&r44Scope===STORAGE_TEST_SCOPE&&Boolean(plantRuntime);}
 function showPlantCatalog(){
@@ -2121,6 +2122,11 @@ function renderPlants(){
     </tr>`;
   }).join("")}</tbody></table><p id="plantListCount" class="plant-list-count" aria-live="polite">${plants.length} Anlagen</p></div>`:`<div class="empty-panel"><h2>Noch keine Anlage angelegt</h2><p>Lege die erste Anlagenakte mit Stammdaten, Betreiber und Ansprechpartner an.</p></div>`}</div>
   <section id="plantsMapPanel" class="plants-map-panel hidden"><p class="plant-map-scope">Karte: gewähltes Bundesland. Suche, Kundenstatus und Anlagentyp gelten für die Liste.</p><div id="plantsMapStatus" class="plants-map-status"></div><div id="plantsMap" class="plants-map" role="region" aria-label="Kartenübersicht der Anlagen"></div></section>`;
+  if(!r44RuntimeTest){
+    const central=document.createElement("section");central.className="plant-import-panel";central.id="centralMasterOverview";central.hidden=true;
+    $(".plant-grid").prepend(central);
+    mountMasterOverview(central,{openRecord:id=>{if(selectPlantForNavigation(id))showPlantDashboard("overview");else alert("Diese Akte ist im aktiven Arbeitsbereich nicht verfügbar.");}});
+  }
   $("#plantsListViewButton").onclick=showPlantsListView;
   $("#plantsMapViewButton").onclick=()=>{$(".plant-grid").classList.add("hidden");$(".plant-list-controls").hidden=true;$("#plantsMapPanel").classList.remove("hidden");$("#plantsMapViewButton").classList.add("active");$("#plantsMapViewButton").setAttribute("aria-pressed","true");$("#plantsListViewButton").classList.remove("active");$("#plantsListViewButton").setAttribute("aria-pressed","false");renderPlantsMap()};
   $("#createPlantTop").onclick=()=>showPlantForm();

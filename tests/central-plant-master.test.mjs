@@ -25,3 +25,17 @@ test("missing identity does not cause guessed merge; source selection is respect
   assert.equal(planLocalMaster([],[{scope:"production",plants:[a]},{scope:"demo",plants:[b]}]).rows.length,2);
   assert.equal(planLocalMaster([],[{scope:"production",plants:[a]},{scope:"demo",plants:[b]}],["demo"]).rows[0].refs[0].scope,"demo");
 });
+
+test("direct master imports only allowlisted fields, skips ambiguous identities, and is idempotent",async()=>{
+  const {planDirectMaster}=await import('../js/central-plant-master.js');
+  const a=p("a"),b=p("b","SKA Test","2000"),c=p("c","Ohne Ort");c.address.city="";
+  const result=planDirectMaster([], [a,a,b,c]);
+  assert.deepEqual(result.counts,{new:1,unchanged:1,conflict:1,invalid:1});
+  assert.deepEqual(result.rows[0].refs,[]);
+  assert.ok(!JSON.stringify(result.rows).includes("SECRET"));
+  assert.ok(!JSON.stringify(result.rows).includes("private"));
+  assert.equal(planDirectMaster(result.rows,[a]).counts.unchanged,1);
+  const linked=planLocalMaster(result.rows,[{scope:"production",plants:[a]}]);
+  assert.equal(linked.counts.linked,1);
+  assert.equal(linked.rows[0].id,result.rows[0].id);
+});

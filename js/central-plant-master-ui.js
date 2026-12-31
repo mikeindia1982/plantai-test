@@ -63,3 +63,31 @@ export function mountCentralPlantMaster(root,{back,openRecord,storage=localStora
   };
   toggle(true);read().then(v=>{snapshot=v;if(current()){status.textContent="Bereit. Bestehende Quellen können geprüft werden.";render();}}).catch(e=>{if(current())status.textContent=e.message;}).finally(()=>toggle(false));
 }
+
+// A paginated catalog immediately on the normal Anlagen page. Existing
+// workspace records remain separate; no fake editable accounts are created.
+export async function mountMasterOverview(root,{storage=localStorage,openRecord,read=readLocalMaster}){
+  let snapshot;
+  try{snapshot=await read();}catch(e){if(root.isConnected){root.hidden=false;root.textContent="Zentraler Anlagenstamm konnte nicht gelesen werden. Keine Daten wurden geändert.";}return;}
+  if(!root.isConnected||!snapshot.rows.length)return;
+  root.hidden=false;
+  root.innerHTML=`<h2>Zentraler Anlagenstamm</h2><p>Gemeinsame Stammdaten auf diesem Gerät. Nicht verknüpfte Anlagen haben noch keine persönliche Akte.</p><div class="form-grid"><label class="field-label">Zentrale Anlagen suchen<input type="search" data-master-search placeholder="Anlage, Betreiber, PLZ, Ort"></label><label class="field-label">Bundesland<select data-master-region><option value="all">Alle Bundesländer</option>${GERMAN_STATES.map(([v,l])=>`<option value="${v}">${esc(l)}</option>`).join("")}<option value="unknown">Nicht zugeordnet / Ausland</option></select></label></div><p data-master-count role="status"></p><div data-master-rows class="plant-import-rows"></div><div class="plant-import-pagination"><button data-master-prev type="button" class="button secondary">Zurück</button><span data-master-page></span><button data-master-next type="button" class="button secondary">Weiter</button></div>`;
+  const f=name=>root.querySelector("[data-master-"+name+"]");
+  const all=snapshot.rows.sort((a,b)=>a.master.name.localeCompare(b.master.name,"de",{numeric:true})),scope=storage.getItem("vta-workspace-mode-v01")==="demo"?"demo":"production";
+  let page=0;
+  function render(){
+    const query=f("search").value.trim().toLocaleLowerCase("de"),region=f("region").value;
+    const rows=all.filter(p=>(region==="all"||plantRegion(p)===region)&&[p.master.name,p.operator.name,p.address.postalCode,p.address.city].join(" ").toLocaleLowerCase("de").includes(query));
+    page=Math.max(0,Math.min(page,Math.ceil(rows.length/50)-1));
+    f("count").textContent=rows.length+" von "+all.length+" zentralen Anlagen";
+    f("rows").innerHTML=rows.slice(page*50,page*50+50).map(p=>{
+      const ref=p.refs.find(r=>r.scope===scope);
+      return `<article><details><summary><strong>${esc(p.master.name)}</strong> · ${esc([p.address.postalCode,p.address.city].filter(Boolean).join(" "))}</summary><p>${esc([p.address.street,p.address.postalCode,p.address.city,p.address.state,p.address.country].filter(Boolean).join(" · "))}</p><p>Betreiber: ${esc(p.operator.name||"–")} · Ausbaugröße: ${esc(p.master.capacityPE?p.master.capacityPE+" EW":"–")}</p></details>${ref?`<button data-master-open="${esc(ref.plantId)}" class="button secondary" type="button">Eigene Akte öffnen</button>`:"<small>Nur Stammdaten</small>"}</article>`;
+    }).join("")||"<p>Keine passenden zentralen Anlagen.</p>";
+    f("rows").querySelectorAll("[data-master-open]").forEach(b=>b.onclick=()=>openRecord(b.dataset.masterOpen));
+    f("page").textContent=rows.length?`${page*50+1}–${Math.min(rows.length,(page+1)*50)} / ${rows.length}`:"0";
+    f("prev").disabled=page===0;f("next").disabled=(page+1)*50>=rows.length;
+  }
+  f("search").oninput=f("region").onchange=()=>{page=0;render();};
+  f("prev").onclick=()=>{page--;render();};f("next").onclick=()=>{page++;render();};render();
+}

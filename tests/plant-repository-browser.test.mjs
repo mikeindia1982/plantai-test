@@ -417,3 +417,69 @@ test('shared master UI displays both workspaces but opens only an active-workspa
    assert.deepEqual(result,{visible:true,ids:['p'],opened:'p',exported:2,legacy:true});
  });
 });
+
+test('direct master stores 10000 spreadsheet rows under localStorage quota, persists after reload, and paginates ordinary overview',{skip:!endpoint,timeout:120000},async()=>{
+ await isolatedBrowser(async(evaluate,navigate,send,url)=>{
+  const result=await evaluate(`(async()=>{
+    const {readLocalMaster,commitDirectMaster}=await import('../../js/central-plant-master.js');
+    const {readPlantImportFile}=await import('../../js/plant-import-file.js');
+    const rows=Array.from({length:10000},(_,i)=>'Fiktive Anlage '+i+';12345;Musterort;Brandenburg');
+    const [sheet]=await readPlantImportFile(new File(['Name;PLZ;Ort;Bundesland\\n'+rows.join('\\n')],'synthetisch.csv'));
+    const plants=sheet.rows.slice(1).map(r=>({master:{name:r.values[0],type:'municipal',notes:'privat'},address:{postalCode:r.values[1],city:r.values[2],state:r.values[3],country:'Deutschland'},operator:{customerNumber:'privat'},contacts:[{name:'privat'}]}));
+    const key='abwasser-plants-v07',backup='abwasser-plants-backup-v087';
+    localStorage.setItem(key,JSON.stringify([{id:'original',master:{name:'Fiktive Originalakte'}}]));localStorage.setItem(backup,'[]');
+    const before=[localStorage.getItem(key),localStorage.getItem(backup)],original=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(k,v){if(k===key||k===backup)throw new DOMException('Synthetic quota','QuotaExceededError');return original.call(this,k,v);};
+    try{
+      const snapshot=await readLocalMaster(),saved=await commitDirectMaster(snapshot,plants);
+      const after=await readLocalMaster(),again=await commitDirectMaster(after,plants);
+      let stale=false;try{await commitDirectMaster(snapshot,plants);}catch{stale=true;}
+      return {added:saved.counts.new,count:after.rows.length,unchanged:again.counts.unchanged,private:JSON.stringify(after.rows).includes('privat'),legacy:JSON.stringify(before)===JSON.stringify([localStorage.getItem(key),localStorage.getItem(backup)]),stale};
+    }finally{Storage.prototype.setItem=original;}
+  })()`);
+  assert.deepEqual(result,{added:10000,count:10000,unchanged:10000,private:false,legacy:true,stale:true});
+  await navigate();
+  assert.equal(await evaluate("(async()=>{const {readLocalMaster}=await import('../../js/central-plant-master.js');return (await readLocalMaster()).rows.length})()"),10000);
+  await send('Page.navigate',{url:url.href});
+  const wait=async expression=>{for(let i=0;i<120;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,150));}throw Error('Missing UI '+expression);};
+  await wait("!!document.querySelector('[data-primary-view=plants]') && !!document.querySelector('#activePlantSelect option')");
+  await evaluate("document.querySelector('[data-primary-view=plants]').click()");
+  await wait("document.querySelector('#centralMasterOverview [data-master-count]')?.textContent.includes('10000 von 10000')");
+  assert.equal(await evaluate("document.querySelectorAll('#centralMasterOverview [data-master-rows] article').length"),50);
+  await evaluate("(()=>{const el=document.querySelector('[data-master-search]');el.value='Fiktive Anlage 9999';el.dispatchEvent(new Event('input',{bubbles:true}))})()");
+  assert.match(await evaluate("document.querySelector('[data-master-count]').textContent"),/^1 von 10000/);
+  assert.equal(await evaluate("document.querySelector('[data-master-rows] article').textContent.includes('Fiktive Anlage 9999')"),true);
+ });
+});
+
+test('normal spreadsheet import button saves 1411 central plants without legacy writes',{skip:!endpoint,timeout:120000},async()=>{
+ await isolatedBrowser(async(evaluate,navigate,send,url)=>{
+  await send('Page.navigate',{url:url.href});
+  const wait=async expression=>{for(let i=0;i<200;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,150));}throw Error('Missing UI '+expression);};
+  await wait("!!document.querySelector('[data-primary-view=plants]') && !!document.querySelector('#activePlantSelect option')");
+  await evaluate("document.querySelector('[data-primary-view=plants]').click();document.querySelector('#importPlantTop').click()");
+  await evaluate(`(()=>{
+    const key='abwasser-plants-v07',backup='abwasser-plants-backup-v087';
+    window.beforeMasterImport=[localStorage.getItem(key),localStorage.getItem(backup)];
+    const original=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(k,v){if(k===key||k===backup)throw new DOMException('Synthetic quota','QuotaExceededError');return original.call(this,k,v);};
+    const lines=Array.from({length:1411},(_,i)=>'Fiktive CSV Anlage '+i+';12345;Musterort;Brandenburg');
+    const input=document.querySelector('#plantImportFile'),transfer=new DataTransfer();
+    transfer.items.add(new File(['Name;PLZ;Ort;Bundesland\\n'+lines.join('\\n')],'synthetisch.csv'));
+    input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+  })()`);
+  await wait("!!document.querySelector('#preparePlantImport')");
+  await evaluate("document.querySelector('#preparePlantImport').click()");
+  assert.match(await evaluate("document.querySelector('#commitDirectMaster')?.textContent"),/^1411 Anlagen/);
+  assert.equal(await evaluate("document.querySelector('#commitDirectMaster').disabled"),true);
+  await evaluate("document.querySelector('#confirmPlantImport').click();document.querySelector('#commitDirectMaster').click()");
+  await wait("document.querySelector('#plantImportResult')?.textContent.includes('1411 zentral gespeichert')");
+  assert.equal(await evaluate("JSON.stringify(window.beforeMasterImport)===JSON.stringify([localStorage.getItem('abwasser-plants-v07'),localStorage.getItem('abwasser-plants-backup-v087')])"),true);
+  await evaluate("document.querySelector('#leavePlantImport').click()");
+  await wait("document.querySelector('#centralMasterOverview [data-master-count]')?.textContent.includes('1411 von 1411')");
+  await send('Page.reload',{ignoreCache:false});
+  await wait("!!document.querySelector('[data-primary-view=plants]') && !!document.querySelector('#activePlantSelect option')");
+  await evaluate("document.querySelector('[data-primary-view=plants]').click()");
+  await wait("document.querySelector('#centralMasterOverview [data-master-count]')?.textContent.includes('1411 von 1411')");
+ });
+});

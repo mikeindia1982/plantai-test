@@ -7,7 +7,7 @@ const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;
 const option=(value,label,current)=>`<option value="${esc(value)}" ${value===current?"selected":""}>${esc(label)}</option>`;
 const states=(current,emptyLabel)=>option("",emptyLabel,current)+GERMAN_STATES.map(([code,label])=>option(code,label,current)).join("");
 
-export function mountPlantImport(root,{getPlants,commit,back,openCatalog,downloadCatalog}){
+export function mountPlantImport(root,{getPlants,commit,back,openCatalog,downloadCatalog,commitMaster}){
   root.innerHTML=`<section class="page-header"><div><h1>Anlagen importieren</h1><p class="subtitle">Excel oder CSV lokal einlesen und vor der Übernahme prüfen.</p></div><button id="leavePlantImport" class="button secondary" type="button">Zur Anlagenliste</button></section>
   <section class="plant-import-panel"><button id="openPlantCatalog" class="button secondary" type="button">Zentraler Anlagenkatalog</button></section><section class="plant-import-panel"><label class="field-label">Datei auswählen<input id="plantImportFile" type="file" aria-describedby="plantImportFormats"></label><p id="plantImportFormats" class="muted-small">Excel (.xlsx) oder CSV (.csv), max. 10 MB. Kein Upload.</p><p id="plantImportNotice" role="status"></p></section><div id="plantImportMapping"></div><div id="plantImportPreview"></div>`;
   const find=id=>root.querySelector("#"+id);
@@ -51,7 +51,34 @@ export function mountPlantImport(root,{getPlants,commit,back,openCatalog,downloa
     find("importPrev").onclick=()=>{page--;renderPreview();};
     find("importNext").onclick=()=>{page++;renderPreview();};
     preview.querySelectorAll("[data-review]").forEach(el=>el.onchange=()=>{if(el.value){decisions[el.dataset.review]=el.value;recalculate();}});
-    find("confirmPlantImport").onchange=e=>{find("commitPlantImport").disabled=!e.target.checked||!counts.ready;};
+    if(commitMaster){
+      const legacy=find("commitPlantImport");
+      legacy.className="button secondary";
+      const central=document.createElement("button");
+      central.id="commitDirectMaster";central.type="button";central.className="button primary";central.disabled=true;
+      central.textContent=counts.ready+" Anlagen in den zentralen Stamm importieren";
+      const description=document.createElement("p");
+      description.textContent="Empfohlen für große Listen: Nur Anlagenname, Standort, Typ, Ausbaugröße und Betreiber lokal in IndexedDB speichern. Kundenstatus, Kontakte, Bestellungen und Notizen werden dabei nicht übernommen. Bestehende Anlagenakten bleiben unverändert.";
+      const legacyNote=document.createElement("p");
+      legacyNote.textContent="Bisheriger Import in persönliche Anlagenakten (begrenzter Browserspeicher):";
+      legacy.before(description,central,legacyNote);
+      central.onclick=async()=>{
+        if(central.disabled)return;
+        central.disabled=true;legacy.disabled=true;find("confirmPlantImport").disabled=true;
+        const message=find("plantImportResult");
+        try{
+          const latest=preparePlantImport({sheets,config,plants:getPlants(),boundaries,file:file.name,decisions});
+          const ready=latest.filter(r=>r.status==="ready");
+          if(JSON.stringify(ready.map(r=>r.id))!==JSON.stringify(results.filter(r=>r.status==="ready").map(r=>r.id)))throw Error("Anlagenbestand hat sich geändert. Bitte nochmals prüfen.");
+          const result=await commitMaster(ready.map(r=>r.plant));
+          if(!message.isConnected)return;
+          const c=result.counts;
+          message.textContent=c.new+" zentral gespeichert · "+c.unchanged+" bereits vorhanden · "+c.conflict+" Konflikte · "+c.invalid+" ohne vollständige Standortidentität oder mit ungültigen Feldern. "+(latest.length-ready.length)+" nicht freigegebene Zeilen übersprungen.";
+          const view=document.createElement("button");view.type="button";view.className="button secondary";view.textContent="Zur Anlagenübersicht";view.onclick=back;message.after(view);
+        }catch(error){if(message.isConnected){message.textContent=error.message||"Zentraler Import fehlgeschlagen.";central.disabled=false;legacy.disabled=false;find("confirmPlantImport").disabled=false;}}
+      };
+    }
+    find("confirmPlantImport").onchange=e=>{find("commitPlantImport").disabled=!e.target.checked||!counts.ready;const central=find("commitDirectMaster");if(central)central.disabled=!e.target.checked||!counts.ready;};
     find("exportPlantCatalog").onclick=async()=>{
       const button=find("exportPlantCatalog"),message=find("catalogExportResult");button.disabled=true;
       try{
