@@ -1,3 +1,4 @@
+import {parsePlantSnapshot,assertPlantRevision,writePlantSnapshot,PlantStorageError} from "./services/plant-storage.js";
 import {mountPlantImport} from "./plant-import-ui.js";
 import {compactImportedPlant} from "./plant-import.js";
 import {REGION_FILTER_KEY,plantRegion,regionPlants,regionOptions,validRegionFilter} from "./plant-region.js";
@@ -806,10 +807,11 @@ async function deleteProductFile(key){const db=await openProductDb();return new 
 const compactPlantSnapshots=new WeakMap();
 localStorage.removeItem(STORAGE_BACKUP+"-import-reserve");
 let loadedPlantPayload=localStorage.getItem(STORAGE_PLANTS);
+let plantStorageReadError=null;
 let plants=loadPlants();
 let activePlantId=localStorage.getItem(STORAGE_ACTIVE_PLANT)||plants[0]?.id||"";
 if(activePlantId&&!plants.some(p=>p.id===activePlantId))activePlantId=plants[0]?.id||"";
-ensureBuiltInDemoPlant();
+if(!plantStorageReadError)ensureBuiltInDemoPlant();
 
 const state={
   view:"dashboard",category:null,query:"",selected:null,favoritesOnly:false,
@@ -829,10 +831,16 @@ const count=$("#calculatorCount");
 const appView=$("#applicationView");
 
 function loadPlants(){
-  try{
-    const parsed=JSON.parse(localStorage.getItem(STORAGE_PLANTS)||"[]");
-    return Array.isArray(parsed)?parsed.map(hydrateStoredPlant):[];
-  }catch{return []}
+  try{return parsePlantSnapshot(loadedPlantPayload).map(hydrateStoredPlant);}
+  catch(error){
+    plantStorageReadError=error instanceof PlantStorageError?error:new PlantStorageError("invalid","Anlagenbestand konnte nicht gelesen werden. Bitte keine Browserdaten löschen. Änderungen bleiben gesperrt.");
+    console.error("Anlagenbestand konnte nicht gelesen werden",plantStorageReadError.code);
+    return [];
+  }
+}
+function requireWritablePlants(){
+  if(plantStorageReadError)throw plantStorageReadError;
+  assertPlantRevision(localStorage,STORAGE_PLANTS,loadedPlantPayload);
 }
 function hydrateStoredPlant(raw){
   const plant=normalizePlant(raw);
@@ -847,11 +855,11 @@ function serializeStoredPlant(plant){
 }
 function savePlants({builtInDemoOnly=false,quiet=false,refreshSelector=true}={}){
   try{
-    const previous=localStorage.getItem(STORAGE_PLANTS);
+    requireWritablePlants();
+    const previous=loadedPlantPayload;
     let savedPlants=plants;
     if(builtInDemoOnly){
-      savedPlants=JSON.parse(previous||"[]");
-      if(!Array.isArray(savedPlants))throw new Error("Anlagendaten sind ungültig");
+      savedPlants=parsePlantSnapshot(previous);
       const demo=plants.find(plant=>plant.id===BUILT_IN_DEMO_PLANT_ID);
       if(!demo)throw new Error("Testanlage nicht gefunden");
       const index=savedPlants.findIndex(plant=>plant.id===BUILT_IN_DEMO_PLANT_ID);
@@ -863,21 +871,24 @@ function savePlants({builtInDemoOnly=false,quiet=false,refreshSelector=true}={})
       }
     }
     const payload=JSON.stringify(builtInDemoOnly?savedPlants:savedPlants.map(serializeStoredPlant));
-    if(payload!==previous){
-      if(previous&&localStorage.getItem(STORAGE_BACKUP)!==previous)localStorage.setItem(STORAGE_BACKUP,previous);
-      localStorage.setItem(STORAGE_PLANTS,payload);
-      if(localStorage.getItem(STORAGE_PLANTS)!==payload)throw new Error("Speicherprüfung fehlgeschlagen");
-    }
+    writePlantSnapshot(localStorage,{primaryKey:STORAGE_PLANTS,backupKey:STORAGE_BACKUP,expected:previous,payload});
     loadedPlantPayload=payload;
-    if(activePlantId)localStorage.setItem(STORAGE_ACTIVE_PLANT,activePlantId);
-    else localStorage.removeItem(STORAGE_ACTIVE_PLANT);
-    if(refreshSelector)renderPlantSelector();
-    return true;
   }catch(error){
     console.error("Anlagendaten konnten nicht gespeichert werden",error);
-    if(!quiet)alert("Die Anlagendaten konnten im Browser nicht gespeichert werden. Bitte freien Speicher prüfen und die Seite nicht schließen.");
+    if(!quiet)alert(error instanceof PlantStorageError?error.message:"Die Anlagendaten konnten im Browser nicht gespeichert werden. Bitte freien Speicher prüfen und die Seite nicht schließen.");
     return false;
   }
+  // Selection is not part of the durable plant record. A failure here must
+  // never turn a successful plant write into a reported failed save.
+  try{
+    if(activePlantId){if(localStorage.getItem(STORAGE_ACTIVE_PLANT)!==activePlantId)localStorage.setItem(STORAGE_ACTIVE_PLANT,activePlantId);}
+    else if(localStorage.getItem(STORAGE_ACTIVE_PLANT)!==null)localStorage.removeItem(STORAGE_ACTIVE_PLANT);
+    if(refreshSelector)renderPlantSelector();
+  }catch(error){
+    console.warn("Anlagenauswahl konnte nicht aktualisiert werden",error);
+    if(!quiet)alert("Die Anlagenakten wurden gespeichert. Die aktuelle Anlagenauswahl konnte nicht aktualisiert werden.");
+  }
+  return true;
 }
 function activePlant(){return plants.find(p=>p.id===activePlantId)||null}
 function selectPlantForNavigation(id){
@@ -1764,7 +1775,7 @@ function showGlobalPage(page){
     appView.innerHTML=`${globalPageHeader("Datensicherheit","Backup","Teilbackups verwalten und experimentelle Archive lokal prüfen.")}<section class="backup-center"><article><h2>Teilbackup exportieren (bisheriges Format)</h2><p>Enthält Profil, Anlagen einschließlich eingebetteter Inhalte, Produktstammdaten und aktive Anlagen-ID. Separate Berechnungsstände, IndexedDB und externe Originaldateien fehlen. Unverschlüsselt; geschützt aufbewahren.</p><button class="button primary" id="globalExportBackup" type="button">Teilbackup exportieren</button></article><article><h2>Bisherigen Teilimport verwalten</h2><p>Bestehende Alt-Funktion: kann Profil-, Anlagen- und Produktdaten ersetzen. Keine vollständige Wiederherstellung; bei Datenverlust nicht ohne kontrollierte Vorab-Sicherung verwenden.</p><label class="button secondary file-label-inline">Teilbackup auswählen (Alt-Import)<input id="globalImportBackup" type="file" accept=".json,application/json"></label></article></section>${backupReviewMarkup()}`;
     mountBackupReview($("#backupArchiveReview"));
     $("#globalExportBackup").onclick=()=>downloadJson(`abwasser-rechner-sicherung-${new Date().toISOString().slice(0,10)}.json`,{schema:"abwasser-rechner-backup-v1",version:VERSION,exportedAt:new Date().toISOString(),employeeProfile,plants:plants.map(serializeStoredPlant),products,activePlantId});
-    $("#globalImportBackup").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());if(!Array.isArray(data.plants)||!data.employeeProfile)throw new Error("Keine gültige Sicherung im bisherigen Teilbackup-Format");if(!confirm("Vorhandene Profil- und Anlagendaten durch diese Sicherung ersetzen?"))return;plants=data.plants.map(hydrateStoredPlant);products=Array.isArray(data.products)?data.products.map(normalizeProduct):products;saveProducts();employeeProfile=normalizeEmployeeProfile(data.employeeProfile);activePlantId=data.activePlantId&&plants.some(x=>x.id===data.activePlantId)?data.activePlantId:plants[0]?.id||"";if(savePlants()&&saveEmployeeProfile()){renderPlantSelector();updateProfileButton();showGlobalPage("backup");}}catch(err){alert(`Import nicht möglich: ${err.message}`)}finally{e.target.value="";}};
+    $("#globalImportBackup").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());if(!Array.isArray(data.plants)||!data.employeeProfile)throw new Error("Keine gültige Sicherung im bisherigen Teilbackup-Format");if(!confirm("Vorhandene Profil- und Anlagendaten durch diese Sicherung ersetzen?"))return;requireWritablePlants();parsePlantSnapshot(JSON.stringify(data.plants));plants=data.plants.map(hydrateStoredPlant);products=Array.isArray(data.products)?data.products.map(normalizeProduct):products;saveProducts();employeeProfile=normalizeEmployeeProfile(data.employeeProfile);activePlantId=data.activePlantId&&plants.some(x=>x.id===data.activePlantId)?data.activePlantId:plants[0]?.id||"";if(savePlants()&&saveEmployeeProfile()){renderPlantSelector();updateProfileButton();showGlobalPage("backup");}}catch(err){alert(`Import nicht möglich: ${err.message}`)}finally{e.target.value="";}};
   }else if(page==="system"){
     const visitCount=plants.reduce((n,p)=>n+(p.visits||[]).length,0),actionCount=plants.reduce((n,p)=>n+(p.actions||[]).length,0);
     appView.innerHTML=`${globalPageHeader("Info & System","Abwasser-Rechner","Versions-, Datenschutz- und Systeminformationen.")}<div id="v011Diagnostics" class="system-grid"><article><span>Version</span><strong>${VERSION}</strong><small>IndexedDB-Datenkern · Alpha</small></article><article><span>Datenbestand</span><strong>${plants.length} Anlagen</strong><small>${visitCount} Besuche · ${actionCount} Aufgaben</small></article><article><span>Offline-Modus</span><strong>${navigator.onLine?'Online / offlinefähig':'Offline'}</strong><small>Lokale Speicherung im Browser</small></article><article><span>Datenmodell</span><strong>Schema ${Math.max(0,...plants.map(p=>Number(p.schemaVersion)||0))||'–'}</strong><small>Keine Cloud-Synchronisation</small></article></div><div class="record-grid"><article class="record-card"><h2>Copyright</h2><p><strong>© 2026 Mirco Krause & Sebastian Steinkohl</strong></p><p>Alle Rechte vorbehalten.</p><p>Diese Software wurde für den professionellen Einsatz im technischen Außendienst der Wasser- und Abwassertechnik entwickelt.</p></article><article class="record-card"><h2>Datenschutz</h2><p>Anlagen-, Kontakt- und Profildaten werden lokal im Browser gespeichert. Eine Übertragung an Dritte oder Cloud-Synchronisation findet in dieser Version nicht statt.</p><p>Exporte erfolgen ausschließlich durch eine bewusste Benutzeraktion.</p></article></div><article class="release-notes"><h2>Release Notes 0.9.3</h2><h3>Neu</h3><ul><li>Globale Produktbibliothek mit strukturierten Produktakten</li><li>Kontrollierter PDF-Import für SDS, Factsheets und technische Dokumente</li><li>Lokale PDF-Ablage in IndexedDB mit Prüfmaske</li><li>Asynchrone Importwarteschlange für mehrere PDFs</li><li>Importqualität mit transparenten Erkennungschecks</li></ul><h3>Verbessert</h3><ul><li>Klare Trennung zwischen appweiten Funktionen und der Navigation einer einzelnen Anlage</li><li>Reduzierte Anlagennavigation ohne systemfremde Inhalte</li><li>Vorbereitung für Dokumenten- und Produktbibliothek</li></ul></article>`;
@@ -1981,32 +1992,25 @@ function showPlantImport(){
 }
 function commitPlantImport(records){
   if(!records.length)throw Error("Keine freigegebenen Datensätze.");
-  const previous=localStorage.getItem(STORAGE_PLANTS);
-  if(previous!==loadedPlantPayload)throw Error("Der Anlagenbestand wurde in einem anderen Fenster geändert. Bitte neu laden.");
+  requireWritablePlants();
+  const previous=loadedPlantPayload;
   const now=new Date().toISOString();
   const added=records.map(record=>compactImportedPlant(record,makeId(),now));
   const hydrated=added.map(hydrateStoredPlant);
   const next=JSON.stringify([...plants.map(serializeStoredPlant),...added]);
   // Reserve room for the next ordinary save, which also retains a backup.
   if(next.length>1800000)throw Error("Der lokale Anlagenbestand wird zu groß. Bitte kleinere Gebiete einzeln importieren oder Speicherarchitektur erweitern.");
-  const oldBackup=localStorage.getItem(STORAGE_BACKUP);
-  const reserveKey=STORAGE_BACKUP+"-import-reserve";
-  try{
-    // Reserve room for a later full backup without touching the old primary.
-    localStorage.setItem(STORAGE_BACKUP,previous||"[]");
-    localStorage.setItem(reserveKey," ".repeat(Math.max(0,next.length-(previous||"[]").length)));
-    localStorage.setItem(STORAGE_PLANTS,next);
-  }catch(error){
-    localStorage.removeItem(reserveKey);
-    if(oldBackup===null)localStorage.removeItem(STORAGE_BACKUP);
-    else localStorage.setItem(STORAGE_BACKUP,oldBackup);
-    throw Error("Nicht genügend lokaler Speicher. Es wurden keine Anlagen übernommen.");
-  }finally{localStorage.removeItem(reserveKey);}
+  writePlantSnapshot(localStorage,{primaryKey:STORAGE_PLANTS,backupKey:STORAGE_BACKUP,expected:previous,payload:next,reserveKey:STORAGE_BACKUP+"-import-reserve"});
   loadedPlantPayload=next;
   plants.push(...hydrated);
-  renderPlantSelector();
+  try{renderPlantSelector();}catch(error){console.warn("Import gespeichert, Anlagenauswahl nicht aktualisiert",error);}
 }
 function renderPlants(){
+  if(plantStorageReadError){
+    plantListAbort?.abort();
+    appView.innerHTML=`<section class="page-header"><div><h1>Anlagen</h1><p role="alert">${esc(plantStorageReadError.message)}</p></div></section>`;
+    return;
+  }
   plantListAbort?.abort();
   plantListAbort=new AbortController();
   const portfolioCounts={total:plants.length,municipal:plants.filter(p=>p.master.type==="municipal").length,industrial:plants.filter(p=>p.master.type==="industrial").length,mixed:plants.filter(p=>p.master.type==="mixed").length};
@@ -2101,9 +2105,11 @@ function renderPlants(){
     }
     const p=plants.find(x=>x.id===b.dataset.deletePlant);
     if(confirm(`Anlage „${p?.master.name||"Unbenannte Anlage"}“ wirklich löschen?`)){
+      const previousPlants=plants,previousActive=activePlantId;
       plants=plants.filter(x=>x.id!==b.dataset.deletePlant);
       if(activePlantId===b.dataset.deletePlant)activePlantId=plants[0]?.id||"";
-      savePlants();renderPlants();
+      if(savePlants())renderPlants();
+      else{plants=previousPlants;activePlantId=previousActive;}
     }
   });
 }
@@ -2788,6 +2794,7 @@ function showPlantForm(id=null,section=null){
     if(shouldLookup){
       result.operatorLookup={...result.operatorLookup,coordinates:currentCoordinates,status:"pending",provider:"osm-nominatim",checkedAt:"",found:false,error:""};
       performOperatorLookup().then(lookup=>{
+        if(!plants.includes(result))return;
         if(lookup?.lookupStatus==="AUTO"){
           result.operator={
             ...result.operator,
@@ -2851,8 +2858,11 @@ function showPlantForm(id=null,section=null){
       }
     }
     result.updatedAt=new Date().toISOString();
-    if(existing)plants=plants.map(x=>x.id===result.id?result:x);else plants.push(result);
-    activePlantId=result.id;if(savePlants()){plantFormGuard.dirty=false;showPlantDashboard(existing?undefined:"overview");}
+    const previousPlants=plants,previousActive=activePlantId;
+    plants=existing?plants.map(x=>x.id===result.id?result:x):[...plants,result];
+    activePlantId=result.id;
+    if(savePlants()){plantFormGuard.dirty=false;showPlantDashboard(existing?undefined:"overview");}
+    else{plants=previousPlants;activePlantId=previousActive;}
   };
 }
 function getEvaluation(limit,value){
@@ -5005,7 +5015,7 @@ function showProfile(){
   <section class="profile-dashboard-grid"><article class="cockpit-panel"><div class="panel-title"><div><p class="eyebrow">Arbeitsübersicht</p><h2>Mein Dashboard</h2></div></div><div class="cockpit-metrics"><div><strong>${plants.length}</strong><span>Anlagen lokal</span></div><div><strong>${upcomingVisits(99).length}</strong><span>Kommende Termine</span></div><div><strong>${plants.reduce((n,x)=>n+(x.visits||[]).filter(v=>v.status!=="done"&&v.status!=="cancelled").length,0)}</strong><span>Offene Besuche</span></div></div></article>
   <article class="cockpit-panel"><div class="panel-title"><div><p class="eyebrow">Datenschutz & Offline</p><h2>Lokales Teilbackup</h2></div></div><p>Das bisherige JSON-Format enthält Profil, Anlagen und Produktstammdaten, jedoch nicht alle Berechnungen, IndexedDB und Originaldateien. Es ist unverschlüsselt.</p><div class="profile-backup-actions"><button class="button secondary" id="exportFullBackup">Teilbackup exportieren</button><label class="button secondary file-label-inline">Teilbackup auswählen (Alt-Import)<input id="importFullBackup" type="file" accept=".json,application/json"></label></div><p class="muted-small">Der bisherige Teilimport kann vorhandene Daten nach Bestätigung ersetzen. Er ist keine vollständige Wiederherstellung. Die lesende Archivprüfung befindet sich unter Datensicherung.</p></article></section>`;
   $("#editEmployeeProfile").onclick=showProfileForm;$("#downloadVCard").onclick=downloadVCard;$("#exportFullBackup").onclick=()=>downloadJson(`abwasser-rechner-sicherung-${new Date().toISOString().slice(0,10)}.json`,{schema:"abwasser-rechner-backup-v1",version:VERSION,exportedAt:new Date().toISOString(),employeeProfile,plants:plants.map(serializeStoredPlant),products,activePlantId});
-  $("#importFullBackup").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());if(!Array.isArray(data.plants)||!data.employeeProfile)throw new Error("Keine gültige Sicherung im bisherigen Teilbackup-Format");if(!confirm("Vorhandene Profil- und Anlagendaten durch diese Sicherung ersetzen?"))return;plants=data.plants.map(hydrateStoredPlant);products=Array.isArray(data.products)?data.products.map(normalizeProduct):products;saveProducts();employeeProfile=normalizeEmployeeProfile(data.employeeProfile);activePlantId=data.activePlantId&&plants.some(x=>x.id===data.activePlantId)?data.activePlantId:plants[0]?.id||"";if(savePlants()&&saveEmployeeProfile())showProfile();}catch(err){alert(`Import nicht möglich: ${err.message}`)}finally{e.target.value="";}};
+  $("#importFullBackup").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());if(!Array.isArray(data.plants)||!data.employeeProfile)throw new Error("Keine gültige Sicherung im bisherigen Teilbackup-Format");if(!confirm("Vorhandene Profil- und Anlagendaten durch diese Sicherung ersetzen?"))return;requireWritablePlants();parsePlantSnapshot(JSON.stringify(data.plants));plants=data.plants.map(hydrateStoredPlant);products=Array.isArray(data.products)?data.products.map(normalizeProduct):products;saveProducts();employeeProfile=normalizeEmployeeProfile(data.employeeProfile);activePlantId=data.activePlantId&&plants.some(x=>x.id===data.activePlantId)?data.activePlantId:plants[0]?.id||"";if(savePlants()&&saveEmployeeProfile())showProfile();}catch(err){alert(`Import nicht möglich: ${err.message}`)}finally{e.target.value="";}};
 }
 function showProfileForm(){
   setView("profileForm");setBreadcrumb("Mitarbeiterprofil › Bearbeiten");const p=employeeProfile;
@@ -5053,7 +5063,10 @@ $("#importPlantInput").onchange=async e=>{
     if(!imported.master||!imported.address||!imported.operator)throw new Error("Ungültige Anlagenakte");
     imported.id=crypto.randomUUID();imported.createdAt=new Date().toISOString();imported.updatedAt=new Date().toISOString();
     imported.limits=imported.limits||structuredClone(defaultLimits);imported.contacts=imported.contacts||[];imported.parameters=imported.parameters||{};imported.access=imported.access||{};imported.visits=imported.visits||[];
-    plants.push(imported);activePlantId=imported.id;savePlants();showPlantDashboard();
+    const previousPlants=plants,previousActive=activePlantId;
+    plants=[...plants,imported];activePlantId=imported.id;
+    if(savePlants())showPlantDashboard();
+    else{plants=previousPlants;activePlantId=previousActive;}
   }catch(err){alert(`Import nicht möglich: ${err.message}`)}
   e.target.value="";
 };
@@ -5071,6 +5084,7 @@ async function bootstrap(){
     if(migration.migrated) console.info(`Migration: ${migration.migrated} Dokumente, ${migration.files||0} PDFs`);
   }catch(error){console.error("Datenbankstart fehlgeschlagen",error);alert("Die lokale Datenbank konnte nicht initialisiert werden: "+(error?.message||error));}
   renderPlantSelector();renderCategoryMenu();updateProfileButton();showGlobalPage(localStorage.getItem(STORAGE_GLOBAL_PAGE)||"today");
+  if(plantStorageReadError)alert(plantStorageReadError.message);
   notifyActiveSalesRemindersOnStartup();
   refreshGlobalNavigationBadges();
   tenderScanService.runAutoSyncIfDue().then(refreshGlobalNavigationBadges).catch(error=>console.warn("Tender auto-sync fehlgeschlagen",error));

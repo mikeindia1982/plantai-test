@@ -195,6 +195,20 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     assert.equal(await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id==='${imported.id}').importMeta.storage`),'compact');
     await selectImportFile();
     assert.equal(await evaluate(`document.querySelector('#commitPlantImport').textContent.trim()`),'0 Anlagen importieren');
+    // Another tab can change the stored revision while this form is open.
+    await evaluate(`document.querySelector('#leavePlantImport').click();document.querySelector('[data-edit-plant="${imported.id}"]').click()`);
+    const changedElsewhere=await evaluate(`(()=>{
+      const key='abwasser-plants-v07',records=JSON.parse(localStorage.getItem(key));
+      records.find(p=>p.id==='${imported.id}').master.name='Import aus anderem Fenster';
+      const next=JSON.stringify(records);localStorage.setItem(key,next);return next;
+    })()`);
+    const conflictingDialogs=dialogs.length;
+    await evaluate(`(()=>{const form=document.querySelector('#plantForm'),field=form.elements.namedItem('master.name');field.value='Lokaler Entwurf';field.dispatchEvent(new Event('input',{bubbles:true}));form.requestSubmit()})()`);
+    await sleep(200);
+    assert.equal(await evaluate(`localStorage.getItem('abwasser-plants-v07')`),changedElsewhere);
+    assert.equal(await evaluate(`document.querySelector('[name="master.name"]').value`),'Lokaler Entwurf');
+    assert.match(dialogs.slice(conflictingDialogs).join(' '),/anderen Fenster/);
+    accept=true;await evaluate(`document.querySelector('#cancelPlant').click()`);await sleep(100);accept=false;
     await evaluate(`localStorage.setItem('abwasser-plants-v07',${JSON.stringify(originalDashboardData.plants)});localStorage.setItem('abwasser-active-plant-v07',${JSON.stringify(bootPlants[0].id)})`);
     await call('Emulation.setDeviceMetricsOverride',{width:1365,height:800,deviceScaleFactor:1,mobile:false});
     await call('Page.reload',{ignoreCache:false});await sleep(2500);
