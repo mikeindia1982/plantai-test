@@ -1952,9 +1952,12 @@ let plantListAbort;
 function renderPlants(){
   plantListAbort?.abort();
   plantListAbort=new AbortController();
-  appView.innerHTML=`<section class="page-header">
-    <div><h1>Anlagen</h1><p class="subtitle">${plants.length} ${plants.length===1?"Anlage":"Anlagen"}</p></div>
-    <button class="button primary" id="createPlantTop">Neue Anlage</button></section>
+  const portfolioCounts={total:plants.length,municipal:plants.filter(p=>p.master.type==="municipal").length,industrial:plants.filter(p=>p.master.type==="industrial").length,mixed:plants.filter(p=>p.master.type==="mixed").length};
+  const portfolioOther=portfolioCounts.total-portfolioCounts.municipal-portfolioCounts.industrial-portfolioCounts.mixed;
+  appView.innerHTML=`<section class="page-header sx-portfolio-header">
+    <div class="sx-portfolio-title"><p class="eyebrow">Kundenportfolio</p><h1>Anlagen</h1><p class="subtitle">Kunden finden und Anlagenakten öffnen.</p></div>
+    <button class="button primary" id="createPlantTop">+ Neue Anlage</button>
+    <div class="sx-portfolio-metrics" aria-label="Anlagenbestand">${[["Anlagen gesamt",portfolioCounts.total],["Kommunal",portfolioCounts.municipal],["Industriell",portfolioCounts.industrial],["Mischanlagen",portfolioCounts.mixed],["Sonstige / offen",portfolioOther]].map(([label,count])=>`<div><strong>${count}</strong><span>${label}</span></div>`).join("")}</div></section>
   <div class="plants-view-toolbar"><div class="plant-list-controls"><label class="plant-list-search"><span class="sr-only">Anlage oder Betreiber suchen</span><input id="plantListSearch" type="search" placeholder="Anlage oder Betreiber suchen …"></label>${plants.length?`<label class="plant-mobile-sort"><span class="sr-only">Sortieren nach</span><select id="plantMobileSort"><option value="">Sortieren</option>${[["name","Anlage"],["operator","Betreiber"],["capacity","Ausbaugröße"],["visit","Letzter Besuch"]].map(([key,label])=>`<option value="${key}:asc">${label} aufsteigend</option><option value="${key}:desc">${label} absteigend</option>`).join("")}</select></label>`:""}</div>
     <div class="plants-view-toggle"><button type="button" id="plantsListViewButton" class="active" aria-pressed="true"><svg aria-hidden="true"><use href="#icon-list"/></svg> Liste</button><button type="button" id="plantsMapViewButton" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-map"/></svg> Karte</button></div></div>
   <div class="plant-grid">${plants.length?`

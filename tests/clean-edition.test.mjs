@@ -103,3 +103,13 @@ test('SX-01.2 personal workday cockpit uses live counts and groups daily work',a
   assert.match(css,/#dashboard \.r30-workday/);
   assert.match(css,/@media\(max-width:600px\)/);
 });
+
+test('SX-02.1 portfolio header retains existing list and map controls',async()=>{
+  const app=await read('js/app.js');
+  const css=await read('clean-edition.css');
+  assert.match(app,/class="page-header sx-portfolio-header"/);
+  assert.match(app,/portfolioCounts=\{total:plants\.length/);
+  assert.match(app,/portfolioOther=portfolioCounts\.total-/);
+  for(const id of ['createPlantTop','plantListSearch','plantsListViewButton','plantsMapViewButton','plantListCount'])assert.ok(app.includes('id="'+id+'"'),id);
+  assert.ok(css.includes('.sx-portfolio-header~.plant-grid'));
+});
