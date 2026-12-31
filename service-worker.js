@@ -1,5 +1,5 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r39-ux3-calendar`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r39-ux3-calendar-titanium`;
 const FILES=[
   "./",
   "./index.html",
@@ -32,6 +32,8 @@ const FILES=[
   "./manifest.webmanifest",
   "./icon-192.png",
   "./icon-512.png",
+  "./apple-touch-icon.png",
+  "./icon-maskable-512.png",
   "./js/demo-organization-loader.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-organization.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-workspace.js?v=0.12.1-r10",
@@ -39,7 +41,7 @@ const FILES=[
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/navigation-enhancements.js?v=0.12.1-r39-ux3-calendar",
-  "./js/app.js?v=0.12.1-r39-ux3-calendar",
+  "./js/app.js?v=0.12.1-r39-ux3-calendar-titanium",
   "./js/calendar-core.js?v=0.12.1-r39-ux2-calendar",
   "./js/plant-record.js?v=0.12.1-r38-sx03-record",
   "./js/plant-list.js",
