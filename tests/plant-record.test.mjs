@@ -36,3 +36,14 @@ test('editing guards cover all technical forms and record module is precached',a
   assert.match(worker,/"\.\/js\/plant-record\.js\?v=0\.12\.1-r38-sx03-record"/);
   assert.doesNotMatch(worker,/client\.navigate\(/);
 });
+
+// The factory runs during startup, including on an empty browser profile.
+test('default plant limits are initialized before the plant factory',async()=>{
+  const app=await readFile(new URL('../js/app.js',import.meta.url),'utf8');
+  const limits=app.match(/const defaultLimits=\[([\s\S]*?)\n\];/);
+  assert.ok(limits,'Plant limit declaration missing');
+  assert.ok(limits.index<app.indexOf('const emptyPlant='),'Limits must be initialized before the plant factory');
+  assert.match(app,/limits:structuredClone\(defaultLimits\)/);
+  assert.deepEqual([...limits[1].matchAll(/key:"([^"]+)"/g)].map(match=>match[1]),
+    ['pOut','nh4Out','svi','sludgeAge','cakeTs','retention','polymer']);
+});

@@ -189,6 +189,16 @@ function exportVisitIcs(plant,visit,includeDetails=false){
   link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
+const defaultLimits=[
+  {key:"pOut",label:"Ablauf Pges",unit:"mg/l",direction:"max",target:0.8,warning:1.0,legal:2.0},
+  {key:"nh4Out",label:"Ablauf NH₄-N",unit:"mg/l",direction:"max",target:2.0,warning:4.0,legal:10.0},
+  {key:"svi",label:"Schlammvolumenindex (ISV)",unit:"ml/g",direction:"range",greenMin:80,greenMax:150,warningMin:60,warningMax:180},
+  {key:"sludgeAge",label:"Schlammalter",unit:"d",direction:"min",target:10,warning:8,legal:null},
+  {key:"cakeTs",label:"Trockenrückstand entwässerter Schlamm",unit:"% TR",direction:"min",target:25,warning:22,legal:null},
+  {key:"retention",label:"Feststoffabscheidegrad",unit:"%",direction:"min",target:96,warning:94,legal:null},
+  {key:"polymer",label:"Polymerverbrauch",unit:"kg WS/t TS",direction:"max",target:8,warning:11,legal:null}
+];
+
 function makeId(){
   return globalThis.crypto?.randomUUID?.()||`id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,10)}`;
 }

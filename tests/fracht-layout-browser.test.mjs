@@ -44,7 +44,7 @@ test('module focus layout fits desktop, tablet and phone in an isolated browser'
     await call('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false});
     await call('Page.navigate',{url:baseUrl});
     for(let i=0;i<100&&!await evaluate(`document.readyState==='complete'&&document.querySelector('#activePlantSelect').options.length>0`);i++)await sleep(100);
-    assert.ok(await evaluate(`document.querySelector('#activePlantSelect').options.length>0`),'App startup did not complete');
+    assert.ok(await evaluate(`document.querySelector('#activePlantSelect').options.length>0`),'App startup did not complete: '+JSON.stringify(exceptions));
     await sleep(250);
     await evaluate(`document.querySelector('[data-primary-view="calculators"]').click()`);
     const catalog=await evaluate(`({ids:Array.from(document.querySelectorAll('.calculator-card'),el=>el.dataset.id),count:document.querySelector('#calculatorCount').textContent})`);

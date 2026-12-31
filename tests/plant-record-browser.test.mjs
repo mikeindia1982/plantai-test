@@ -45,6 +45,10 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     await call('Emulation.setDeviceMetricsOverride',{width:1365,height:800,deviceScaleFactor:1,mobile:false});
     await call('Page.navigate',{url:baseUrl});await sleep(6000);
     const originalDashboardData=await evaluate(`({plants:localStorage.getItem('abwasser-plants-v07'),offers:localStorage.getItem('vta-sales-offers-v01'),commercial:localStorage.getItem('abwasser-commercial-intelligence-v01'),filter:localStorage.getItem('abwasser-customer-status-filter-v01')})`);
+    assert.ok(originalDashboardData.plants,'App startup did not create local plants: '+JSON.stringify(errors));
+    const bootPlants=JSON.parse(originalDashboardData.plants);
+    assert.ok(bootPlants.length>0,'Missing demonstration plant after startup');
+    assert.deepEqual(bootPlants[0].limits.map(limit=>limit.key),['pOut','nh4Out','svi','sludgeAge','cakeTs','retention','polymer']);
     for(const size of [1,100,500,1000]){
       await evaluate(`(()=>{
         const base=JSON.parse(${JSON.stringify(originalDashboardData.plants)})[0];
