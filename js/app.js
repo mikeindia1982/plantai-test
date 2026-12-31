@@ -1,4 +1,4 @@
-import {isAppointmentClosed,appointmentInterval,appointmentConflicts,calendarEvent,calendarIcs,outlookComposeUrl} from "./calendar-core.js?v=0.12.1-r39-calendar";
+import {isAppointmentClosed,appointmentInterval,appointmentConflicts,appointmentDurations,appointmentFormTime,appointmentSchedule,calendarEvent,calendarIcs,outlookComposeUrl} from "./calendar-core.js?v=0.12.1-r39-ux2-calendar";
 import {installFieldGuard,registerFieldEditor,discardFieldEdits} from "./field-edit-guard.js";
 import {normalizeContract,dayKey as fieldDayKey} from "./sales-controlling-core.js";
 import {normalizeCommunication,communicationLabel,visitPriority} from "./field-planning-core.js";
@@ -1250,6 +1250,7 @@ function setView(view){
   state.view=view;
   $(".app-layout").classList.toggle("plant-record-view",view==="plantDashboard");
   $(".app-layout").classList.toggle("plant-edit-view",view==="plantForm");
+  $(".app-layout").classList.toggle("calendar-view",view==="global-appointments");
   $("#dashboard").classList.toggle("hidden",view!=="dashboard");
   $("#calculatorView").classList.toggle("hidden",view!=="calculators");
   const moduleFocus=view==="calculators"&&["frachtbilanz","biologie"].includes(state.selected);
@@ -1552,7 +1553,7 @@ function renderDashboard(){
       </section>
       <section class="dashboard-section-list">
         <div class="panel-title"><h2>Termine</h2><button data-dashboard-action="global:appointments" type="button">Alle Termine →</button></div>
-        <div class="dashboard-list">${upcoming.length?upcoming.map(item=>`<button type="button" class="dashboard-row" data-dashboard-open-plant="${esc(item.plant.id)}" data-dashboard-open-page="visits"><strong>${esc(item.visit.title||item.visit.purpose||"Termin")}</strong><span>${esc(item.plant.master.name||"Kläranlage")} · ${esc(item.date.toLocaleString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}))}</span></button>`).join(""):`<p class="dashboard-note">Keine anstehenden Termine.</p>`}</div>
+        <div class="dashboard-list">${upcoming.length?upcoming.map(item=>`<button type="button" class="dashboard-row dashboard-appointment appointment-kind-${Object.hasOwn(APPOINTMENT_TYPES,item.visit.appointmentType)?item.visit.appointmentType:"visit"}" data-dashboard-open-plant="${esc(item.plant.id)}" data-dashboard-open-page="visits"><strong>${esc(item.visit.title||item.visit.purpose||"Termin")}</strong><span>${esc(item.plant.master.name||"Kläranlage")} · ${esc(item.date.toLocaleString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}))}</span></button>`).join(""):`<p class="dashboard-note">Keine anstehenden Termine.</p>`}</div>
       </section>
       </div>
     </section>
@@ -1754,6 +1755,7 @@ function showGlobalPage(page){
   else if(page==="settings"){
     const storedMapId=localStorage.getItem(STORAGE_GOOGLE_MAPS_MAP_ID)||"";
     appView.innerHTML=`${globalPageHeader("Konfiguration","Einstellungen","Lokale Einstellungen für VTA Copilot.")}<section class="form-section"><h2>Google Maps</h2><div class="form-grid"><label class="field-label">Google Maps API-Schlüssel<input id="googleMapsApiKey" type="password" value="${esc(localStorage.getItem(STORAGE_GOOGLE_MAPS_KEY)||"")}"></label><label class="field-label">Google Maps Map-ID<input id="googleMapsMapId" type="text" value="${esc(storedMapId)}"><span id="googleMapsMapIdHint" class="form-note">${storedMapId?"":"Für Tests wird DEMO_MAP_ID verwendet."}</span></label></div><div class="form-actions"><button type="button" class="button primary" id="saveGoogleMapsSettings">Maps-Einstellungen speichern</button><button type="button" class="button secondary" id="removeGoogleMapsKey">API-Schlüssel entfernen</button></div><p class="form-note">Die Google-Maps-Konfiguration wird lokal auf diesem Gerät gespeichert.</p></section>`;
+    appView.insertAdjacentHTML("beforeend",`<section class="form-section"><h2>Kalenderverbindungen</h2><dl class="calendar-connection-status"><div><dt>Outlook Web</dt><dd>Termin vorbereiten</dd></div><div><dt>iCalendar</dt><dd>Dateiexport</dd></div><div><dt>Automatische Synchronisation</dt><dd>Nicht verbunden</dd></div></dl><p class="form-note">Exporte öffnen oder laden einen Entwurf. Die Übernahme bestätigst du im Zielkalender.</p></section>`);
     const mapIdInput=$("#googleMapsMapId"),mapIdHint=$("#googleMapsMapIdHint");
     mapIdInput.oninput=()=>{mapIdHint.textContent=mapIdInput.value.trim()?"":"Für Tests wird DEMO_MAP_ID verwendet."};
     $("#saveGoogleMapsSettings").onclick=()=>{
@@ -2827,13 +2829,8 @@ function isoCalendarWeek(date){
 function calendarWeekRangeLabel(weekStart){
   const end=addCalendarDays(weekStart,6);
   const week=isoCalendarWeek(weekStart);
-  const months=["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
-  const startDay=weekStart.getDate(),endDay=end.getDate();
-  const startMonth=months[weekStart.getMonth()],endMonth=months[end.getMonth()];
-  const rangeLabel=weekStart.getMonth()===end.getMonth()
-    ?`${startDay}.–${endDay}. ${endMonth} ${end.getFullYear()}`
-    :`${startDay}. ${startMonth}–${endDay}. ${endMonth} ${end.getFullYear()}`;
-  return `KW ${week} · ${rangeLabel}`;
+  const short=d=>`${pad2(d.getDate())}.${pad2(d.getMonth()+1)}.`;
+  return `KW ${week} · ${short(weekStart)}–${short(end)}`;
 }
 function appointmentsForWeek(weekStart){
   const start=weekStart.getTime();
@@ -2947,7 +2944,7 @@ function renderAppointmentMobileStrip(days,byDay,todayKey){
   return `<div class="appointment-mobile-day-strip" role="group" aria-label="Tag auswählen">${days.map(d=>{
     const key=calendarDateKey(d),count=(byDay.get(key)||[]).length,active=key===appointmentCalendarSelectedDay;
     return `<button type="button" class="appointment-mobile-day-button ${active?"active":""} ${key===todayKey?"is-today":""}" aria-pressed="${active}" aria-label="${esc(d.toLocaleDateString("de-DE",{dateStyle:"full"}))}, ${count} Termine" data-appt-day="${key}">
-      <span>${d.toLocaleDateString("de-DE",{weekday:"short"}).replace(".","")}</span><strong>${pad2(d.getDate())}</strong><small>${count||"–"}</small>
+      <span>${d.toLocaleDateString("de-DE",{weekday:"short"}).replace(".","")}</span><strong>${pad2(d.getDate())}</strong><small class="appointment-day-indicator" aria-hidden="true">${count?'<span class="appointment-day-dot"></span>':""}</small>
     </button>`;
   }).join("")}</div>`;
 }
@@ -3046,7 +3043,7 @@ function renderAppointmentsPage(){
   });
   const available=[...plants].sort((a,b)=>String(a.master?.name||"").localeCompare(String(b.master?.name||""),"de"));
   appView.innerHTML=`<section class="appointment-workspace">
-    <header class="appointment-heading"><h1>Termine</h1><button type="button" class="button primary" id="calendarNewAppointment">${recordIcon("calendar")} Neuer Termin</button></header>
+    <header class="appointment-heading"><h1 class="sr-only">Termine</h1><button type="button" class="button primary" id="calendarNewAppointment">+ Termin</button></header>
     <div class="appointments-calendar-toolbar">
       <div class="appointments-week-navigation">
         <button type="button" data-appt-nav="prev" aria-label="Vorherige Woche">‹</button>
@@ -3061,7 +3058,7 @@ function renderAppointmentsPage(){
     </div>
     ${appointmentCalendarView==="day"?renderAppointmentMobileAgenda(days,byDay):appointmentCalendarView==="week"?renderAppointmentWeekGrid(days,byDay,todayKey):renderAppointmentListView(days,byDay)}
     <button class="appointment-tour-link record-list-row" type="button" id="calendarTour">${recordIcon("map")}<span><strong>Tourenplanung</strong><small>Besuchsvorschläge und feste Termine</small></span>${recordIcon("chevron-right")}</button>
-    <details class="appointment-connections"><summary>Kalenderverbindungen</summary><dl><div><dt>Outlook Web</dt><dd>Termin vorbereiten</dd></div><div><dt>iCalendar</dt><dd>Dateiexport</dd></div><div><dt>Automatische Synchronisation</dt><dd>Nicht verbunden</dd></div></dl><p class="form-note">Exporte öffnen oder laden einen Entwurf. Die Übernahme bestätigst du im Zielkalender.</p></details>
+
     <dialog id="calendarPlantDialog" class="plant-page-dialog" aria-labelledby="calendarPlantTitle"><form method="dialog"><div class="plant-dialog-heading"><h2 id="calendarPlantTitle">Neuer Termin</h2><button type="button" id="calendarPlantClose" class="text-button" aria-label="Schließen">${recordIcon("close")}</button></div><label class="field-label">Anlage auswählen<select id="calendarPlantSelect" required><option value="">Bitte auswählen</option>${available.map(p=>`<option value="${esc(p.id)}">${esc(p.master?.name||"Unbenannte Anlage")}</option>`).join("")}</select></label><div class="section-actions"><button type="submit" class="button primary" id="calendarPlantContinue" ${available.length?"":"disabled"}>Weiter</button></div></form></dialog>
   </section>`;
   $("#calendarTour").onclick=()=>showGlobalPage("tour");
@@ -3580,6 +3577,13 @@ function showVisitForm(visitId=null,prefill=null){
     contact:(!existing&&prefill?.contact)||plant.contacts?.[0]?.name||"",
     appointmentType:(!existing&&prefill?.appointmentType)||"visit",status:"planned",notes:""
   };
+  const timing=appointmentFormTime(visit);
+  const durations=[...new Set([...appointmentDurations,timing.duration])].sort((a,b)=>a-b);
+  const durationLabel=minutes=>{
+    if(!appointmentDurations.includes(minutes))return `Bisherige Dauer (${Number(minutes.toFixed(2))} Min.)`;
+    const hours=Math.floor(minutes/60),rest=minutes%60;
+    return hours?`${hours} Std.${rest?` ${rest} Min.`:""}`:`${rest} Min.`;
+  };
   setView("plantDashboard");setBreadcrumb(fromCalendar?"Termine":`Anlagen › ${plant.master.name||"Unbenannte Anlage"} › Terminplanung`);
   appView.innerHTML=`<form id="visitForm" class="record-form">
     <section class="page-header"><div><p class="eyebrow">Terminplanung</p><h1>${existing?"Termin bearbeiten":"Neuen Termin anlegen"}</h1>
@@ -3590,8 +3594,12 @@ function showVisitForm(visitId=null,prefill=null){
       ])}
       ${field("title","Termintitel",visit.title)}
       ${selectField("status","Status",visit.status,[["planned","Geplant"],["done","Erledigt"],["cancelled","Abgesagt"]])}
-      ${field("start","Beginn",visit.start,"datetime-local")}
-      ${field("end","Ende",visit.end,"datetime-local")}
+      <div class="appointment-time-fields span-2">
+        <label class="field-label">Datum<input type="date" name="appointmentDate" value="${esc(timing.date)}" required></label>
+        <label class="field-label">Startzeit<input type="time" name="appointmentTime" value="${esc(timing.time)}" required></label>
+        <label class="field-label">Geplante Dauer<select name="durationMinutes" required>${durations.map(minutes=>`<option value="${minutes}" ${minutes===timing.duration?"selected":""}>${esc(durationLabel(minutes))}</option>`).join("")}</select></label>
+        <output id="appointmentEndPreview" class="appointment-end-preview" aria-live="polite"></output>
+      </div>
       <div class="form-grid span-2" data-visit-only-fields>
         ${selectField("visitType","Besuchsart",visit.visitType,[
           ["process-optimization","Prozessoptimierung"],["product-trial","Produktversuch"],["inventory","Bestandsaufnahme / Rundgang"],["follow-up","Nachkontrolle"],["technical-service","Technischer Service"],["consulting","Beratung"],["other","Sonstiger Termin"]
@@ -3619,23 +3627,35 @@ function showVisitForm(visitId=null,prefill=null){
   const visitForm=$("#visitForm"),visitFormGuard=registerFieldEditor(visitForm);
   const returnToSource=()=>fromCalendar?showGlobalPage("appointments"):showPlantDashboard("visits");
   $("#cancelVisit").onclick=()=>{if(discardFieldEdits(visitForm))returnToSource();};
-  const getConflicts=()=>appointmentConflicts(plants,plant.id,{id:visit.id,start:visitForm.elements.namedItem("start").value,end:visitForm.elements.namedItem("end").value,status:visitForm.elements.namedItem("status").value});
+  const value=name=>visitForm.elements.namedItem(name).value;
+  const schedule=()=>appointmentSchedule(value("appointmentDate"),value("appointmentTime"),value("durationMinutes"),existing);
+  const getConflicts=interval=>interval?appointmentConflicts(plants,plant.id,{id:visit.id,...interval,status:value("status")}):[];
   const updateConflicts=()=>{
-    const conflicts=getConflicts(),box=$("#appointmentConflict");
+    const interval=schedule(),conflicts=getConflicts(interval),box=$("#appointmentConflict");
+    const preview=$("#appointmentEndPreview");
+    if(interval){
+      const end=isoLocalToDate(interval.end);
+      preview.textContent="Geplantes Ende: "+(calendarDateKey(end)===calendarDateKey(isoLocalToDate(interval.start))?end.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}):formatDateTime(interval.end))+" Uhr";
+    }else preview.textContent="Bitte gültigen Zeitpunkt und Dauer wählen.";
     box.hidden=!conflicts.length;
-    box.textContent=conflicts.length?"Terminüberschneidung: "+conflicts.map(c=>c.plantName+" – "+c.title).join("; ")+".": "";
+    box.textContent=conflicts.length?"Terminüberschneidung: "+conflicts.map(c=>c.plantName+" – "+c.title).join("; ")+".":"";
   };
-  for(const key of ["start","end","status"])visitForm.elements.namedItem(key).addEventListener("input",updateConflicts);
+  for(const key of ["appointmentDate","appointmentTime","durationMinutes","status"]){
+    visitForm.elements.namedItem(key).addEventListener("input",updateConflicts);
+    visitForm.elements.namedItem(key).addEventListener("change",updateConflicts);
+  }
   updateConflicts();
   $("#visitForm").onsubmit=e=>{
     e.preventDefault();
     const fd=new FormData(e.currentTarget);
     const saved=normalizeVisit(existing?{...existing,id:visit.id}:{id:visit.id});
     const wasDone=Boolean(existing?.status==="done");
-    for(const key of ["appointmentType","title","status","start","end","visitType","processArea","purpose","contact","objective","notes"])saved[key]=fd.get(key)||"";
-    const start=isoLocalToDate(saved.start), end=isoLocalToDate(saved.end);
-    if(!start||!end||end<=start)return alert("Das Terminende muss nach dem Beginn liegen.");
-    const conflicts=getConflicts();
+    for(const key of ["appointmentType","title","status","visitType","processArea","purpose","contact","objective","notes"])saved[key]=fd.get(key)||"";
+    const interval=schedule();
+    if(!interval)return alert("Bitte einen gültigen Startzeitpunkt und eine geplante Dauer wählen.");
+    Object.assign(saved,interval);
+    const start=isoLocalToDate(saved.start);
+    const conflicts=getConflicts(interval);
     if(conflicts.length&&!confirm("Der Termin überschneidet sich mit bestehenden Terminen. Trotzdem speichern?"))return;
     if(saved.status==="done"&&!saved.completedAt)saved.completedAt=new Date().toISOString();
     if(saved.status!=="done")saved.completedAt="";
@@ -3654,7 +3674,7 @@ function showVisitForm(visitId=null,prefill=null){
 function renderVisitCards(plant,visits){
   return visits.map(v=>`<article class="visit-card">
       <div class="visit-date"><strong>${formatDateTime(v.start)}</strong><span>bis ${formatDateTime(v.end)}</span></div>
-      <div class="visit-main"><div class="visit-title-row"><h3>${esc(v.title||"Besuchstermin")}</h3><span class="appointment-type-badge">${appointmentTypeMeta(v.appointmentType).icon} ${esc(appointmentTypeMeta(v.appointmentType).shortLabel)}</span><span class="status-chip ${visitStatusClass(v.status)}">${visitStatusLabel(v.status)}</span></div>
+      <div class="visit-main"><div class="visit-title-row"><h3>${esc(v.title||"Besuchstermin")}</h3><span class="appointment-type-badge appointment-kind-${Object.hasOwn(APPOINTMENT_TYPES,v.appointmentType)?v.appointmentType:"visit"} ${isAppointmentClosed(v)?"appointment-closed":""}">${appointmentTypeMeta(v.appointmentType).icon} ${esc(appointmentTypeMeta(v.appointmentType).shortLabel)}</span><span class="status-chip ${visitStatusClass(v.status)}">${visitStatusLabel(v.status)}</span></div>
         ${(()=>{const done=VISIT_CHECKLIST.filter(([key])=>v.checklist?.[key]).length;return `<div class="visit-progress"><span style="width:${Math.round(done/VISIT_CHECKLIST.length*100)}%"></span></div><small>${done} von ${VISIT_CHECKLIST.length} Besuchspunkten erledigt</small>`})()}
         <p><strong>Anlass:</strong> ${esc(v.purpose||"Nicht hinterlegt")}</p>
         ${v.notes?`<p class="visit-notes"><strong>Informationen und Notizen:</strong><br>${esc(v.notes)}</p>`:""}

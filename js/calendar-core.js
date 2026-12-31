@@ -13,6 +13,35 @@ export function appointmentInterval(visit={}){
   return start&&end&&end>start?{start,end}:null;
 }
 
+export const appointmentDurations=Object.freeze(Array.from({length:48},(_,i)=>(i+1)*15));
+
+function localDateTime(date){
+  const pad=value=>String(value).padStart(2,"0");
+  return `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function appointmentFormTime(visit={}){
+  const start=dateValue(visit.start),interval=appointmentInterval(visit);
+  const [date="",time=""]=start?localDateTime(start).split("T"):[];
+  return {date,time,duration:interval?(interval.end-interval.start)/60000:60};
+}
+
+export function appointmentSchedule(date,time,duration,existing=null){
+  duration=Number(duration);
+  const previous=existing&&appointmentFormTime(existing);
+  if(previous&&date===previous.date&&time===previous.time&&duration===previous.duration&&appointmentInterval(existing)){
+    return {start:existing.start,end:existing.end};
+  }
+  if(!appointmentDurations.includes(duration)&&!(previous&&duration===previous.duration&&Number.isInteger(duration)&&duration>0))return null;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^\d{2}:\d{2}$/.test(time))return null;
+  const start=`${date}T${time}`,from=dateValue(start);
+  if(!from||localDateTime(from)!==start)return null;
+  const to=new Date(from.getTime()+duration*60000),end=localDateTime(to);
+  // Local storage cannot distinguish the repeated hour at the end of DST.
+  if(dateValue(end)?.getTime()!==to.getTime())return null;
+  return {start,end};
+}
+
 export function appointmentConflicts(plants,plantId,visit){
   const interval=appointmentInterval(visit);
   if(!interval||isAppointmentClosed(visit))return [];

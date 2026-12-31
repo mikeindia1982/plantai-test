@@ -526,10 +526,13 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     await evaluate(`document.querySelector('[data-direct-order-form] [data-order-close]').click()`);
     await chooseHome('appointment');
     assert.ok(await evaluate(`!!document.querySelector('#visitForm')`));
-    await evaluate(`(()=>{const f=document.querySelector('#visitForm');const d=new Date();d.setDate(d.getDate()+45);const day=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');f.elements.namedItem('start').value=day+'T09:00';f.elements.namedItem('end').value=day+'T10:00';f.elements.namedItem('title').value='R30-Testtermin';f.elements.namedItem('title').dispatchEvent(new Event('input',{bubbles:true}));f.requestSubmit()})()`);await sleep(200);
+    await evaluate(`(()=>{const f=document.querySelector('#visitForm');const d=new Date();d.setDate(d.getDate()+45);const day=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');f.elements.namedItem('appointmentDate').value=day;f.elements.namedItem('appointmentTime').value='09:00';f.elements.namedItem('durationMinutes').value='60';f.elements.namedItem('title').value='R30-Testtermin';f.elements.namedItem('title').dispatchEvent(new Event('input',{bubbles:true}));f.requestSubmit()})()`);await sleep(200);
     assert.ok(await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id===${JSON.stringify(plantId)}).visits.some(v=>v.title==='R30-Testtermin')`));
     // R39: one calendar, shared editor, explicit export options and overlap warnings.
     await evaluate(`document.querySelector('[data-global-view="appointments"]').click()`);await sleep(200);
+    assert.equal(await evaluate(`getComputedStyle(document.querySelector('.topbar-plant')).display`),'none');
+    assert.equal(await evaluate(`getComputedStyle(document.querySelector('footer')).display`),'none');
+    assert.equal(await evaluate(`!!document.querySelector('.appointment-connections')`),false);
     for(const width of [320,390,768,1365]){
       await call('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<700});await sleep(150);
       assert.equal(await evaluate(`document.querySelectorAll('[data-appt-day]').length`),7);
@@ -545,17 +548,25 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
       await evaluate(`document.querySelector('#calendarNewAppointment').click()`);
       assert.equal(await evaluate(`document.querySelector('#calendarPlantDialog').open`),true);
       await evaluate(`document.querySelector('#calendarPlantSelect').value=${JSON.stringify(plantId)};document.querySelector('#calendarPlantDialog form').requestSubmit()`);
-      assert.equal(await evaluate(`document.querySelector('#visitForm').elements.namedItem('start').value`),calendarDay+'T09:00');
+      assert.equal(await evaluate(`document.querySelector('#visitForm').elements.namedItem('appointmentDate').value`),calendarDay);
+      assert.equal(await evaluate(`document.querySelector('#visitForm').elements.namedItem('appointmentTime').value`),'09:00');
+      assert.equal(await evaluate(`document.querySelector('#visitForm').elements.namedItem('durationMinutes').value`),'60');
+      assert.equal(await evaluate(`document.querySelector('#visitForm').querySelectorAll('input[type="datetime-local"]').length`),0);
     };
     await newCalendarAppointment();
-    await evaluate(`(()=>{const f=document.querySelector('#visitForm');f.elements.namedItem('title').value='R39 Kalenderprobe';f.requestSubmit()})()`);await sleep(200);
+    await evaluate(`(()=>{const f=document.querySelector('#visitForm');f.elements.namedItem('title').value='R39 Kalenderprobe';f.elements.namedItem('durationMinutes').value='45';f.elements.namedItem('durationMinutes').dispatchEvent(new Event('change',{bubbles:true}))})()`);await sleep(200);
+    assert.match(await evaluate(`document.querySelector('#appointmentEndPreview').textContent`),/09:45/);
+    await evaluate(`document.querySelector('#visitForm').requestSubmit()`);await sleep(200);
     const calendarVisitId=await evaluate(`[...document.querySelectorAll('.appointment-calendar-card')].find(el=>el.textContent.includes('R39 Kalenderprobe'))?.dataset.visitId`);
     assert.ok(calendarVisitId);
+    assert.deepEqual(await evaluate(`(()=>{const v=JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id===${JSON.stringify(plantId)}).visits.find(v=>v.id===${JSON.stringify(calendarVisitId)});return [v.start,v.end]})()`),[calendarDay+'T09:00',calendarDay+'T09:45']);
     const calendarCard=`document.querySelector('[data-visit-id="${calendarVisitId}"]')`;
     await evaluate(`${calendarCard}.open=true`);
     assert.equal(await evaluate(`${calendarCard}.querySelector('[data-appt-export-details]').checked`),false);
     assert.ok(await evaluate(`!!${calendarCard}.querySelector('[data-appt-action="outlook"]')`));
-    await evaluate(`${calendarCard}.querySelector('[data-appt-action="edit"]').click();document.querySelector('#visitForm').elements.namedItem('title').value='R39 Kalenderprobe bearbeitet';document.querySelector('#visitForm').requestSubmit()`);await sleep(200);
+    await evaluate(`${calendarCard}.querySelector('[data-appt-action="edit"]').click()`);
+    assert.equal(await evaluate(`document.querySelector('#visitForm').elements.namedItem('durationMinutes').value`),'45');
+    await evaluate(`document.querySelector('#visitForm').elements.namedItem('title').value='R39 Kalenderprobe bearbeitet';document.querySelector('#visitForm').requestSubmit()`);await sleep(200);
     assert.match(await evaluate(`${calendarCard}.textContent`),/R39 Kalenderprobe bearbeitet/);
     await newCalendarAppointment();
     assert.equal(await evaluate(`document.querySelector('#appointmentConflict').hidden`),false);

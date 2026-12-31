@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {appointmentInterval,appointmentConflicts,isAppointmentClosed,calendarEvent,calendarIcs,outlookComposeUrl} from '../js/calendar-core.js';
+import {appointmentInterval,appointmentDurations,appointmentFormTime,appointmentSchedule,appointmentConflicts,isAppointmentClosed,calendarEvent,calendarIcs,outlookComposeUrl} from '../js/calendar-core.js';
 
 const visit={id:'a',title:'Termin',start:'2027-01-04T09:00:00+01:00',end:'2027-01-04T10:00:00+01:00',status:'planned',purpose:'Versuch',notes:'intern',contact:'Max'};
 const plant={id:'p',master:{name:'Musteranlage'},address:{street:'Musterstraße 1',city:'Musterstadt'},visits:[visit]};
@@ -40,4 +40,23 @@ test('iCalendar encodes line breaks, escaping and UTF-8 line folds without addin
   assert.match(ics,/Titel\\nATTENDEE:/);
   assert.ok(ics.endsWith('\r\n'));
   for(const line of ics.split('\r\n'))assert.ok(Buffer.byteLength(line,'utf8')<=75,line);
+});
+
+test('appointment duration supports quarter-hour planning and midnight rollover',()=>{
+  assert.equal(appointmentDurations[0],15);
+  assert.equal(appointmentDurations.at(-1),720);
+  assert.ok(appointmentDurations.every((minutes,i)=>minutes===(i+1)*15));
+  assert.deepEqual(appointmentSchedule('2027-01-04','09:00',45),{start:'2027-01-04T09:00',end:'2027-01-04T09:45'});
+  assert.deepEqual(appointmentSchedule('2027-01-04','23:45',30),{start:'2027-01-04T23:45',end:'2027-01-05T00:15'});
+  assert.equal(appointmentSchedule('2027-02-30','09:00',60),null);
+  assert.equal(appointmentSchedule('2027-01-04','09:00',20),null);
+  assert.equal(appointmentSchedule('2027-01-04','09:00',0),null);
+});
+
+test('legacy appointments retain original timestamps and non-quarter-hour durations on edit',()=>{
+  const existing={start:'2027-01-04T09:00',end:'2027-01-04T09:20'};
+  assert.deepEqual(appointmentFormTime(existing),{date:'2027-01-04',time:'09:00',duration:20});
+  assert.deepEqual(appointmentSchedule('2027-01-04','09:00',20,existing),existing);
+  assert.deepEqual(appointmentSchedule('2027-01-05','09:00',20,existing),{start:'2027-01-05T09:00',end:'2027-01-05T09:20'});
+  assert.deepEqual(appointmentSchedule('2027-01-04','09:00',30,existing),{start:'2027-01-04T09:00',end:'2027-01-04T09:30'});
 });

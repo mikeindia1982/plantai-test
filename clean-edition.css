@@ -1067,3 +1067,29 @@ body .commercial-supply-metrics div { padding: var(--space-1) 0; border-radius: 
   .appointment-workspace .appointments-week-navigation {grid-template-columns:40px minmax(0,1fr) 40px auto}
   .appointment-workspace .appointments-week-navigation button {min-width:0}
 }
+
+/* Calendar refinement and shared appointment duration editor. */
+.calendar-view .topbar-plant,.calendar-view footer {display:none!important}
+.appointment-workspace .appointment-heading {justify-content:flex-end}
+.appointment-workspace .appointment-heading button {padding:8px 14px;min-height:44px}
+.appointment-workspace .appointments-calendar-toolbar {padding-top:0}
+.appointment-day-indicator {display:flex;align-items:center;justify-content:center;min-height:9px}
+.appointment-day-dot {width:6px;height:6px;border-radius:50%;background:var(--primary)}
+.appointment-mobile-day-button.active .appointment-day-dot {background:#fff}
+.appointment-type-badge[class*="appointment-kind-"] {color:var(--appointment-color,#21678d)}
+.appointment-type-badge.appointment-closed {--appointment-color:#64748b}
+.dashboard-appointment {border-inline-start:3px solid var(--appointment-color,#21678d)}
+.calendar-connection-status {margin:0}
+.calendar-connection-status div {display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.calendar-connection-status dd {margin:0;text-align:right}
+.appointment-time-fields {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.appointment-time-fields input,.appointment-time-fields select {min-width:0;width:100%;min-height:44px}
+.appointment-end-preview {grid-column:1/-1;color:var(--muted);font-size:.86rem}
+@media(max-width:800px){
+  .calendar-view .topbar-actions {flex:0 0 auto;width:auto;gap:4px}
+  .calendar-view .topbar-actions .sidebar-search {display:none}
+}
+@media(max-width:620px){
+  .appointment-time-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .appointment-time-fields .field-label:first-child {grid-column:1/-1}
+}
