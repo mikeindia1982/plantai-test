@@ -87,3 +87,17 @@ test('refinement preserves plant actions and protects the master-data form',asyn
   assert.match(navigation,/aria-expanded/);
   assert.match(navigation,/sidebar-collapsed/);
 });
+
+
+test('SX-01.2 personal workday cockpit uses live counts and groups daily work',async()=>{
+  const app=await read('js/app.js');
+  const css=await read('clean-edition.css');
+  assert.match(app,/r30-hero-metrics/);
+  assert.match(app,/nextAppointment=upcoming\[0\]/);
+  assert.match(app,/todayVisits=visitsToday\.length/);
+  assert.match(app,/class="r30-workday"/);
+  assert.match(app,/class="r30-sales-workspace"/);
+  assert.match(css,/#dashboard \.r30-home-hero/);
+  assert.match(css,/#dashboard \.r30-workday/);
+  assert.match(css,/@media\(max-width:600px\)/);
+});

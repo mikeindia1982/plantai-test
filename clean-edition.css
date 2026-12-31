@@ -599,3 +599,37 @@ body .commercial-supply-metrics div { padding: var(--space-1) 0; border-radius: 
   #dashboard .r30-home-hero {background-color:#fff}
   #dashboard .r30-home-hero :is(h1,time,.eyebrow) {color:#123047}
 }
+
+
+/* SX-01.2: personal workday cockpit, clear hierarchy and compact sales workspace. */
+#dashboard .r30-home-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 28px;align-items:center;padding:22px 24px;margin:0 0 18px;border:1px solid #244c65;border-radius:16px;background:#123047;color:#fff}
+#dashboard .r30-home-hero .eyebrow{margin:0 0 5px;color:#b9ddeb;font-size:.7rem;letter-spacing:.09em;font-weight:750}
+#dashboard .r30-home-hero h1{margin:0;color:#fff;font-size:clamp(25px,3vw,34px);line-height:1.12;letter-spacing:-.035em}
+#dashboard .r30-hero-subtitle{margin:7px 0 0;color:#d9eaf4;font-size:.88rem}
+#dashboard .r30-hero-aside{display:grid;gap:12px;justify-items:end}
+#dashboard .r30-home-hero time{color:#d9eaf4;font-size:.8rem}
+#dashboard .r30-hero-metrics{display:flex;gap:18px}
+#dashboard .r30-hero-metrics div{display:grid;gap:2px;text-align:right}
+#dashboard .r30-hero-metrics strong{color:#fff;font-size:1.35rem;line-height:1.1;font-variant-numeric:tabular-nums}
+#dashboard .r30-hero-metrics span{color:#b9ddeb;font-size:.68rem}
+#dashboard .r30-hero-next{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px 14px;padding:10px 12px;border:1px solid #416176;border-radius:10px;background:#1a3b52}
+#dashboard .r30-hero-next span{color:#b9ddeb;font-size:.75rem}
+#dashboard .r30-hero-next strong{color:#fff;font-size:.84rem}
+#dashboard .r30-hero-next small{color:#d9eaf4;font-size:.76rem}
+#dashboard .r30-workday{margin:0 0 18px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+#dashboard .r30-workday-head,#dashboard .r30-sales-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 8px}
+#dashboard .r30-workday-head h2,#dashboard .r30-sales-heading h2{margin:0;font-size:1.08rem}
+#dashboard .r30-workday-head .eyebrow,#dashboard .r30-sales-heading .eyebrow{margin:0 0 3px;color:var(--muted);font-size:.68rem;letter-spacing:.07em}
+#dashboard .r30-workday-head>span{color:var(--muted);font-size:.76rem}
+#dashboard .r30-workday .dashboard-columns{gap:16px}
+#dashboard .r30-workday .dashboard-section-list{padding:10px 0 0;border:0;border-radius:0;background:transparent}
+#dashboard .r30-workday .dashboard-section-list+ .dashboard-section-list{border-left:1px solid var(--line);padding-left:16px}
+#dashboard .r30-workday .dashboard-row{padding:10px;border-radius:9px}
+#dashboard .r30-sales-workspace{padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+#dashboard .r30-sales-heading{margin-bottom:14px}
+#dashboard .r30-sales-heading button{min-height:40px}
+#dashboard .r30-sales-workspace .field-sales-panel,#dashboard .r30-sales-workspace .sales-offers-dashboard{margin:0 0 10px;padding:14px;border:1px solid var(--line);border-radius:11px;background:var(--surface)}
+#dashboard .r30-sales-workspace .field-sales-volume-total{border:0;border-radius:9px;background:#edf5f9}
+#dashboard .r30-sales-workspace .sales-offer-dashboard-kpis article{padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:#f8fafb}
+@media(max-width:850px){#dashboard .r30-home-hero{grid-template-columns:1fr}#dashboard .r30-hero-aside{justify-items:start}#dashboard .r30-hero-metrics div{text-align:left}#dashboard .r30-workday .dashboard-columns{grid-template-columns:1fr}#dashboard .r30-workday .dashboard-section-list+.dashboard-section-list{border-left:0;border-top:1px solid var(--line);padding:14px 0 0}}
+@media(max-width:600px){#dashboard .r30-home-hero{padding:18px}#dashboard .r30-hero-metrics{width:100%;justify-content:space-between;gap:8px}#dashboard .r30-hero-metrics span{font-size:.64rem}#dashboard .r30-hero-next{grid-template-columns:1fr;gap:3px}#dashboard .r30-workday,#dashboard .r30-sales-workspace{padding:12px}#dashboard .r30-workday-head,#dashboard .r30-sales-heading{align-items:flex-start}}
