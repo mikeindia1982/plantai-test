@@ -171,6 +171,30 @@ test('R44 write-test editor commits one fictional plant, leaves legacy and demo 
     await evaluate(`(async()=>{const {createPlantRepository}=await import('./js/repositories/plant-repository.js');const r=createPlantRepository(),e=await r.readOne('storage-test',${JSON.stringify(id)});await r.save('storage-test',{...e.row.plant,master:{...e.row.plant.master,name:'Andere Revision'}},2);const f=document.querySelector('#r44WriteForm');f.elements.name.value='Mein Entwurf';f.dispatchEvent(new Event('input',{bubbles:true}));f.requestSubmit()})()`);
     await until("document.querySelector('#r44WriteResult')?.textContent.includes('zwischenzeitlich')");
     assert.equal(await evaluate("document.querySelector('#r44WriteForm').elements.name.value"),'Mein Entwurf');
+    const operations=await evaluate(`(async()=>{
+      const {createPlantRepository}=await import('./js/repositories/plant-repository.js');
+      const {openPlantMasterEditor,commitPlantOperation}=await import('./js/services/plant-write-session.js');
+      const repository=createPlantRepository(),scope='storage-test',plantId=${JSON.stringify(id)};
+      const base=await openPlantMasterEditor({repository,scope,plantId});
+      let session=base;
+      const run=async operation=>{const result=await commitPlantOperation({repository,session,operation});session=result.session;return result.changed;};
+      await run({kind:'task.create',entry:{id:'r44b-task',title:'Fiktive Aufgabe'}});
+      await run({kind:'task.toggle',id:'r44b-task'});
+      const task=session.base.actions.find(a=>a.id==='r44b-task');
+      await run({kind:'visit.create',entry:{id:'r44b-visit',title:'Fiktiver Termin',start:'2027-01-05T10:00',end:'2027-01-05T11:00',status:'planned'}});
+      await run({kind:'visit.complete',id:'r44b-visit'});
+      const visit=session.base.visits.find(v=>v.id==='r44b-visit');
+      const noop=await run({kind:'visit.complete',id:'r44b-visit'});
+      let stale=false;try{await commitPlantOperation({repository,session:base,operation:{kind:'task.create',entry:{id:'stale-task',title:'Veraltet'}}});}catch(e){stale=e.code==='conflict';}
+      const persisted=(await repository.readOne(scope,plantId)).row;
+      return {task,visit,noop,stale,revision:persisted.revision,baseRevision:base.revision,unchangedFields:JSON.stringify(persisted.plant.master)===JSON.stringify(base.base.master),others:(await repository.readWorkspace(scope)).rows.filter(r=>r.plantId!==plantId),demo:await repository.readWorkspace('demo'),production:await repository.readWorkspace('production')};
+    })()`);
+    assert.equal(operations.task.status,'done');assert.ok(operations.task.completedAt);
+    assert.equal(operations.visit.status,'done');assert.ok(operations.visit.completedAt);
+    assert.equal(operations.noop,false);assert.equal(operations.stale,true);
+    assert.equal(operations.revision,operations.baseRevision+4);assert.equal(operations.unchangedFields,true);
+    assert.deepEqual(operations.others,before.test.rows.filter(row=>row.plantId!==id));assert.deepEqual(operations.demo,before.demo);assert.deepEqual(operations.production,before.production);
+
     assert.equal(await evaluate("JSON.stringify(['abwasser-plants-v07','abwasser-plants-backup-v087','abwasser-active-plant-v07'].map(k=>localStorage.getItem(k)))"),legacy);
   });
 });

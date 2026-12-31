@@ -1,3 +1,4 @@
+import {applyPlantOperation} from "./plant-operations.js";
 import {PlantRepositoryError} from "../repositories/plant-repository.js";
 
 const types=new Set(["municipal","industrial","mixed","other"]);
@@ -35,6 +36,14 @@ export async function openPlantMasterEditor({repository,scope,plantId}){
 export async function commitPlantMasterEditor({repository,session,fields,now}){
   if(session.base.id!==session.plantId)fail("Anlagen-ID stimmt nicht überein.");
   const next=editPlantMaster(session.base,fields,now);
+  const [result]=await repository.saveChanges(session.scope,[{plant:next,expectedRevision:session.revision}]);
+  return {changed:result.changed,session:{scope:session.scope,plantId:session.plantId,revision:result.row.revision,base:structuredClone(result.row.plant),fields:plantMasterFields(result.row.plant)}};
+}
+
+// Same mutations used by the existing legacy screens; CAS prevents stale writes.
+export async function commitPlantOperation({repository,session,operation,now}){
+  if(session.base.id!==session.plantId)fail("Anlagen-ID stimmt nicht überein.");
+  const next=applyPlantOperation(session.base,operation,now);
   const [result]=await repository.saveChanges(session.scope,[{plant:next,expectedRevision:session.revision}]);
   return {changed:result.changed,session:{scope:session.scope,plantId:session.plantId,revision:result.row.revision,base:structuredClone(result.row.plant),fields:plantMasterFields(result.row.plant)}};
 }

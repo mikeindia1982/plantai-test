@@ -171,3 +171,49 @@ test('batch revision conflict or write failure rolls all target changes back; du
   assert.equal(result.length,2);assert.ok(result.every(r=>r.changed&&r.row.revision===2));
   assert.deepEqual(writes.slice(n),[['plants',a.id],['plants',b.id]]);
 });
+
+test('shared task and appointment operations preserve unrelated fields and roll back failed legacy saves',async()=>{
+  const {applyPlantOperation,commitLegacyPlantOperation}=await import('../js/services/plant-operations.js');
+  const now='2026-12-31T12:00:00.000Z',base=plant(),original=structuredClone(base);
+  const create={kind:'task.create',entry:{id:'new',title:' Rückruf ',priority:'high',taskType:'commercial',contactName:'Fiktiv'}};
+  const added=applyPlantOperation(base,create,now);
+  assert.deepEqual(base,original);assert.equal(added.actions[1].title,'Rückruf');assert.equal(added.actions[1].createdAt,now);
+  assert.deepEqual(added.visits,original.visits);
+  assert.throws(()=>applyPlantOperation(added,create,now),{code:'validation'});
+  assert.equal(commitLegacyPlantOperation(base,create,()=>false,now),false);assert.deepEqual(base,original);
+  assert.throws(()=>commitLegacyPlantOperation(base,create,()=>{throw Error('quota')},now),/quota/);assert.deepEqual(base,original);
+  assert.equal(commitLegacyPlantOperation(base,create,()=>true,now),true);assert.deepEqual(base,added);
+  const done=applyPlantOperation(base,{kind:'task.toggle',id:'new'},now);
+  assert.equal(done.actions[1].status,'done');assert.equal(done.actions[1].completedAt,now);
+  done.actions[1].completionOutcome='followup';
+  const reopened=applyPlantOperation(done,{kind:'task.toggle',id:'new'},now);
+  assert.equal(reopened.actions[1].completionOutcome,'');assert.equal(reopened.actions[1].completedAt,'');
+  assert.deepEqual(applyPlantOperation(reopened,{kind:'task.delete',id:'new'},now).actions,original.actions);
+  const entry={id:'n',start:'2027-01-05T10:00',end:'2027-01-05T11:00',title:'Besuch',status:'planned',findings:[{id:'f'}]};
+  const visit=applyPlantOperation(base,{kind:'visit.create',entry},now);
+  const edited=applyPlantOperation(visit,{kind:'visit.update',entry:{id:'n',start:entry.start,end:entry.end,title:'Geändert'}},now);
+  assert.deepEqual(edited.visits.find(v=>v.id==='n').findings,entry.findings);
+  const closed=applyPlantOperation(edited,{kind:'visit.complete',id:'n'},now);
+  assert.equal(closed.visits.find(v=>v.id==='n').status,'done');
+  assert.equal(applyPlantOperation(closed,{kind:'visit.complete',id:'n'},now),closed);
+  assert.deepEqual(applyPlantOperation(closed,{kind:'visit.delete',id:'n'},now).visits,original.visits);
+  assert.deepEqual(closed.unknownLegacy,original.unknownLegacy);
+});
+
+test('indexed operations use expected revision, preserve failed drafts and isolate changes',async()=>{
+  const {commitPlantOperation}=await import('../js/services/plant-write-session.js');
+  const {repository,writes,failOn}=memoryDB();
+  await repository.initializeWriteTest();
+  const before=await repository.readWorkspace(STORAGE_TEST_SCOPE),id=before.rows[0].plantId;
+  const session=await openPlantMasterEditor({repository,scope:STORAGE_TEST_SCOPE,plantId:id});
+  const operation={kind:'task.create',entry:{id:'new',title:'Test'}};
+  const count=writes.length;
+  const res=await commitPlantOperation({repository,session,operation});
+  assert.equal(res.session.revision,session.revision+1);
+  assert.equal(writes.length,count+1);
+  assert.deepEqual((await repository.readWorkspace(STORAGE_TEST_SCOPE)).rows.filter(r=>r.plantId!==id),before.rows.filter(r=>r.plantId!==id));
+  await assert.rejects(commitPlantOperation({repository,session,operation}),{code:'conflict'});
+  failOn(plantKey(STORAGE_TEST_SCOPE,id));
+  await assert.rejects(commitPlantOperation({repository,session:res.session,operation:{kind:'task.toggle',id:'new'}}));
+  assert.deepEqual((await repository.readOne(STORAGE_TEST_SCOPE,id)).row.plant,res.session.base);
+});
