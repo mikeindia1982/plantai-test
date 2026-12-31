@@ -280,7 +280,12 @@ test('full isolated application edits one plant through real task, visit, master
     assert.deepEqual(catalog.demo,before.demo);assert.deepEqual(catalog.production,before.production);
     assert.equal(await evaluate("JSON.stringify(['abwasser-plants-v07','abwasser-plants-backup-v087','vta-production-workspace-snapshot-v01','vta-demo-workspace-snapshot-v01'].map(k=>localStorage.getItem(k)))"),legacy);
     await send('Network.setBypassServiceWorker',{bypass:false});
-    await until("!!navigator.serviceWorker.controller");
+    // Initial CDP navigations deliberately bypass service workers. Register
+    // explicitly, await activation, then navigate normally to acquire control.
+    await evaluate("(async()=>{await navigator.serviceWorker.register('./service-worker.js',{updateViaCache:'none'});return true})()");
+    await until("(async()=>Boolean((await navigator.serviceWorker.getRegistration())?.active))()");
+    await send('Page.navigate',{url:appUrl.href});
+    await until("!!navigator.serviceWorker.controller && window.PlantAIPlantView?.ready");
     await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
     try{
       await send('Page.navigate',{url:appUrl.href});

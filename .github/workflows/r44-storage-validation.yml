@@ -25,7 +25,7 @@ jobs:
           server_pid=$!
           google-chrome --headless=new --no-sandbox --disable-gpu --remote-debugging-port=9224 --user-data-dir=/tmp/r44-chrome about:blank >/tmp/r44-chrome.log 2>&1 &
           browser_pid=$!
-          trap 'kill "$server_pid" "$browser_pid" 2>/dev/null || true' EXIT
+          trap 'status=$?; if [ "$status" != 0 ]; then tail -100 /tmp/r44-http.log; tail -50 /tmp/r44-chrome.log; fi; kill "$server_pid" "$browser_pid" 2>/dev/null || true' EXIT
           for n in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:5501/ >/dev/null && curl -fsS http://127.0.0.1:9224/json/version >/dev/null; then break; fi
             sleep 1

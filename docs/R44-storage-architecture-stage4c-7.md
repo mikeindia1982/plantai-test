@@ -44,3 +44,12 @@
   Kein iPhone/Safari-Nachweis, keine Freigabe zur Löschung alter Datensätze.
   Die produktive Benutzeroberfläche verwendet bis zu einer gesonderten,
   geprüften Umschaltung weiterhin die Legacy-Quelle.
+
+Erster kombinierter CI-Lauf 53004303423: vollständige Node-Regression
+253 bestanden, 13 Browserfälle planmäßig übersprungen; gezielte Chromium-
+Suite 55 bestanden, ein Offline-Test fehlgeschlagen (Testnavigation mit
+CDP-Service-Worker-Bypass hatte keinen Controller). Katalog, realer
+1.427er-Batch, Foto/Besuch/Vertrieb und getrennte Migrations-Scope-Tests
+bis zum Offline-Gate erfolgreich; keine Gerätefreigabe. Der folgende
+Testlauf muss die normale kontrollierte Navigation und den Offline-Neustart
+nachweisen.
