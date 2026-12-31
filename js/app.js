@@ -1,3 +1,4 @@
+import {taskEntries,filterTaskEntries} from "./task-list.js";
 import {isAppointmentClosed,appointmentInterval,appointmentConflicts,appointmentDurations,appointmentFormTime,appointmentSchedule,calendarEvent,calendarIcs,outlookComposeUrl} from "./calendar-core.js?v=0.12.1-r39-ux2-calendar";
 import {installFieldGuard,registerFieldEditor,discardFieldEdits} from "./field-edit-guard.js";
 import {normalizeContract,dayKey as fieldDayKey} from "./sales-controlling-core.js";
@@ -1251,6 +1252,7 @@ function setView(view){
   $(".app-layout").classList.toggle("plant-record-view",view==="plantDashboard");
   $(".app-layout").classList.toggle("plant-edit-view",view==="plantForm");
   $(".app-layout").classList.toggle("calendar-view",["global-appointments","global-appointment-editor"].includes(view));
+  $(".app-layout").classList.toggle("task-list-view",view==="global-tasks-global");
   $("#dashboard").classList.toggle("hidden",view!=="dashboard");
   $("#calculatorView").classList.toggle("hidden",view!=="calculators");
   const moduleFocus=view==="calculators"&&["frachtbilanz","biologie"].includes(state.selected);
@@ -1718,23 +1720,7 @@ function showGlobalPage(page){
   }else if(page==="appointments"){
     renderAppointmentsPage();
   }else if(page==="tasks-global"){
-    const tasks=plants.flatMap(plant=>(plant.actions||[]).filter(a=>a.status!=="done").map(action=>({plant,action}))).sort((a,b)=>(a.action.dueDate||"9999").localeCompare(b.action.dueDate||"9999"));
-    appView.innerHTML=`${globalPageHeader("Arbeitsliste","Aufgaben","Offene Aufgaben aus allen Anlagen.")}<div class="global-task-list">${tasks.length?tasks.map(({plant,action})=>renderGlobalTaskCard(plant,action)).join(""):`<div class="empty-panel"><h2>Keine offenen Aufgaben</h2><p>Offene Punkte aus Besuchen und Anlagenakten werden hier gesammelt.</p></div>`}</div>`;
-    bindTaskActions();
-    $$('[data-toggle-action]').forEach(b=>b.onclick=()=>{
-      const card=b.closest('[data-plant-id]');
-      const p=plants.find(x=>x.id===card?.dataset.plantId);
-      const a=p&&(p.actions||[]).find(x=>x.id===b.dataset.toggleAction);
-      if(!p||!a)return;
-      const wasDone=a.status==="done";
-      a.status=wasDone?"open":"done";
-      a.completedAt=a.status==="done"?new Date().toISOString():"";
-      if(wasDone)a.completionOutcome="";
-      p.updatedAt=new Date().toISOString();
-      if(!savePlants())return;
-      showGlobalPage("tasks-global");
-      if(a.status==="done"&&!wasDone)showCompletionFollowUpDialog({plant:p,sourceType:"task",source:a});
-    });
+    renderGlobalTasksPage();
   }else if(page==="backup"){
     appView.innerHTML=`${globalPageHeader("Datensicherheit","Backup","Teilbackups verwalten und experimentelle Archive lokal prüfen.")}<section class="backup-center"><article><h2>Teilbackup exportieren (bisheriges Format)</h2><p>Enthält Profil, Anlagen einschließlich eingebetteter Inhalte, Produktstammdaten und aktive Anlagen-ID. Separate Berechnungsstände, IndexedDB und externe Originaldateien fehlen. Unverschlüsselt; geschützt aufbewahren.</p><button class="button primary" id="globalExportBackup" type="button">Teilbackup exportieren</button></article><article><h2>Bisherigen Teilimport verwalten</h2><p>Bestehende Alt-Funktion: kann Profil-, Anlagen- und Produktdaten ersetzen. Keine vollständige Wiederherstellung; bei Datenverlust nicht ohne kontrollierte Vorab-Sicherung verwenden.</p><label class="button secondary file-label-inline">Teilbackup auswählen (Alt-Import)<input id="globalImportBackup" type="file" accept=".json,application/json"></label></article></section>${backupReviewMarkup()}`;
     mountBackupReview($("#backupArchiveReview"));
@@ -3878,7 +3864,7 @@ function renderTodayCockpit(plant){
     <div class="plant-contact-summary"><svg aria-hidden="true"><use href="#icon-user"/></svg><div><strong>${esc(primary?.name||"Kein Ansprechpartner hinterlegt")}</strong>${primary?.role?`<small>${esc(primary.role)}</small>`:""}</div><button type="button" class="text-button" data-jump-page="record">Kontakte</button></div>
   </section>`;
 }
-function renderTaskActions(plant,action){
+function renderTaskActions(plant,action,{includeCompletion=true}={}){
   const type=action.taskType||"general";
   const phone=taskPhone(plant,action);
   const email=taskEmail(plant,action);
@@ -3905,7 +3891,7 @@ function renderTaskActions(plant,action){
   }
   const html=buttons.map(([act,label],i)=>`<button type="button" class="${i===0?"task-primary-action":""}" data-task-action="${act}">${label}</button>`).join("");
   const done=action.status==="done";
-  return `${html}<button type="button" data-toggle-action="${action.id}">${done?"Wieder öffnen":"Erledigt"}</button>`;
+  return html+(includeCompletion?`<button type="button" data-toggle-action="${esc(action.id)}">${done?"Wieder öffnen":"Erledigt"}</button>`:"");
 }
 function renderTaskCard(plant,action){
   const meta=taskTypeMeta(action.taskType);
@@ -3979,19 +3965,101 @@ function renderActionCenter(plant){
     <details class="plant-overview-detail"><summary>Abgeschlossene Aufgaben (${actions.filter(a=>a.status==="done").length})</summary><div class="action-list">${actions.filter(a=>a.status==="done").map(a=>renderTaskCard(plant,a)).join("")||'<p class="form-note">Keine abgeschlossenen Aufgaben.</p>'}</div></details>
   </section>`;
 }
-function renderGlobalTaskCard(plant,action){
-  const meta=taskTypeMeta(action.taskType);
-  return `<article class="global-task-card task-type-${action.taskType||"general"} ${action.priority==='high'?'high':''}" data-action-id="${action.id}" data-plant-id="${plant.id}">
-    <div class="task-type-badge"><span class="task-type-icon">${meta.icon}</span>${esc(meta.label)}</div>
+let globalTaskFilter="open";
+let globalTaskQuery="";
+
+function renderGlobalTasksPage(){
+  const entries=taskEntries(plants,calendarDateKey(new Date()));
+  const labels=[["open","Offen"],["today","Heute"],["overdue","Überfällig"],["done","Erledigt"]];
+  const available=[...plants].sort((a,b)=>String(a.master?.name||"").localeCompare(String(b.master?.name||""),"de"));
+  appView.innerHTML=`<section class="task-workspace">
+    <div class="task-page-heading"><h1>Aufgaben</h1><button type="button" class="button primary" id="newGlobalTask" ${available.length?"":"disabled"} aria-expanded="false" aria-controls="globalTaskEditor">+ Aufgabe</button></div>
+    <form id="globalTaskEditor" class="task-editor" hidden>
+      <label class="field-label">Anlage<select name="plantId" required>${available.map(p=>`<option value="${esc(p.id)}" ${p.id===activePlantId?"selected":""}>${esc(p.master?.name||"Unbenannte Anlage")}</option>`).join("")}</select></label>
+      <label class="field-label">Aufgabe<input name="title" required placeholder="Was ist zu erledigen?"></label>
+      <div class="task-editor-grid">
+        <label class="field-label">Fällig am<input type="date" name="dueDate" value="${calendarDateKey(new Date())}"></label>
+        <label class="field-label">Priorität<select name="priority"><option value="normal">Normal</option><option value="high">Hoch</option></select></label>
+        <label class="field-label">Art<select name="taskType">${Object.entries(TASK_TYPES).map(([key,meta])=>`<option value="${key}">${esc(meta.label)}</option>`).join("")}</select></label>
+        <label class="field-label">Ansprechpartner<select name="contactName"></select></label>
+      </div>
+      <div class="task-editor-actions"><button type="button" class="button secondary" id="cancelGlobalTask">Abbrechen</button><button type="submit" class="button primary">Speichern</button></div>
+    </form>
+    <div class="task-filter-bar" role="group" aria-label="Aufgaben filtern">${labels.map(([key,label])=>`<button type="button" data-task-filter="${key}" aria-pressed="${globalTaskFilter===key}"><strong>${filterTaskEntries(entries,key).length}</strong><span>${label}</span></button>`).join("")}</div>
+    <input id="globalTaskSearch" type="search" aria-label="Aufgaben suchen" placeholder="Aufgabe oder Anlage suchen" value="${esc(globalTaskQuery)}">
+    <div id="globalTaskResults" class="global-task-list"></div>
+  </section>`;
+  const form=$("#globalTaskEditor");
+  const toggleEditor=open=>{form.hidden=!open;$("#newGlobalTask").setAttribute("aria-expanded",String(open));if(open)form.elements.title.focus();};
+  const setContacts=()=>{
+    const plant=available.find(p=>p.id===form.elements.plantId.value);
+    form.elements.contactName.innerHTML='<option value="">Nicht ausgewählt</option>'+(plant?.contacts||[]).map(c=>`<option value="${esc(c.name)}">${esc(c.name)}</option>`).join("");
+  };
+  setContacts();
+  form.elements.plantId.onchange=setContacts;
+  $("#newGlobalTask").onclick=()=>toggleEditor(form.hidden);
+  $("#cancelGlobalTask").onclick=()=>{form.reset();setContacts();toggleEditor(false);};
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const fd=new FormData(form),plant=available.find(p=>p.id===fd.get("plantId")),title=String(fd.get("title")||"").trim();
+    if(!plant||!title)return;
+    const previous=plant.actions,previousUpdatedAt=plant.updatedAt,now=new Date().toISOString();
+    plant.actions=[...(previous||[]),{id:makeId(),title,status:"open",priority:fd.get("priority")==="high"?"high":"normal",dueDate:String(fd.get("dueDate")||""),component:"",sourceVisitId:"",createdAt:now,completedAt:"",autoGenerated:false,followUpType:"",followUpSourceId:"",taskType:fd.get("taskType")||"general",contactName:fd.get("contactName")||""}];
+    plant.updatedAt=now;
+    if(!savePlants()){plant.actions=previous;plant.updatedAt=previousUpdatedAt;return;}
+    globalTaskFilter="open";globalTaskQuery="";renderGlobalTasksPage();
+  };
+  const render=()=>{
+    const filtered=filterTaskEntries(entries,globalTaskFilter,globalTaskQuery);
+    const groups=[["overdue","Überfällig"],["today","Heute"],["upcoming","Demnächst"],["undated","Ohne Fälligkeit"],["done","Erledigt"]];
+    $("#globalTaskResults").innerHTML=filtered.length?groups.map(([key,label])=>{
+      const items=filtered.filter(item=>item.bucket===key);
+      return items.length?`<h2 class="task-group-heading">${label} <small>${items.length}</small></h2>${items.map(({plant,action})=>renderGlobalTaskCard(plant,action,key)).join("")}`:"";
+    }).join(""):`<div class="empty-panel"><p>${globalTaskQuery?"Keine passenden Aufgaben.":globalTaskFilter==="done"?"Keine erledigten Aufgaben.":"Keine Aufgaben in dieser Ansicht."}</p></div>`;
+    bindTaskActions();
+    $$('[data-global-open-plant]').forEach(b=>b.onclick=()=>{activePlantId=b.dataset.globalOpenPlant;savePlants();showPlantDashboard("tasks");});
+    $$('[data-toggle-action]').forEach(b=>b.onclick=()=>{
+      const card=b.closest('[data-plant-id]'),p=plants.find(x=>x.id===card?.dataset.plantId);
+      const a=p&&(p.actions||[]).find(x=>x.id===b.dataset.toggleAction);
+      if(!p||!a)return;
+      const previous={...a},updated=p.updatedAt,wasDone=a.status==="done";
+      a.status=wasDone?"open":"done";
+      a.completedAt=wasDone?"":new Date().toISOString();
+      if(wasDone)a.completionOutcome="";
+      p.updatedAt=new Date().toISOString();
+      if(!savePlants()){Object.assign(a,previous);p.updatedAt=updated;return;}
+      renderGlobalTasksPage();
+      if(!wasDone)showCompletionFollowUpDialog({plant:p,sourceType:"task",source:a});
+    });
+  };
+  $$('[data-task-filter]').forEach(b=>b.onclick=()=>{
+    globalTaskFilter=b.dataset.taskFilter;
+    $$('[data-task-filter]').forEach(item=>item.setAttribute("aria-pressed",String(item===b)));
+    render();
+  });
+  $("#globalTaskSearch").oninput=e=>{globalTaskQuery=e.target.value;render();};
+  render();
+}
+
+function renderGlobalTaskCard(plant,action,bucket){
+  const meta=taskTypeMeta(action.taskType),done=action.status==="done";
+  return `<article class="global-task-card task-type-${esc(action.taskType||"general")} ${action.priority==="high"?"high":""} ${bucket==="overdue"?"is-overdue":""}" data-action-id="${esc(action.id)}" data-plant-id="${esc(plant.id)}">
     <div class="task-content">
-      <span>${esc(plant.master.name||"Kläranlage")}</span>
+      <span>${esc(plant.master?.name||"Kläranlage")}</span>
       <strong>${esc(action.title)}</strong>
       <div class="task-meta">
-        ${action.contactName?`<span class="task-contact">${esc(action.contactName)}</span>`:""}
-        <span>${action.dueDate?`Fällig: ${formatShortDate(action.dueDate)}`:"Ohne Fälligkeit"}</span>
+        <span>${esc(meta.label)}</span>
+        ${action.priority==="high"?'<span class="task-urgent">Hohe Priorität</span>':""}
+        ${action.dueDate?`<span>Fällig: ${esc(formatShortDate(action.dueDate))}</span>`:""}
+        ${action.contactName?`<span>${esc(action.contactName)}</span>`:""}
       </div>
     </div>
-    <div class="global-task-actions">${renderTaskActions(plant,action)}<button type="button" data-global-open-plant="${plant.id}" data-global-plant-page="tasks">Aufgaben der Anlage</button></div>
+    <div class="task-card-controls">
+      <button type="button" class="task-complete" data-toggle-action="${esc(action.id)}">${done?"Wieder öffnen":"Erledigt"}</button>
+      <details class="task-card-details"><summary aria-label="Weitere Aktionen">Weitere Aktionen</summary>
+        <div class="global-task-actions">${done?"":renderTaskActions(plant,action,{includeCompletion:false})}<button type="button" data-global-open-plant="${esc(plant.id)}" data-global-plant-page="tasks">Aufgaben der Anlage</button></div>
+      </details>
+    </div>
   </article>`;
 }
 function renderPlantTimeline(plant){

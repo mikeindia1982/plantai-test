@@ -178,6 +178,18 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     assert.equal(await evaluate(`document.activeElement.closest('[data-action-id]')?.dataset.actionId`),'dash-overdue');
     await evaluate(`document.querySelector('[data-global-view="tasks-global"]').click()`);await sleep(200);
     assert.ok(await evaluate(`Array.from(document.querySelectorAll('.global-task-card')).every(card=>Array.from(card.querySelectorAll('button')).filter(button=>button.textContent.trim()==='Anlage öffnen').length<=1)`));
+    await evaluate(`document.querySelector('[data-task-filter="overdue"]').click()`);
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.global-task-card'),card=>card.dataset.actionId)`),['dash-overdue']);
+    await evaluate(`document.querySelector('[data-task-filter="open"]').click();const search=document.querySelector('#globalTaskSearch');search.value='Dashboard dringend';search.dispatchEvent(new Event('input',{bubbles:true}))`);
+    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.global-task-card'),card=>card.dataset.actionId)`),['dash-high']);
+    await evaluate(`document.querySelector('#newGlobalTask').click();const form=document.querySelector('#globalTaskEditor');form.elements.plantId.value='dashboard-second-plant';form.elements.plantId.dispatchEvent(new Event('change'));form.elements.title.value='Neue globale Testaufgabe';form.requestSubmit()`);
+    assert.ok(await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(plant=>plant.id==='dashboard-second-plant').actions.some(action=>action.title==='Neue globale Testaufgabe')`));
+    assert.ok(await evaluate(`Array.from(document.querySelectorAll('.global-task-card')).some(card=>card.textContent.includes('Neue globale Testaufgabe'))`));
+    await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+    await sleep(100);
+    assert.ok(await evaluate(`document.querySelector('.task-workspace').scrollWidth<=document.querySelector('.task-workspace').clientWidth+1`),'Task workspace overflows on mobile');
+    await call('Emulation.setDeviceMetricsOverride',{width:1365,height:800,deviceScaleFactor:1,mobile:false});
+
     await evaluate(`(()=>{const select=document.querySelector('#activePlantSelect');select.value='dashboard-second-plant';select.dispatchEvent(new Event('change',{bubbles:true}))})()`);await sleep(150);
     assert.equal(await evaluate(`document.querySelector('.plant-hero h1')?.textContent`),'Zweite Testanlage');
     await evaluate(`(()=>{
