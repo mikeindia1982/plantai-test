@@ -16,7 +16,7 @@ import {mountPdfViewer} from "./components/pdf-viewer.js";
 import {backupReviewMarkup,mountBackupReview} from "./components/backup-review.js";
 import {renderProductImage,isChemicalProduct} from "./components/product-image.js";
 import {defaultFlowSchema,normalizeFlowSchema} from "./process/flow-schema.js";
-import {renderPlantRecordSections} from "./plant-record.js?v=0.12.1-r4";
+import {renderPlantRecordSections} from "./plant-record.js?v=0.12.1-r38-sx03-record";
 import {plantListType,plantSearchText} from "./plant-list.js";
 import * as requestModule from "./product-requests.js?v=0.12.1-r25-offer-requests";
 import {renderTenderRadarPage,getTenderUnreadCount} from "./tenders/tender-radar-ui.js";
@@ -1293,6 +1293,7 @@ function setBreadcrumb(current=""){
 function setView(view){
   state.view=view;
   $(".app-layout").classList.toggle("plant-record-view",view==="plantDashboard");
+  $(".app-layout").classList.toggle("plant-edit-view",view==="plantForm");
   $("#dashboard").classList.toggle("hidden",view!=="dashboard");
   $("#calculatorView").classList.toggle("hidden",view!=="calculators");
   const moduleFocus=view==="calculators"&&["frachtbilanz","biologie"].includes(state.selected);
@@ -3678,7 +3679,7 @@ function renderVisits(plant){
   const visits=[...(plant.visits||[])];
   const upcoming=visits.filter(v=>(isoLocalToDate(v.start)?.getTime()||0)>=now&&v.status!=="done").sort((a,b)=>String(a.start).localeCompare(String(b.start)));
   const history=visits.filter(v=>(isoLocalToDate(v.start)?.getTime()||0)<now||v.status==="done").sort((a,b)=>String(b.start).localeCompare(String(a.start)));
-  return `<section class="dashboard-section">
+  return `<section class="dashboard-section" data-plant-visit-list>
     <div class="section-heading"><div><h2>Termine & Historie</h2></div>
       <div class="section-actions"><button class="button secondary" id="addVisit" type="button">Termin hinzufügen</button></div>
     </div>
@@ -3950,7 +3951,8 @@ function renderActionCenter(plant){
       <input name="dueDate" type="date">
       <button class="button primary" type="submit">Aufgabe anlegen</button>
     </form></details>
-    <div class="action-list">${actions.length?actions.map(a=>renderTaskCard(plant,a)).join(''):`<div class="empty-panel compact"><p>Noch keine Aufgaben angelegt.</p></div>`}</div>
+    <h3 class="record-subheading">Offene Aufgaben</h3><div class="action-list">${actions.filter(a=>a.status!=="done").map(a=>renderTaskCard(plant,a)).join("")||'<p class="form-note">Keine offenen Aufgaben.</p>'}</div>
+    <details class="plant-overview-detail"><summary>Abgeschlossene Aufgaben (${actions.filter(a=>a.status==="done").length})</summary><div class="action-list">${actions.filter(a=>a.status==="done").map(a=>renderTaskCard(plant,a)).join("")||'<p class="form-note">Keine abgeschlossenen Aufgaben.</p>'}</div></details>
   </section>`;
 }
 function renderGlobalTaskCard(plant,action){
@@ -4035,13 +4037,13 @@ function renderDigitalPlantPass(plant){
   </section>`;
 }
 
-function plantHeader(plant){
+function plantHeader(plant,page){
   const type=plant.master.type==="industrial"?"Industriell":plant.master.type==="mixed"?"Mischanlage":plant.master.type==="municipal"?"Kommunal":"Anlagentyp offen";
   const contact=plant.contacts?.[0]||{};
   const phone=normalizeTel(contact.mobile||contact.phone||plant.operator?.phone);
   const email=contact.email||plant.operator?.email;
   const icon=id=>`<svg aria-hidden="true"><use href="#icon-${id}"/></svg>`;
-  return `<section class="plant-hero plant-shell-header">
+  return `<section class="plant-hero plant-shell-header${page==="overview"?"":" compact-plant-header"}">
     <div class="plant-shell-identity"><h1>${esc(plant.master.name||"Unbenannte Anlage")}</h1>
     <p class="subtitle">${[plant.operator?.name,plant.master.internalNumber,type,plant.master.capacityPE?`${fmtInteger(plant.master.capacityPE)} EW`:""].filter(Boolean).map(esc).join(" · ")}</p></div>
     <div class="hero-actions">
@@ -4056,16 +4058,54 @@ function plantHeader(plant){
   </section>`;
 }
 const plantPages=[
-  ["overview","Übersicht"],["chemicals","Chemikalien"],["technology","Technik"],["sales","Vertrieb"],
-  ["visits","Historie"],["record","Stammdaten"],["tasks","Vorgänge"],["process-engineering","Fachrechner"]
+  ["overview","Übersicht","home"],["chemicals","Chemikalien","flask"],["technology","Technik","settings"],["sales","Vertrieb","briefcase"],
+  ["visits","Historie","calendar"],["record","Stammdaten","folder"],["tasks","Vorgänge","tasks"],["process-engineering","Fachrechner","calculator"]
 ];
+function recordIcon(id){
+  return `<svg aria-hidden="true"><use href="#icon-${id}"/></svg>`;
+}
 function plantPageNavigation(active){
   const label=plantPages.find(([id])=>id===active)?.[1]||plantPages[0][1];
-  const buttons=pages=>pages.map(([id,text])=>`<button type="button" data-plant-page="${id}" class="${active===id?'active':''}" aria-current="${active===id?'page':'false'}">${text}</button>`).join('');
+  const buttons=pages=>pages.map(([id,text,icon])=>`<button type="button" data-plant-page="${id}" class="${active===id?'active':''}" aria-current="${active===id?'page':'false'}">${recordIcon(icon)}<span>${text}</span></button>`).join('');
   return `<nav class="plant-subnav plant-record-navigation" aria-label="Bereiche der Anlagenakte">
-    <button class="plant-page-toggle" id="plantPageToggle" type="button" aria-expanded="false" aria-controls="plantPageMenu"><span>${label}</span><span class="plant-page-toggle-hint">Bereich wechseln <svg aria-hidden="true"><use href="#icon-chevron-down"/></svg></span></button>
+    <button class="plant-page-toggle" id="plantPageToggle" type="button" aria-expanded="false" aria-haspopup="dialog" aria-controls="plantPageDialog"><span>${label}</span><span class="plant-page-toggle-hint">Bereich wechseln ${recordIcon("chevron-down")}</span></button>
     <div id="plantPageMenu" class="plant-page-menu"><div class="plant-nav-primary">${buttons(plantPages.slice(0,5))}</div><div class="plant-nav-secondary">${buttons(plantPages.slice(5))}</div></div>
+    <dialog id="plantPageDialog" class="plant-page-dialog" aria-labelledby="plantPageDialogTitle"><div class="plant-dialog-heading"><h2 id="plantPageDialogTitle">Bereich wechseln</h2><button type="button" class="text-button" id="closePlantPageDialog" aria-label="Bereichsauswahl schließen">${recordIcon("close")}</button></div><div id="plantDialogOptions"></div></dialog>
   </nav>`;
+}
+function bindPlantPageNavigation(){
+  const toggle=$("#plantPageToggle"),menu=$("#plantPageMenu"),dialog=$("#plantPageDialog");
+  const restore=()=>{
+    if(!toggle.isConnected)return;
+    toggle.after(menu);
+    toggle.setAttribute("aria-expanded","false");
+    toggle.focus();
+  };
+  toggle.addEventListener("click",()=>{
+    if(dialog.open)return;
+    $("#plantDialogOptions").append(menu);
+    toggle.setAttribute("aria-expanded","true");
+    dialog.showModal();
+    menu.querySelector('[aria-current="page"]')?.focus();
+  });
+  $("#closePlantPageDialog").addEventListener("click",()=>dialog.close());
+  dialog.addEventListener("close",restore);
+  dialog.addEventListener("click",event=>{
+    if(event.target!==dialog)return;
+    const rect=dialog.getBoundingClientRect();
+    if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)dialog.close();
+  });
+  $$('[data-plant-page]').forEach(button=>button.onclick=event=>{
+    const target=button.dataset.plantPage;
+    const fromDialog=dialog.open;
+    if(fromDialog)dialog.close();
+    showPlantDashboard(target);
+    if(fromDialog||event.detail===0){
+      const next=$("#plantPageToggle");
+      if(next?.getClientRects().length)next.focus();
+      else appView.querySelector('[data-plant-page][aria-current="page"]')?.focus();
+    }
+  });
 }
 function formatShortDate(value){
   const date=new Date(value||"");
@@ -4126,8 +4166,33 @@ function renderR30TechnicalSnapshot(plant){
   if(!Number.isFinite(percent))return "";
   return `<section class="r30-tech-snapshot"><div class="r30-section-head"><div><p class="eyebrow">Dokumentierte Anlagenwerte</p><h2>Ausbau & Belastung</h2></div><strong>${fmt(percent,1)} %</strong></div><div class="r30-load-track" role="img" aria-label="Dokumentierte Belastung: ${esc(fmt(percent,1))} Prozent der Ausbaugröße"><span style="width:${Math.min(100,Math.max(0,percent))}%"></span></div><p>${fmt(actual,0)} / ${fmt(capacity,0)} EW</p><p class="form-note">Verhältnis der erfassten Einwohnerwerte, keine Live-Messung oder hydraulische Bewertung.</p><button class="button secondary" type="button" data-jump-page="technology">Technische Daten öffnen</button></section>`;
 }
+function equipmentRow(icon,title,description,buttonId,actionLabel,editSection){
+  return `<button class="record-list-row" type="button" ${buttonId?`id="${buttonId}"`:`data-edit-record="${editSection}"`} aria-label="${esc(title+" – "+actionLabel)}">${recordIcon(icon)}<span><strong>${esc(title)}</strong><small>${esc(description)}</small></span>${recordIcon("chevron-right")}</button>`;
+}
+function renderRecordEquipment(plant){
+  const d=plant.sludgeDewatering||{},systems=plant.dosingSystems||[],tanks=plant.tankSystems||[];
+  const description=d.enabled?[dewateringProcessText(d.process),[d.manufacturer,d.model].filter(Boolean).join(" "),d.year,d.status?statusText(d.status):"Status nicht erfasst"].filter(Boolean).join(" · "):"Noch nicht erfasst";
+  const dosing=systems.map((item,index)=>equipmentRow("flask",item.name||dosingPurposeText(item.purpose),["Dosierstation",item.productName,item.status?statusText(item.status):"Status nicht erfasst"].filter(Boolean).join(" · "),index?null:"editDosing","Dosiertechnik öffnen","dosingSystems")).join("");
+  const storage=tanks.map((item,index)=>equipmentRow("tank",item.name||"Tankanlage",[item.medium,item.volume?`${fmt(item.volume)} l`:"",item.year?`Baujahr ${item.year}`:"",item.status?statusText(item.status):"Status nicht erfasst"].filter(Boolean).join(" · "),index?null:"editTanks","Tankanlagen öffnen","tankSystems")).join("");
+  const warnings=tankOfferSignals(plant);
+  return `<section class="record-list-section"><h2>Anlagenkomponenten</h2>
+    ${equipmentRow("settings","Schlammentwässerung",description,"editDewatering","Schlammentwässerung öffnen")}
+    ${dosing||equipmentRow("flask","Dosiertechnik","Keine Station erfasst","editDosing","Dosiertechnik öffnen")}
+    ${storage||equipmentRow("tank","Tankanlagen","Keine Tankanlage erfasst","editTanks","Tankanlagen öffnen")}
+    ${warnings.length?`<div class="record-warning"><strong>Tankzulassung prüfen</strong><ul>${warnings.map(item=>`<li>${esc(item.name)} · ${esc(item.ruleLabel)} · Baujahr ${esc(item.buildYear)} · ${item.age} Jahre (Grenze ${item.limit} Jahre, +${item.overrun})</li>`).join("")}</ul><button type="button" class="text-button" data-jump-page="sales">Angebot im Vertrieb vorbereiten</button></div>`:""}
+  </section>`;
+}
 function renderPlantChemicalsPage(plant){
-  return `<section class="dashboard-section"><div class="section-heading"><div><h2>Chemikalien & Versorgung</h2></div><div class="section-actions"><button type="button" class="button primary" data-process-calculator="frachtbilanz">Fällmittel vergleichen</button><button type="button" class="button secondary" data-jump-page="sales">Bestellprognose & Angebote</button></div></div></section>${renderTechnicalAssets(plant,{chemicalsOnly:true})}`;
+  const systems=plant.dosingSystems||[],tanks=plant.tankSystems||[];
+  const products=systems.map(item=>`<article class="record-list-entry">${recordIcon("flask")}<div><strong>${esc(item.productName||"Produkt nicht hinterlegt")}</strong><small>${esc([item.name||dosingPurposeText(item.purpose),item.status?statusText(item.status):"Status nicht erfasst"].join(" · "))}</small>${item.consumption?`<small>Dokumentierter Verbrauch: ${esc(item.consumption)}</small>`:""}</div></article>`).join("");
+  const storage=tanks.map((item,index)=>equipmentRow("tank",item.name||"Tankanlage",[item.medium,item.volume?`${fmt(item.volume)} l`:""].filter(Boolean).join(" · "),index?null:"editTanks","Tankanlagen öffnen","tankSystems")).join("");
+  return `<section class="record-list-section"><div class="record-list-heading"><h2>Eingesetzte Chemikalien</h2><button type="button" class="text-button" id="editDosing">Bearbeiten</button></div>
+    ${products||'<p class="form-note">Noch keine Dosierstation mit Produktangaben erfasst.</p>'}
+    <h3 class="record-subheading">Versorgung & Lager</h3>${storage||equipmentRow("tank","Tankanlagen","Keine Tankanlage erfasst","editTanks","Tankanlagen öffnen")}
+  </section><section class="record-list-section"><h2>Vertriebswerkzeuge</h2>
+    <button type="button" class="record-list-row" data-process-calculator="frachtbilanz">${recordIcon("calculator")}<span><strong>Fällmittel vergleichen</strong></span>${recordIcon("chevron-right")}</button>
+    <button type="button" class="record-list-row" data-jump-page="sales">${recordIcon("briefcase")}<span><strong>Bestellprognose & Angebote</strong></span>${recordIcon("chevron-right")}</button>
+  </section>`;
 }
 function renderPlantMasterDataSummary(plant){
   const primary=plant.contacts?.[0]||{};
@@ -4140,7 +4205,7 @@ function renderPlantMasterDataSummary(plant){
   </div></section>`;
 }
 function renderPlantTechnologyPage(plant){
-  return `<details class="technical-disclosure" open><summary>Technische Komponenten</summary>${renderTechnicalAssets(plant)}</details><details class="technical-disclosure"><summary>Bewertung</summary>${renderTrafficSummary(plant)}</details><details class="technical-disclosure"><summary>Betriebswerte</summary>${renderOperationsDataSection(plant)}</details>`;
+  return `${renderRecordEquipment(plant)}<details class="technical-disclosure"><summary>Bewertung</summary>${renderTrafficSummary(plant)}</details><details class="technical-disclosure"><summary>Betriebswerte</summary>${renderOperationsDataSection(plant)}</details>`;
 }
 const processEngineeringGroups=[
   {title:"Zulauf & Hydraulik",description:"Frachten, Konzentrationen und Aufenthaltszeiten.",ids:["load","concentration","hrt"]},
@@ -4159,7 +4224,7 @@ function renderPlantProcessEngineeringPage(plant){
   ].filter(([,value])=>String(value??"").trim());
   return `<section class="process-engineering-intro"><div><h2>Fachrechner</h2><p>Berechnungen mit den vorhandenen Anlagenwerten.</p></div><button type="button" class="button secondary" data-process-all>Alle Rechner öffnen</button></section>
   <details class="plant-overview-detail"><summary>Verfügbare Betriebswerte</summary><section class="process-data-basis"><div class="section-heading"><div><h3>Datenbasis dieser Anlage</h3><p class="form-note">Die automatische Feldzuordnung wird je Rechner schrittweise ergänzt.</p></div><button type="button" class="button secondary" data-process-edit>Betriebswerte bearbeiten</button></div>${available.length?`<dl>${available.map(([label,value,unit])=>`<div><dt>${label}</dt><dd>${esc(value)} ${unit}</dd></div>`).join("")}</dl>`:`<div class="empty-panel compact"><p>Noch keine zentralen Betriebswerte hinterlegt.</p></div>`}</section></details>
-  <div class="process-engineering-groups">${processEngineeringGroups.map(group=>`<section class="process-engineering-group"><div class="process-group-heading"><h3>${group.title}</h3><p>${group.description}</p></div><div class="process-calculator-list">${group.ids.filter(id=>!replacedCalculators.has(id)).map(id=>{const item=calculators.find(calculator=>calculator.id===id);return item?`<button type="button" data-process-calculator="${item.id}" aria-label="${esc(item.name)} öffnen"><span><strong>${item.name}</strong><small>${item.short}</small></span><b aria-hidden="true">Öffnen</b></button>`:""}).join("")}</div></section>`).join("")}</div>`;
+  <div class="process-engineering-groups">${processEngineeringGroups.map(group=>`<details class="plant-overview-detail process-engineering-group"><summary>${group.title}</summary><div class="process-calculator-list">${group.ids.filter(id=>!replacedCalculators.has(id)).map(id=>{const item=calculators.find(calculator=>calculator.id===id);return item?`<button type="button" data-process-calculator="${item.id}" aria-label="${esc(item.name)} öffnen"><span><strong>${item.name}</strong><small>${item.short}</small></span>${recordIcon("chevron-right")}</button>`:""}).join("")}</div></details>`).join("")}</div>`;
 }
 function requestProductFilterOptions(query="",productType=""){
   const q=String(query||"").trim().toLowerCase();
@@ -4598,7 +4663,7 @@ function bindSalesFunnelActions(plant){
 function renderPlantVisitsPage(plant){return `${renderVisits(plant)}${renderPlantTimeline(plant)}`;}
 function renderPlantTasksPage(plant){return renderActionCenter(plant);}
 function renderPlantSalesPage(plant){
-  return `<section class="sales-quick-actions" aria-label="Vertrieb Schnellzugriff"><h2>Vertriebsaktionen</h2><div class="sales-quick-grid"><button type="button" class="button primary" data-sales-quick="order">Bestellung erfassen</button><button type="button" class="button secondary" id="openRequestModal" data-sales-quick="request">Angebot anfragen</button><button type="button" class="button secondary" data-sales-quick="offer">Kundenangebot erfassen</button><button type="button" class="button secondary" data-sales-quick="supply">Bestand aktualisieren</button><button type="button" class="button secondary" data-sales-quick="report">Freitagsauswertung</button></div></section>${renderSalesFunnelSection(plant)}
+  return `<section class="sales-quick-actions" aria-label="Vertrieb Schnellzugriff"><h2>Vertriebsaktionen</h2><div class="sales-quick-grid"><button type="button" class="button primary" data-sales-quick="order">Bestellung erfassen</button><button type="button" class="button secondary" id="openRequestModal" data-sales-quick="request">Angebot anfragen</button><button type="button" class="button secondary" data-sales-quick="offer">Kundenangebot erfassen</button><button type="button" class="button secondary" data-sales-quick="supply">Bestand aktualisieren</button><button type="button" class="button secondary" data-sales-quick="report">Freitagsauswertung</button></div></section><details class="plant-overview-detail sales-pipeline-detail"><summary>Vertriebsstatus & Chancen</summary>${renderSalesFunnelSection(plant)}</details>
     ${requestHistoryMarkup(plant)}
     ${contractSection(plant,products,employeeProfile)}
     ${renderProductRequestModal()}`;
@@ -4641,27 +4706,8 @@ function showPlantDashboard(page){
   page=valid.has(page)?page:(valid.has(storedPage)?storedPage:"overview");
   localStorage.setItem(STORAGE_PLANT_PAGE,page);
   setView("plantDashboard");setBreadcrumb("Anlagen");
-  appView.innerHTML=`${plantHeader(plant)}${plantPageNavigation(page)}<div class="plant-page" data-current-page="${page}">${renderPlantPage(plant,page)}</div>`;
-  const pageToggle=$("#plantPageToggle");
-  pageToggle.addEventListener("click",()=>{
-    const expanded=pageToggle.getAttribute("aria-expanded")==="true";
-    pageToggle.setAttribute("aria-expanded",String(!expanded));
-  });
-  pageToggle.closest("nav").addEventListener("keydown",event=>{
-    if(event.key==="Escape"&&pageToggle.getAttribute("aria-expanded")==="true"){
-      pageToggle.setAttribute("aria-expanded","false");
-      pageToggle.focus();
-    }
-  });
-  $$('[data-plant-page]').forEach(button=>button.onclick=event=>{
-    const target=button.dataset.plantPage;
-    showPlantDashboard(target);
-    if(event.detail===0){
-      const toggle=$("#plantPageToggle");
-      if(toggle?.getClientRects().length)toggle.focus();
-      else appView.querySelector('[data-plant-page][aria-current="page"]')?.focus();
-    }
-  });
+  appView.innerHTML=`${plantHeader(plant,page)}${plantPageNavigation(page)}<div class="plant-page" data-current-page="${page}">${renderPlantPage(plant,page)}</div>`;
+  bindPlantPageNavigation();
   $$('[data-jump-page]').forEach(b=>b.onclick=()=>showPlantDashboard(b.dataset.jumpPage));
   $$('[data-process-calculator]').forEach(button=>button.onclick=()=>selectCalculator(button.dataset.processCalculator));
   $('[data-process-all]')?.addEventListener('click',showAllCalculators);

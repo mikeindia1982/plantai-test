@@ -21,6 +21,8 @@ test('record provides read-only sections, complete values, and safe contact link
   assert.match(html,/href="tel:\+49123"/);
   assert.match(html,/href="mailto:second@example\.com"/);
   assert.doesNotMatch(html,/<(?:input|textarea|select)\b/);
+  assert.doesNotMatch(html,/<details[^>]*\bopen\b/);
+  assert.match(html,/record-summary-label/);
   for(const key of ['master','address','access','operator','contacts','sludgeDewatering','dosingSystems','tankSystems','parameters'])assert.ok(html.includes(`data-edit-record="${key}"`),key);
 });
 
@@ -31,6 +33,6 @@ test('editing guards cover all technical forms and record module is precached',a
   assert.match(app,/guardPlantForm\(form\)/);
   assert.match(app,/key!==section/);
   assert.match(app,/#cancelPlant, #cancelTechnical/);
-  assert.match(worker,/"\.\/js\/plant-record\.js\?v=0\.12\.1-r4"/);
+  assert.match(worker,/"\.\/js\/plant-record\.js\?v=0\.12\.1-r38-sx03-record"/);
   assert.doesNotMatch(worker,/client\.navigate\(/);
 });

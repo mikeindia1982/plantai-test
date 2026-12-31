@@ -15,7 +15,7 @@ test('procedure engineering is the central calculator entry',async()=>{
 
 test('plant record exposes procedure engineering with all calculator groups',async()=>{
   const app=await read('js/app.js');
-  assert.match(app,/\["process-engineering","Fachrechner"\]/);
+  assert.match(app,/\["process-engineering","Fachrechner","calculator"\]/);
   assert.match(app,/renderPlantProcessEngineeringPage/);
   for(const id of ['load','loading','precipitation','influent-dosing','dw-throughput','dw-compare']){
     assert.ok(app.includes(`"${id}"`),id);

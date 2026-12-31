@@ -173,7 +173,7 @@
     return visit?{card,visit,hasReport:reportExists(plant.id,visitId)}:null;
   }
   function findVisitsSection(){
-    const existing=document.querySelector('[data-visits-ui-section="true"]');
+    const existing=document.querySelector('[data-plant-visit-list], [data-visits-ui-section="true"]');
     if(existing)return existing;
     return [...document.querySelectorAll('.dashboard-section')].find(section=>section.querySelector(':scope > .section-heading h2')?.textContent.trim()==='Termine und Anlagenhistorie')||null;
   }

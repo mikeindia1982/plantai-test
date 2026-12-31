@@ -826,3 +826,157 @@ body .commercial-supply-metrics div { padding: var(--space-1) 0; border-radius: 
   .plant-record-view .topbar-left #breadcrumbHome{min-width:32px;padding:4px}
   .plant-record-view .topbar-left #vtaNavigationBack{width:32px}
 }
+
+/* R38: plant record workspace. The overview keeps the full identity card. */
+.plant-record-view .plant-shell-header.compact-plant-header {
+  display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px;
+  padding:10px 0; margin:0; border:0; border-radius:0; background:transparent;
+  color:var(--text); box-shadow:none;
+}
+.plant-record-view .compact-plant-header .plant-shell-identity {flex:1 1 220px}
+.plant-record-view .compact-plant-header h1 {font-size:1.04rem;color:#123047}
+.plant-record-view .compact-plant-header .subtitle {font-size:.77rem;color:var(--muted);margin:3px 0}
+.plant-record-view .compact-plant-header [data-customer-header-chip] {display:none}
+.plant-record-view .compact-plant-header .hero-actions {
+  display:flex; flex:0 1 auto; align-items:center; gap:8px; width:auto;
+}
+.plant-record-view .compact-plant-header #startVisit {
+  min-height:44px; padding:6px 12px; font-size:.8rem; white-space:normal;
+}
+.compact-plant-header .plant-quick-actions {flex:1}
+.compact-plant-header .plant-quick-actions>button,
+.compact-plant-header .plant-quick-actions>a {color:var(--primary);min-width:44px;padding:4px 6px}
+.compact-plant-header .plant-quick-actions>button:hover,
+.compact-plant-header .plant-quick-actions>a:hover {background:#e8f2f7;color:#123047}
+.compact-plant-header :is(button,a):focus-visible {outline-color:var(--primary)!important}
+
+/* A single set of navigation controls moves into the top-layer dialog on demand. */
+.plant-record-view .plant-record-navigation {
+  position:relative; top:auto; padding:0; margin:0 0 10px;
+  border:0; border-bottom:1px solid var(--line); border-radius:0; background:transparent;
+}
+.plant-record-navigation .plant-page-menu {gap:0; padding:0; border:0}
+.plant-record-navigation .plant-nav-primary,
+.plant-record-navigation .plant-nav-secondary {gap:0}
+.plant-record-navigation .plant-page-menu button {
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  min-height:44px;background:transparent;border-radius:6px;
+}
+.plant-page-menu button svg,.plant-dialog-heading svg,.record-list-row svg,
+.record-list-entry svg,.process-calculator-list button svg {
+  width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;
+  stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;
+}
+.plant-record-navigation .plant-page-menu button.active {background:#e3edf3;color:#123047}
+.plant-page-dialog {
+  box-sizing:border-box; width:min(440px,calc(100% - 32px)); max-width:100%;
+  max-height:calc(100dvh - 32px); margin:auto; padding:16px;
+  border:1px solid var(--line);border-radius:16px;background:var(--surface);
+  color:var(--text);overflow:auto;box-shadow:0 12px 40px #12304724;
+}
+.plant-page-dialog::backdrop {background:rgb(10 29 44 / 40%)}
+.plant-dialog-heading {display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.plant-dialog-heading h2 {margin:0;font-size:1.1rem}
+.plant-dialog-heading button {min-width:44px;min-height:44px;padding:8px}
+.plant-page-dialog .plant-page-menu {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.plant-page-dialog .plant-nav-primary,.plant-page-dialog .plant-nav-secondary {display:contents}
+.plant-page-dialog .plant-page-menu button {
+  justify-content:flex-start; min-width:0; min-height:48px; padding:8px;
+  border-radius:7px;white-space:normal;text-align:left;background:#f1f5f7;
+}
+.plant-page-dialog .plant-page-menu button.active {background:#deebf2;box-shadow:inset 3px 0 var(--primary)}
+.plant-page-dialog .plant-page-menu button span {overflow-wrap:anywhere}
+
+/* Flat lists, with only explicit actions and meaningful status surfaces. */
+.plant-record-view .plant-page {gap:10px}
+.plant-record-view .plant-page>.dashboard-section,
+.plant-record-view .plant-page>.plant-record,
+.plant-record-view .plant-page .sales-quick-actions,
+.plant-record-view .plant-page .process-engineering-intro {
+  border:0;border-radius:0;box-shadow:none;background:var(--surface);padding:12px;
+}
+.plant-record-view .plant-page>.dashboard-section+.dashboard-section {border-top:1px solid var(--line)}
+.plant-record-view .plant-page .plant-overview-detail,
+.plant-record-view .plant-page .record-disclosure,
+.plant-record-view .plant-page .technical-disclosure {
+  border:0;border-bottom:1px solid var(--line);border-radius:0;
+  box-shadow:none;background:var(--surface);margin:0;padding:0 12px;
+}
+.plant-record-view .plant-page .plant-overview-detail[open],
+.plant-record-view .plant-page .record-disclosure[open],
+.plant-record-view .plant-page .technical-disclosure[open] {padding-bottom:10px}
+.plant-record-view .plant-page .process-engineering-groups {gap:0}
+.plant-record-view .plant-page .process-calculator-list button {
+  border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;text-align:left;
+}
+.plant-record-view .plant-page .process-calculator-list button:last-child {border-bottom:0}
+.plant-record-view .today-card {border:0;border-radius:0;box-shadow:none;background:var(--surface);min-height:58px}
+.plant-record-view .today-card+.today-card {border-left:1px solid var(--line)}
+.plant-record-view .today-card.attention {background:#fff6e3}
+.plant-record-view .today-grid {gap:0}
+.plant-record-view .plant-contact-summary,
+.plant-record-view .plant-quick-location {border:0;border-radius:0;box-shadow:none;border-bottom:1px solid var(--line)}
+.plant-record-view .plant-page .record-entry,
+.plant-record-view .plant-page .visit-card,
+.plant-record-view .plant-page .action-item,
+.plant-record-view .plant-page .sales-offer-card {
+  border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;
+}
+.record-list-section {min-width:0;padding:10px 12px;background:var(--surface)}
+.record-list-section h2 {margin:4px 0 8px;font-size:1.06rem}
+.record-list-heading {display:flex;justify-content:space-between;align-items:center;gap:8px}
+.record-list-heading button {min-height:44px}
+.record-list-row,.record-list-entry {
+  display:flex;align-items:center;gap:12px;min-height:56px;width:100%;padding:10px 0;
+  border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;
+  text-align:left;color:inherit;font:inherit;
+}
+.record-list-row {cursor:pointer}
+.record-list-row:hover {background:#f1f5f7}
+.record-list-row>span,.record-list-entry>div {flex:1;min-width:0;overflow-wrap:anywhere}
+.record-list-row strong,.record-list-entry strong {display:block;font-size:.95rem}
+.record-list-row small,.record-list-entry small {display:block;font-size:.8rem;color:var(--muted);line-height:1.4;margin-top:3px}
+.record-list-row svg,.record-list-entry svg {color:var(--primary)}
+.record-list-section :is(.record-list-row,.record-list-entry):last-child {border-bottom:0}
+.record-warning {background:#fff6df;color:#795511;padding:10px;margin-top:8px;border-radius:6px;font-size:.83rem}
+.record-warning ul {padding-left:18px;margin:6px 0}
+.record-subheading {font-size:1rem;margin:14px 0 8px}
+.plant-record-view .sales-quick-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.plant-record-view .sales-quick-grid .button {min-height:44px;white-space:normal;text-align:center;overflow-wrap:anywhere}
+.plant-record-view .plant-page .sales-offer-kpis article {border:0;border-radius:0;box-shadow:none}
+.plant-record-view .plant-page .sales-offer-heading .form-note {display:none}
+.plant-record-view .plant-page .sales-pipeline-detail .dashboard-section {padding:8px 0;border:0;box-shadow:none;background:transparent}
+.plant-record-view .plant-page .technical-disclosure .dashboard-section {padding:8px 0;border:0;box-shadow:none}
+.plant-record-view .record-form :is(.form-section,.page-header) {border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none}
+.plant-record-view .record-form .page-header .eyebrow {display:none}
+
+@media(max-width:1100px){
+  .plant-record-navigation .plant-page-toggle {padding:0 8px;font-size:1.1rem}
+  .plant-record-navigation>.plant-page-menu {display:none}
+}
+@media(min-width:1101px){
+  .plant-record-navigation>.plant-page-menu {display:flex}
+}
+@media(max-width:599px){
+  .plant-record-view .compact-plant-header {gap:2px}
+  .plant-record-view .compact-plant-header .hero-actions {flex:1 1 100%;width:100%;gap:4px}
+  .compact-plant-header .plant-quick-actions>button,.compact-plant-header .plant-quick-actions>a {padding:4px 1px}
+  .plant-page-dialog {
+    width:100%;max-width:100%;max-height:calc(100dvh - 24px);
+    margin:auto 0 0;padding:12px 12px calc(16px + env(safe-area-inset-bottom,0px));
+    border-radius:16px 16px 0 0;border-bottom:0;
+  }
+}
+.plant-record-view .visits-ui-group,
+.plant-record-view .visits-ui-list .visit-card {border-radius:0;box-shadow:none}
+.plant-record-view .visits-ui-group-head {padding:8px 0}
+.plant-record-view .sales-quick-actions~.sales-offers-section .sales-offer-heading .section-actions {display:none}
+.plant-edit-view #plantForm>.form-section,
+.plant-edit-view #plantForm>.page-header {border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none}
+.plant-edit-view #plantForm>.page-header .eyebrow {display:none}
+.plant-record-view .visits-ui-summary article {border:0;border-radius:0;box-shadow:none}
+.plant-record-view .visits-ui-tabs {gap:4px;padding:0;border:0;border-bottom:1px solid var(--line);border-radius:0}
+.plant-record-view .visits-ui-tabs button {min-height:44px}
+.plant-record-view .record-summary-label {min-width:0;overflow-wrap:anywhere;line-height:1.35}
+.plant-record-view .record-summary-label small {display:block;font-weight:400;font-size:.8rem;color:var(--muted);margin-top:3px}
+.plant-record-view .plant-record {padding-top:2px!important}

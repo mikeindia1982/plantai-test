@@ -229,13 +229,27 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
         if(width<=1100){
           assert.equal(await evaluate(`document.querySelector('#plantPageToggle').getAttribute('aria-expanded')`),'false');
           assert.equal(await evaluate(`document.querySelector('#plantPageMenu').getClientRects().length`),0);
+          const contentTop=await evaluate(`document.querySelector('.plant-page').offsetTop`);
           await evaluate(`document.querySelector('#plantPageToggle').click()`);
-          assert.ok(await evaluate(`document.querySelector('#plantPageMenu').getClientRects().length>0`));
+          assert.ok(await evaluate(`document.querySelector('#plantPageDialog').matches(':modal')&&document.querySelector('#plantPageMenu').getClientRects().length>0`));
+          assert.equal(await evaluate(`document.querySelector('.plant-page').offsetTop`),contentTop,'navigation must not shift content');
+          assert.equal(await evaluate(`document.querySelectorAll('#plantPageDialog [data-plant-page]').length`),8);
+          await evaluate(`document.querySelector('#closePlantPageDialog').click()`);await sleep(60);
+          assert.equal(await evaluate(`document.querySelector('#plantPageDialog').open`),false);
+          assert.equal(await evaluate(`document.activeElement.id`),'plantPageToggle');
+          await evaluate(`document.querySelector('#plantPageToggle').click()`);
         }
         await evaluate(`document.querySelector('[data-plant-page="${page}"]').click()`);await sleep(100);
         assert.equal(await evaluate(`document.querySelector('.plant-page').dataset.currentPage`),page);
         assert.equal(await evaluate(`document.querySelector('[data-plant-page][aria-current="page"]').dataset.plantPage`),page);
         assert.equal(await evaluate(`document.querySelector('#breadcrumbCurrent').textContent`),'Anlagen');
+        assert.equal(await evaluate(`document.querySelector('.plant-shell-header').classList.contains('compact-plant-header')`),page!=='overview');
+        assert.equal(await evaluate(`document.querySelector('#plantPageDialog').open`),false);
+        if(page==='sales'){
+          await sleep(250);
+          assert.equal(await evaluate(`document.querySelector('.sales-pipeline-detail').open`),false);
+          assert.ok(await evaluate(`document.querySelector('.sales-offers-section')&&!document.querySelector('.sales-offers-section').closest('details')`));
+        }
         assert.equal(await evaluate(`document.querySelectorAll('#startVisit').length`),1);
         assert.equal(await evaluate(`document.querySelectorAll('#startVisitMain,#startVisitCockpit').length`),0);
         assert.equal(await evaluate(`document.documentElement.scrollWidth>innerWidth`),false,`${width}px ${page} overflow`);
@@ -245,6 +259,7 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
           assert.equal(await evaluate(`document.querySelectorAll('[data-plant-imagery-card]').length`),0);
           assert.ok(await evaluate(`!!document.querySelector('.plant-contact-summary')`));
         }
+        if(page==='visits'){await sleep(250);assert.ok(await evaluate(`!!document.querySelector('[data-plant-visit-list] .visits-ui-tabs')`));}
         if(page==='tasks')assert.equal(await evaluate(`document.querySelector('#quickActionForm').closest('details').open`),false);
       }
     }

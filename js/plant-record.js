@@ -25,21 +25,26 @@ function rows(data,transforms={}){
     return `<div><dt>${escape(labels[key]||key.replace(/([a-z])([A-Z])/g,"$1 $2"))}</dt><dd>${content}</dd></div>`;
   }).join("")||'<div><dd>Keine Angaben vorhanden.</dd></div>';
 }
-function block(title,key,data,transforms={},open=false){
-  return `<details class="record-disclosure"${open?" open":""}><summary>${escape(title)}</summary><div class="record-section-body"><dl>${rows(data,transforms)}</dl><button type="button" class="button secondary" data-edit-record="${key}">${escape(title)} bearbeiten</button></div></details>`;
+function summary(title,preview=""){
+  return `<summary><span class="record-summary-label">${escape(title)}${preview?`<small>${escape(preview)}</small>`:""}</span></summary>`;
+}
+function block(title,key,data,transforms={},preview=""){
+  return `<details class="record-disclosure">${summary(title,preview)}<div class="record-section-body"><dl>${rows(data,transforms)}</dl><button type="button" class="button secondary" data-edit-record="${key}">${escape(title)} bearbeiten</button></div></details>`;
 }
 function collection(title,key,items){
   const content=items?.length?items.map((item,index)=>`<section class="record-entry"><h3>${escape(item.name||`${title} ${index+1}`)}</h3><dl>${rows(item)}</dl></section>`).join(""):'<p>Keine Angaben vorhanden.</p>';
-  return `<details class="record-disclosure"><summary>${escape(title)}</summary><div class="record-section-body">${content}<button type="button" class="button secondary" data-edit-record="${key}">${escape(title)} bearbeiten</button></div></details>`;
+  const preview=items?.length?items.length===1?(items[0].name||"1 Eintrag"):`${items.length} Einträge`:"Keine Angaben vorhanden";
+  return `<details class="record-disclosure">${summary(title,preview)}<div class="record-section-body">${content}<button type="button" class="button secondary" data-edit-record="${key}">${escape(title)} bearbeiten</button></div></details>`;
 }
 export function renderPlantRecordSections(plant,{processLabel,processStageLabels}){
-  return `<section class="plant-record"><div class="section-heading"><div><p class="eyebrow">Anlagenakte</p><h2>Alle Anlagendaten</h2><p class="form-note">Abschnitt öffnen, um Angaben zu lesen oder gezielt zu bearbeiten.</p></div></div>
-    ${block("Stammdaten und Verfahrenstechnik","master",plant.master,{mainProcess:processLabel,processStages:processStageLabels},true)}
-    ${block("Anlagenadresse","address",plant.address)}
-    ${block("Zufahrt und Besuch","access",plant.access)}
-    ${block("Betreiber","operator",plant.operator)}
-    ${block("Betreiberermittlung","operator",plant.operatorLookup)}
+  const address=[plant.address?.street,[plant.address?.postalCode,plant.address?.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  return `<section class="plant-record" aria-label="Stammdaten der Anlage">
+    ${block("Stammdaten und Verfahrenstechnik","master",plant.master,{mainProcess:processLabel,processStages:processStageLabels},plant.master?.internalNumber)}
+    ${block("Betreiber","operator",plant.operator,{},plant.operator?.name)}
     ${collection("Ansprechpartner","contacts",plant.contacts)}
+    ${block("Anlagenadresse","address",plant.address,{},address)}
+    ${block("Zufahrt und Besuch","access",plant.access)}
+    ${block("Betreiberermittlung","operator",plant.operatorLookup)}
     ${block("Schlammentwässerung","sludgeDewatering",plant.sludgeDewatering)}
     ${collection("Dosiertechnik","dosingSystems",plant.dosingSystems)}
     ${collection("Tankanlagen","tankSystems",plant.tankSystems)}
