@@ -374,3 +374,46 @@ test('existing PWA migration panel verifies 584 copied records without activatio
    assert.deepEqual(outcome,{count:584,staged:'staged',match:true,legacy:true});
  });
 });
+
+test('shared local master persists both scopes with no private fields, rejects stale revision and leaves legacy intact',{skip:!endpoint,timeout:120000},async()=>{
+ await isolatedBrowser(async(evaluate,navigate)=>{
+   const result=await evaluate(`(async()=>{
+     const {readLocalMaster,commitLocalMaster}=await import('../../js/central-plant-master.js');
+     const {inspectLegacyPlants,LEGACY_PLANT_KEYS:K}=await import('../../js/services/plant-migration.js');
+     const rows=(n,prefix)=>Array.from({length:n},(_,i)=>({id:prefix+i,master:{name:'Fiktiv '+i+prefix,type:'municipal',notes:'privat'},address:{postalCode:'12345',city:'Musterort'},visits:[{notes:'privat'}]}));
+     const p=rows(2,'p'),d=rows(187,'d');localStorage.setItem(K.mode,'production');localStorage.setItem(K.primary,JSON.stringify(p));
+     localStorage.setItem(K.demo,JSON.stringify({schema:'vta-workspace-snapshot-v01',values:{[K.primary]:JSON.stringify(d)}}));
+     const before=JSON.stringify(Object.values(K).map(k=>localStorage.getItem(k)));
+     const empty=await readLocalMaster(),source=await inspectLegacyPlants(localStorage);
+     await commitLocalMaster(empty,source.workspaces,['production','demo']);
+     const after=await readLocalMaster();
+     let blocked=false;try{await commitLocalMaster(empty,source.workspaces,['production','demo']);}catch{blocked=true;}
+     return {count:after.rows.length,revision:after.revision,private:JSON.stringify(after.rows).includes('privat'),legacy:before===JSON.stringify(Object.values(K).map(k=>localStorage.getItem(k))),blocked};
+   })()`);
+   assert.deepEqual(result,{count:189,revision:1,private:false,legacy:true,blocked:true});
+   await navigate();
+   assert.equal(await evaluate("(async()=>{const {readLocalMaster}=await import('../../js/central-plant-master.js');return (await readLocalMaster()).rows.length})()"),189);
+ });
+});
+
+test('shared master UI displays both workspaces but opens only an active-workspace record',{skip:!endpoint,timeout:120000},async()=>{
+ await isolatedBrowser(async(evaluate)=>{
+   const result=await evaluate(`(async()=>{
+    const {mountCentralPlantMaster}=await import('../../js/central-plant-master-ui.js');
+    const {LEGACY_PLANT_KEYS:K}=await import('../../js/services/plant-migration.js');
+    localStorage.setItem(K.mode,'production');localStorage.setItem(K.primary,JSON.stringify([{id:'p',master:{name:'Fiktiv Persönlich'}}]));
+    localStorage.setItem(K.demo,JSON.stringify({schema:'vta-workspace-snapshot-v01',values:{[K.primary]:JSON.stringify([{id:'d',master:{name:'Fiktiv Demo'}}])}}));
+    const before=JSON.stringify(Object.values(K).map(k=>localStorage.getItem(k)));
+    const root=document.createElement('section');document.body.append(root);let opened='',exported=null;
+    mountCentralPlantMaster(root,{back:()=>{},openRecord:id=>opened=id,download:(name,data)=>exported=data});
+    const f=id=>root.querySelector('#'+id),until=async fn=>{for(let i=0;i<100&&!fn();i++)await new Promise(r=>setTimeout(r,25));if(!fn())throw Error(f('sharedStatus').textContent);};
+    await until(()=>!f('sharedInspect').disabled);f('sharedInspect').click();
+    await until(()=>!f('sharedCommit').disabled);f('sharedCommit').click();
+    await until(()=>f('sharedCount').textContent.startsWith('2 von 2'));
+    const buttons=[...root.querySelectorAll('[data-shared-open]')];
+    buttons[0].click();f('sharedExport').click();
+    return {visible:root.querySelector('#sharedRows').textContent.includes('Fiktiv Demo'),ids:buttons.map(b=>b.dataset.sharedOpen),opened,exported:exported.entries.length,legacy:before===JSON.stringify(Object.values(K).map(k=>localStorage.getItem(k)))};
+   })()`);
+   assert.deepEqual(result,{visible:true,ids:['p'],opened:'p',exported:2,legacy:true});
+ });
+});

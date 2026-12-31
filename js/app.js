@@ -1,3 +1,4 @@
+import {mountCentralPlantMaster} from "./central-plant-master-ui.js";
 import {mountPlantMigrationCheck} from "./plant-migration-ui.js";
 import {mountPlantCatalog} from "./plant-catalog-ui.js";
 import {applyCatalogPlan} from "./plant-catalog.js";
@@ -2085,6 +2086,12 @@ function showR44PlantWriteTest(){
   appView.innerHTML='<div id="r44WriteTestRoot"></div>';
   mountPlantWriteTest($("#r44WriteTestRoot"),{repository:createPlantRepository(),isCurrent:()=>r44DemoOverviewAllowed()&&state.view==="plants",back:showR44PlantOverview});
 }
+function showCentralPlantMaster(){
+  if(r44RuntimeTest)return;
+  plantListAbort?.abort();setView("plants");setBreadcrumb("Gemeinsamer Anlagenstamm");
+  appView.innerHTML='<div id="sharedMasterRoot"></div>';
+  mountCentralPlantMaster($("#sharedMasterRoot"),{back:()=>showApplication("plants"),download:downloadJson,openRecord:id=>{if(selectPlantForNavigation(id))showPlantDashboard("overview");else alert("Diese Akte ist im aktiven Arbeitsbereich nicht verfügbar.");}});
+}
 function renderPlants(){
   if(plantStorageReadError){
     plantListAbort?.abort();
@@ -2097,7 +2104,7 @@ function renderPlants(){
   const portfolioOther=portfolioCounts.total-portfolioCounts.municipal-portfolioCounts.industrial-portfolioCounts.mixed;
   appView.innerHTML=`<section class="page-header sx-portfolio-header">
     <div class="sx-portfolio-title"><p class="eyebrow">Kundenportfolio</p><h1>Anlagen</h1><p class="subtitle">Kunden finden und Anlagenakten öffnen.</p></div>
-    <div class="plant-portfolio-actions"><button class="button primary" id="createPlantTop">+ Neue Anlage</button><button class="button secondary" id="importPlantTop">Importieren</button>${r44DemoOverviewAllowed()?'<button class="button secondary" id="r44OverviewOpen" type="button">Datenbankvorschau</button>':""}</div>
+    <div class="plant-portfolio-actions"><button class="button primary" id="createPlantTop">+ Neue Anlage</button><button class="button secondary" id="importPlantTop">Importieren</button>${!r44RuntimeTest?'<button class="button secondary" id="sharedMasterOpen" type="button">Anlagenstamm</button>':""}${r44DemoOverviewAllowed()?'<button class="button secondary" id="r44OverviewOpen" type="button">Datenbankvorschau</button>':""}</div>
     <div class="sx-portfolio-metrics" role="group" aria-label="Anlagenbestand nach Typ filtern">${[["all","Anlagen gesamt",portfolioCounts.total],["municipal","Kommunal",portfolioCounts.municipal],["industrial","Industriell",portfolioCounts.industrial],["mixed","Mischanlagen",portfolioCounts.mixed],["other","Sonstige / offen",portfolioOther]].map(([type,label,count])=>`<button type="button" data-plant-type-filter="${type}" aria-pressed="${plantListState.type===type}"><strong>${count}</strong><span>${label}</span></button>`).join("")}</div></section>
   <div class="plants-view-toolbar">${regionSelector()}<div class="plant-list-controls"><label class="plant-list-search"><span class="sr-only">Anlagen, Betreiber und Standort suchen</span><input id="plantListSearch" type="search" placeholder="Anlage, Betreiber, PLZ, Kundennummer …" value="${esc(plantListState.query)}"></label>${plants.length?`<label class="plant-mobile-sort"><span class="sr-only">Sortieren nach</span><select id="plantMobileSort"><option value="">Sortieren</option>${[["name","Anlage"],["operator","Betreiber"],["capacity","Ausbaugröße"],["visit","Letzter Besuch"]].map(([key,label])=>`<option value="${key}:asc">${label} aufsteigend</option><option value="${key}:desc">${label} absteigend</option>`).join("")}</select></label>`:""}</div>
     <div class="plants-view-toggle"><button type="button" id="plantsListViewButton" class="active" aria-pressed="true"><svg aria-hidden="true"><use href="#icon-list"/></svg> Liste</button><button type="button" id="plantsMapViewButton" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-map"/></svg> Karte</button></div></div>
@@ -2118,6 +2125,7 @@ function renderPlants(){
   $("#plantsMapViewButton").onclick=()=>{$(".plant-grid").classList.add("hidden");$(".plant-list-controls").hidden=true;$("#plantsMapPanel").classList.remove("hidden");$("#plantsMapViewButton").classList.add("active");$("#plantsMapViewButton").setAttribute("aria-pressed","true");$("#plantsListViewButton").classList.remove("active");$("#plantsListViewButton").setAttribute("aria-pressed","false");renderPlantsMap()};
   $("#createPlantTop").onclick=()=>showPlantForm();
   $("#importPlantTop").onclick=showPlantImport;
+  $("#sharedMasterOpen")?.addEventListener("click",showCentralPlantMaster);
   $("#r44OverviewOpen")?.addEventListener("click",showR44PlantOverview);
   bindRegionFilter(()=>{
     updateRegionMetrics();

@@ -1,0 +1,65 @@
+import {inspectLegacyPlants} from "./services/plant-migration.js";
+import {MASTER_SCHEMA,readLocalMaster,planLocalMaster,commitLocalMaster} from "./central-plant-master.js";
+import {GERMAN_STATES,plantRegion} from "./plant-region.js";
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const labels={production:"Persönlich",demo:"Demo"};
+const sourceStamp=p=>JSON.stringify(p.workspaces.map(w=>[w.scope,w.sourceDigest]));
+export function mountCentralPlantMaster(root,{back,openRecord,storage=localStorage,download,read=readLocalMaster,commit=commitLocalMaster}){
+  root.innerHTML=`<section class="page-header"><div><h1>Gemeinsamer Anlagenstamm</h1><p class="subtitle">Stammdaten beider Arbeitsbereiche auf diesem Gerät. Persönliche und Demo-Akten bleiben getrennt.</p></div><button id="sharedMasterBack" type="button" class="button secondary">Zur Anlagenübersicht</button></section>
+  <section class="plant-import-panel"><h2>Stammdaten übernehmen</h2><p>Nur Anlagenname, Standort, Typ, Ausbaugröße und Betreiber. Keine Besuche, Aufgaben, Angebote, Kontakte oder Fotos. Abweichende Dubletten werden nicht zusammengeführt.</p><div class="form-actions"><label><input type="checkbox" id="sharedProduction" checked> Persönlicher Bestand</label><label><input type="checkbox" id="sharedDemo" checked> Demo-Bestand</label><button id="sharedInspect" class="button secondary" type="button">Quellen prüfen</button><button id="sharedCommit" class="button primary" type="button" disabled>Geprüfte Stammdaten übernehmen</button></div><p id="sharedStatus" role="status">Anlagenstamm wird geladen …</p><div id="sharedConflicts"></div></section>
+  <section class="plant-import-panel"><div class="form-grid"><label class="field-label">Suche<input id="sharedSearch" type="search" placeholder="Anlage, Betreiber, PLZ, Ort"></label><label class="field-label">Bundesland<select id="sharedRegion"><option value="all">Alle Bundesländer</option>${GERMAN_STATES.map(([v,l])=>`<option value="${v}">${esc(l)}</option>`).join("")}<option value="unknown">Nicht zugeordnet / Ausland</option></select></label></div><button id="sharedExport" class="button secondary" type="button" disabled>Anlagenstamm exportieren</button><p id="sharedCount"></p><div id="sharedRows" class="plant-import-rows"></div><div class="plant-import-pagination"><button id="sharedPrev" class="button secondary" type="button">Zurück</button><span id="sharedPage"></span><button id="sharedNext" class="button secondary" type="button">Weiter</button></div></section>`;
+  const f=id=>root.querySelector("#"+id),status=f("sharedStatus"),inspect=f("sharedInspect"),apply=f("sharedCommit");
+  let snapshot={rows:[],revision:0},approval=null,busy=false,page=0;
+  const selected=()=>[...f("sharedProduction").checked?["production"]:[],...f("sharedDemo").checked?["demo"]:[]];
+  const invalidate=()=>{approval=null;apply.disabled=true;f("sharedConflicts").replaceChildren();};
+  const current=()=>root.isConnected&&Boolean(f("sharedStatus"));
+  function render(){
+    if(!current())return;
+    const search=f("sharedSearch").value.trim().toLocaleLowerCase("de"),region=f("sharedRegion").value;
+    const rows=snapshot.rows.filter(e=>(region==="all"||plantRegion(e)===region)&&[e.master.name,e.operator.name,e.address.postalCode,e.address.city].join(" ").toLocaleLowerCase("de").includes(search)).sort((a,b)=>a.master.name.localeCompare(b.master.name,"de",{numeric:true}));
+    page=Math.max(0,Math.min(page,Math.ceil(rows.length/50)-1));
+    const scope=storage.getItem("vta-workspace-mode-v01")==="demo"?"demo":"production";
+    f("sharedCount").textContent=rows.length+" von "+snapshot.rows.length+" zentralen Anlagen (lokal)";
+    f("sharedRows").innerHTML=rows.slice(page*50,page*50+50).map(e=>{
+      const ref=e.refs.find(r=>r.scope===scope);
+      return `<article><strong>${esc(e.master.name)}</strong><small>${esc([...new Set(e.refs.map(r=>labels[r.scope]))].join(" · "))}</small><span>${esc([e.address.postalCode,e.address.city,e.operator.name].filter(Boolean).join(" · "))}</span><span>${esc(e.master.capacityPE?e.master.capacityPE+" EW":"")}</span>${ref?`<button class="button secondary" type="button" data-shared-open="${esc(ref.plantId)}">Eigene Akte öffnen</button>`:"<small>Keine Akte im aktiven Arbeitsbereich</small>"}</article>`;
+    }).join("")||"<p>Noch kein Anlagenstamm in dieser Auswahl.</p>";
+    f("sharedRows").querySelectorAll("[data-shared-open]").forEach(b=>b.onclick=()=>openRecord(b.dataset.sharedOpen));
+    f("sharedPage").textContent=rows.length?`${page*50+1}–${Math.min(rows.length,(page+1)*50)} / ${rows.length}`:"0";
+    f("sharedPrev").disabled=page===0;f("sharedNext").disabled=(page+1)*50>=rows.length;
+    f("sharedExport").disabled=!snapshot.rows.length;
+  }
+  function toggle(value){busy=value;inspect.disabled=value;f("sharedProduction").disabled=f("sharedDemo").disabled=value;apply.disabled=value||!approval;}
+  f("sharedMasterBack").onclick=back;
+  f("sharedProduction").onchange=f("sharedDemo").onchange=invalidate;
+  f("sharedSearch").oninput=f("sharedRegion").onchange=()=>{page=0;render();};
+  f("sharedPrev").onclick=()=>{page--;render();};f("sharedNext").onclick=()=>{page++;render();};
+  f("sharedExport").onclick=()=>download("plantai-anlagenstamm-"+new Date().toISOString().slice(0,10)+".json",{schema:MASTER_SCHEMA,exportedAt:new Date().toISOString(),entries:snapshot.rows});
+  inspect.onclick=async()=>{
+    if(busy)return;invalidate();toggle(true);
+    try{
+      const pick=selected();if(!pick.length)throw Error("Mindestens einen Arbeitsbereich auswählen.");
+      const source=await inspectLegacyPlants(storage);const fresh=await read();
+      const plan=planLocalMaster(fresh.rows,source.workspaces,pick);
+      if(!current())return;
+      approval={snapshot:fresh,stamp:sourceStamp(source),pick};
+      const c=plan.counts;
+      status.textContent=`Prüfung: ${c.new} neue Anlagen · ${c.linked} eindeutige Verknüpfungen · ${c.unchanged} unverändert · ${c.conflict+c.invalid} nicht übernommen.`;
+      f("sharedConflicts").innerHTML=plan.problems.length?`<details><summary>${plan.problems.length} Konflikte anzeigen</summary>${plan.problems.slice(0,100).map(p=>`<p>${esc(p.name)} (${labels[p.scope]}): ${esc(p.reason)}</p>`).join("")}</details>`:"";
+      if(!c.new&&!c.linked)approval=null;snapshot=fresh;render();
+    }catch(error){if(current())status.textContent=error.message||"Quellenprüfung fehlgeschlagen.";}
+    finally{toggle(false);}
+  };
+  apply.onclick=async()=>{
+    if(busy||!approval)return;const approved=approval;toggle(true);
+    try{
+      const source=await inspectLegacyPlants(storage);
+      if(sourceStamp(source)!==approved.stamp)throw Error("Anlagenbestand hat sich geändert. Erneut prüfen.");
+      await commit(approved.snapshot,source.workspaces,approved.pick);
+      snapshot=await read();
+      if(current()){status.textContent=snapshot.rows.length+" zentrale Anlagen gespeichert. Ursprüngliche Anlagenakten unverändert.";render();}
+    }catch(error){if(current())status.textContent=error.message||"Übernahme fehlgeschlagen.";}
+    finally{approval=null;toggle(false);}
+  };
+  toggle(true);read().then(v=>{snapshot=v;if(current()){status.textContent="Bereit. Bestehende Quellen können geprüft werden.";render();}}).catch(e=>{if(current())status.textContent=e.message;}).finally(()=>toggle(false));
+}
