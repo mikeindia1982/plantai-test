@@ -143,6 +143,12 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     const importFixture=(await readFile(new URL('./fixtures/plant-import-synthetic.xlsx',import.meta.url))).toString('base64');
     const selectImportFile=async()=>{
       await evaluate(`document.querySelector('[data-primary-view="plants"]').click();document.querySelector('#importPlantTop').click()`);
+      // Do not filter by file extension in the native iOS file picker; the parser validates the file.
+      assert.equal(await evaluate(`document.querySelector('#plantImportFile').hasAttribute('accept')`),false);
+      await evaluate(`(()=>{const input=document.querySelector('#plantImportFile'),transfer=new DataTransfer();transfer.items.add(new File(['not a spreadsheet'],'test.txt'));input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+      await sleep(100);
+      assert.match(await evaluate(`document.querySelector('#plantImportNotice').textContent`),/xlsx.*csv/);
+      assert.equal(await evaluate(`document.querySelector('#plantImportFile').value`),'');
       await evaluate(`(()=>{const input=document.querySelector('#plantImportFile'),transfer=new DataTransfer();transfer.items.add(new File([Uint8Array.from(atob('${importFixture}'),c=>c.charCodeAt(0))],'synthetisch.xlsx'));input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}))})()`);
       for(let i=0;i<30;i++){if(await evaluate(`!!document.querySelector('#preparePlantImport')`))break;await sleep(200)}
       assert.ok(await evaluate(`!!document.querySelector('#preparePlantImport')`),'XLSX preview: '+await evaluate(`document.querySelector('#plantImportNotice').textContent`));
@@ -385,7 +391,15 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
       const after=await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07'))[0]`);
       assert.equal(after[section][field.split('.')[1]],value);
       for(const key of ['master','address','access','operator','contacts','sludgeDewatering','dosingSystems','tankSystems','parameters','operatorLookup']){
-        if(key!==section)assert.deepEqual(after[key],before[key],`${section} must not modify ${key}`);
+        if(key===section)continue;
+        if(section==='master'&&['dosingSystems','tankSystems'].includes(key)){
+          // The fixture uses sparse legacy objects. Defaults are persisted on the
+          // first explicit edit, not on read-only navigation. Preserve every original field.
+          assert.equal(after[key].length,before[key].length);
+          before[key].forEach((entry,index)=>{
+            for(const [field,value] of Object.entries(entry))assert.deepEqual(after[key][index][field],value,`${section} must preserve ${key}.${field}`);
+          });
+        }else assert.deepEqual(after[key],before[key],`${section} must not modify ${key}`);
       }
     }
     await evaluate(`document.querySelector('[data-edit-record="contacts"]').click();document.querySelector('#addContact').click()`);

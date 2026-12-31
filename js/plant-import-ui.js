@@ -8,7 +8,7 @@ const states=(current,emptyLabel)=>option("",emptyLabel,current)+GERMAN_STATES.m
 
 export function mountPlantImport(root,{getPlants,commit,back}){
   root.innerHTML=`<section class="page-header"><div><h1>Anlagen importieren</h1><p class="subtitle">Excel oder CSV lokal einlesen und vor der Übernahme prüfen.</p></div><button id="leavePlantImport" class="button secondary" type="button">Zur Anlagenliste</button></section>
-  <section class="plant-import-panel"><label class="field-label">Datei auswählen<input id="plantImportFile" type="file" accept=".xlsx,.csv"></label><p class="muted-small">Max. 10 MB. Kein Upload. Bestehende Anlagen bleiben unverändert.</p><p id="plantImportNotice" role="status"></p></section><div id="plantImportMapping"></div><div id="plantImportPreview"></div>`;
+  <section class="plant-import-panel"><label class="field-label">Datei auswählen<input id="plantImportFile" type="file" aria-describedby="plantImportFormats"></label><p id="plantImportFormats" class="muted-small">Excel (.xlsx) oder CSV (.csv), max. 10 MB. Kein Upload.</p><p id="plantImportNotice" role="status"></p></section><div id="plantImportMapping"></div><div id="plantImportPreview"></div>`;
   const find=id=>root.querySelector("#"+id);
   const input=find("plantImportFile"),notice=find("plantImportNotice"),mapping=find("plantImportMapping"),preview=find("plantImportPreview");
   let file,sheets=[],config=[],boundaries,decisions={},results=[],page=0,filter="all",generation=0;
@@ -23,7 +23,7 @@ export function mountPlantImport(root,{getPlants,commit,back}){
       sheets=data;decisions={};config=sheets.map(sheet=>({enabled:true,mapping:suggestMapping(Array.from(sheet.rows[0].values)),...sheetDefaults(sheet.name)}));
       notice.textContent=`${sheets.length} Tabellenblätter · ${sheets.reduce((n,s)=>n+s.rows.length-1,0)} Datenzeilen`;
       renderMapping();
-    }catch(error){notice.textContent=error.message||"Datei konnte nicht gelesen werden.";}finally{input.disabled=false;}
+    }catch(error){notice.textContent=error.message||"Datei konnte nicht gelesen werden.";input.value="";}finally{input.disabled=false;}
   };
   function renderMapping(){
     mapping.innerHTML=`<section class="plant-import-panel"><h2>Spalten zuordnen</h2><p>Erste befüllte Zeile = Spaltenüberschrift. Nicht benötigte Spalten bleiben unberücksichtigt.</p>${sheets.map((sheet,i)=>`<details class="plant-import-sheet" ${sheets.length===1?"open":""}><summary>${esc(sheet.name)} · ${sheet.rows.length-1} Zeilen</summary><label class="plant-import-check"><input type="checkbox" data-sheet="${i}" data-setting="enabled" checked> Tabellenblatt übernehmen</label><div class="form-grid"><label class="field-label">Bundesland<select data-sheet="${i}" data-setting="state">${states(config[i].state,"Automatisch aus GPS")}</select></label><label class="field-label">Kundenstatus<select data-sheet="${i}" data-setting="status">${IMPORT_STATUSES.map(([v,l])=>option(v,l,config[i].status)).join("")}</select></label></div>${sheet.formulas?`<p class="muted-small">${sheet.formulas} Formelzellen werden nicht übernommen.</p>`:""}<div class="plant-import-columns">${Array.from(sheet.rows[0].values,(header,j)=>`<label class="field-label">${esc(header||"Spalte "+(j+1))}<select data-sheet="${i}" data-column="${j}">${option("","Nicht importieren",config[i].mapping[j])}${IMPORT_FIELDS.map(([v,l])=>option(v,l,config[i].mapping[j])).join("")}</select></label>`).join("")}</div></details>`).join("")}<button id="preparePlantImport" class="button primary" type="button">Import prüfen</button></section>`;
