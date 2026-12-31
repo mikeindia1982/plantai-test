@@ -1569,7 +1569,7 @@ function renderDashboard(){
   const duePlants=plants.map(p=>({p,...visitPriority(p,{today:dayKey,...sources})})).filter(x=>x.score>=35&&!x.rhythm.scheduled).sort((a,b)=>b.score-a.score);
   $("#dashboard").innerHTML=`
     <section class="today-dashboard-hero r30-home-hero" aria-label="Persönliche Tagesübersicht">
-      <div class="r30-hero-main"><p class="eyebrow">Persönlicher Arbeitsplatz</p><h1>${esc(employeeProfile.firstName?"Hallo, "+employeeProfile.firstName+".":"Dein Arbeitstag")}</h1><p class="r30-hero-subtitle">Dein Vertrieb. Dein Arbeitstag. Alles im Blick.</p></div>
+      <div class="r30-hero-main"><p class="eyebrow">Persönlicher Arbeitsplatz</p><h1>${esc(employeeProfile.firstName?"Hallo, "+employeeProfile.firstName+".":"Mein Arbeitstag")}</h1><p class="r30-hero-subtitle">Dein Vertrieb. Dein Arbeitstag. Alles im Blick.</p></div>
       <div class="r30-hero-aside"><time datetime="${dayKey}">${now.toLocaleDateString("de-DE",{weekday:"long",day:"2-digit",month:"long",year:"numeric"})}</time><div class="r30-hero-metrics">
         <div><strong>${openTasks.length}</strong><span>Offene Aufgaben</span></div>
         <div><strong>${todayVisits}</strong><span>Termine heute</span></div>
