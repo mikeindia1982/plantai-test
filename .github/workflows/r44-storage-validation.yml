@@ -1,0 +1,33 @@
+name: R44 storage candidate validation
+on:
+  push:
+    branches: ['feature/r44-storage-architecture']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  storage:
+    if: github.repository == 'mikeindia1982/plantai-test' && github.ref == 'refs/heads/feature/r44-storage-architecture'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: R44 isolated native IndexedDB tests (no deployment)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 5501 --bind 127.0.0.1 >/tmp/r44-http.log 2>&1 &
+          server_pid=$!
+          google-chrome --headless=new --no-sandbox --disable-gpu --remote-debugging-port=9224 --user-data-dir=/tmp/r44-chrome about:blank >/tmp/r44-chrome.log 2>&1 &
+          browser_pid=$!
+          trap 'kill "$server_pid" "$browser_pid" 2>/dev/null || true' EXIT
+          for n in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5501/ >/dev/null && curl -fsS http://127.0.0.1:9224/json/version >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:5501/ >/dev/null
+          curl -fsS http://127.0.0.1:9224/json/version >/dev/null
+          VTA_TEST_CDP=http://127.0.0.1:9224 VTA_TEST_URL=http://127.0.0.1:5501/ node --test --test-concurrency=1 tests/plant-repository.test.mjs tests/plant-repository-browser.test.mjs tests/plant-storage.test.mjs
