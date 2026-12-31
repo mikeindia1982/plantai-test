@@ -347,3 +347,30 @@ test('actual application boots two verified synthetic migration scopes separatel
    assert.equal(await evaluate("(async()=>{const {LEGACY_PLANT_KEYS:K}=await import('./js/services/plant-migration.js');return JSON.stringify(Object.values(K).map(k=>localStorage.getItem(k)))})()"),legacy);
  });
 });
+
+test('existing PWA migration panel verifies 584 copied records without activation or legacy writes',{skip:!endpoint,timeout:120000},async()=>{
+ await isolatedBrowser(async(evaluate)=>{
+   const outcome=await evaluate(`(async()=>{
+    const {mountPlantMigrationCheck}=await import('../../js/plant-migration-ui.js');
+    const {createPlantRepository}=await import('../../js/repositories/plant-repository.js');
+    const {LEGACY_PLANT_KEYS:K}=await import('../../js/services/plant-migration.js');
+    const p=Array.from({length:584},(_,i)=>({id:'s'+i,master:{name:'Fiktive Anlage '+i},visits:[{id:'v'+i,notes:'Notiz'}]}));
+    localStorage.setItem(K.mode,'production');localStorage.setItem(K.primary,JSON.stringify(p));
+    const before=JSON.stringify(Object.values(K).map(k=>localStorage.getItem(k)));
+    const root=document.createElement('section');document.body.append(root);
+    const repository=createPlantRepository();
+    let approve=false;
+    mountPlantMigrationCheck(root,{repository,confirmCopy:()=>approve});
+    const inspect=root.querySelector('[data-r44-inspect]'),stage=root.querySelector('[data-r44-stage]'),status=root.querySelector('[data-r44-status]');
+    const until=async f=>{for(let i=0;i<100&&!f();i++)await new Promise(r=>setTimeout(r,25));if(!f())throw Error(status.textContent);};
+    if(!stage.disabled)throw Error('Stage enabled before check');
+    inspect.click();await until(()=>!stage.disabled);
+    if(await repository.readWorkspace('production'))throw Error('Inspection wrote records');
+    stage.click();if(await repository.readWorkspace('production'))throw Error('Confirmation bypassed');
+    approve=true;stage.click();await until(()=>status.textContent.includes('vollständig verifiziert'));
+    const read=await repository.readWorkspace('production');
+    return {count:read.rows.length,staged:read.marker.state,match:JSON.stringify(read.rows.map(r=>r.plant))===JSON.stringify(p),legacy:before===JSON.stringify(Object.values(K).map(k=>localStorage.getItem(k)))};
+   })()`);
+   assert.deepEqual(outcome,{count:584,staged:'staged',match:true,legacy:true});
+ });
+});
