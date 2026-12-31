@@ -110,7 +110,7 @@ export function saveDosingProfile(productId,data={}){
 
 export function activePlantContext(){
   const plantId=localStorage.getItem(ACTIVE_PLANT_KEY)||'';
-  const plants=(window.PlantAIPlantView?window.PlantAIPlantView.read():readJson(PLANTS_KEY,[]));
+  const plants=(globalThis.PlantAIPlantView?globalThis.PlantAIPlantView.read():readJson(PLANTS_KEY,[]));
   const plant=Array.isArray(plants)?plants.find(item=>String(item?.id||'')===String(plantId)):null;
   if(!plant)return null;
   const flow=num(plant?.parameters?.flow);

@@ -144,7 +144,7 @@
     return String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]));
   }
   function renderAssistant(form,doc){
-    const plants=(window.PlantAIPlantView?window.PlantAIPlantView.read():readLocalArray(STORAGE_PLANTS));
+    const plants=(globalThis.PlantAIPlantView?globalThis.PlantAIPlantView.read():readLocalArray(STORAGE_PLANTS));
     const products=readLocalArray(STORAGE_PRODUCTS);
     const plantSuggestion=suggestPlant(doc,plants);
     const productSuggestion=suggestProduct(doc,products);

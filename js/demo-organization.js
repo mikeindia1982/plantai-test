@@ -126,7 +126,7 @@
 
   ensureActiveProfileBeforeApp();
 
-  function plants(){const value=(window.PlantAIPlantView?window.PlantAIPlantView.read():readJson(PLANTS_KEY,[]));return Array.isArray(value)?value:[]}
+  function plants(){const value=(globalThis.PlantAIPlantView?globalThis.PlantAIPlantView.read():readJson(PLANTS_KEY,[]));return Array.isArray(value)?value:[]}
   function reports(){const value=readJson(REPORTS_KEY,{});return value&&typeof value==='object'?value:{}}
   function visitTime(visit){const time=new Date(visit?.start||0).getTime();return Number.isFinite(time)?time:0}
   function plantName(id){return plants().find(plant=>plant.id===id)?.master?.name||'Anlage'}

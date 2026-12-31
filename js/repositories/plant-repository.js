@@ -151,7 +151,7 @@ export function createPlantRepository({open=openDatabase,keyRange=globalThis.IDB
     },
     // Deliberately opt-in test capability. The app never enables this option.
     // Verify the exact staged contents in the same transaction that activates.
-    async activateVerifiedWorkspaces(workspaces){
+    async activateVerifiedWorkspaces(workspaces,{assertSource=()=>{}}={}){
       if(!isolatedTestActivation)throw error("inactive","Aktivierung ist im normalen App-Betrieb gesperrt.");
       if(!Array.isArray(workspaces)||!workspaces.length||new Set(workspaces.map(w=>w.scope)).size!==workspaces.length||workspaces.some(w=>!legacyScopes.has(w.scope)))throw error("stage","Ungültiger Aktivierungsumfang.");
       const batches=structuredClone(workspaces);
@@ -159,6 +159,7 @@ export function createPlantRepository({open=openDatabase,keyRange=globalThis.IDB
         const markers=[];
         const inspect=i=>{
           if(i===batches.length){
+            assertSource();
             for(const marker of markers)s.settings.put({...marker,state:"active"});
             done(true);return;
           }
@@ -237,7 +238,7 @@ export function createPlantRepository({open=openDatabase,keyRange=globalThis.IDB
     // Deletion is explicit and revision-checked; no bulk mirror or activation.
     async saveChanges(scope,changes){
       assertPlantScope(scope);
-      if(!Array.isArray(changes)||changes.length<1||changes.length>1000)throw error("changes","Ungültiger Anlagen-Änderungsumfang.");
+      if(!Array.isArray(changes)||changes.length<1||changes.length>10000)throw error("changes","Ungültiger Anlagen-Änderungsumfang.");
       const prepared=changes.map(change=>{
         if(!change||!Object.hasOwn(change,"expectedRevision"))throw error("revision","Erwartete Revision fehlt.");
         const {plant,expectedRevision}=change;

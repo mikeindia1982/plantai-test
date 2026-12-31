@@ -67,3 +67,16 @@ export async function stageLegacyPlants({storage,repository,approved=false}){
   // Never activate; retain both copies and reject verification if changed.
   return verifyStagedPlants({storage,repository,plan});
 }
+
+// Run only in a disposable origin under the repository's isolated test
+// capability. A production release still needs a real all-tab writer fence.
+export async function activateLegacyPlantsForTest({storage,repository,approved=false,quiescent=false}){
+  if(!approved||!quiescent)fail("Aktivierung erfordert Freigabe und stillgelegte Alt-Schreiber.");
+  const plan=await inspectLegacyPlants(storage);
+  await verifyStagedPlants({storage,repository,plan});
+  const assertSource=()=>{if(!exact(plan.source,snapshot(storage)))fail("Lokaler Bestand hat sich seit der Prüfung geändert.");};
+  assertSource();
+  await repository.activateVerifiedWorkspaces(plan.workspaces,{assertSource});
+  assertSource();
+  return {status:"active-test-only",counts:plan.workspaces.map(w=>({scope:w.scope,count:w.plants.length})),legacyRetained:true};
+}

@@ -231,6 +231,11 @@ test('full isolated application edits one plant through real task, visit, master
     await until("document.querySelector('#visitDraftStatus')?.textContent==='Lokal gespeichert'");
     await evaluate("(()=>{const f=document.querySelector('#findingForm');f.elements.severity.value='task';f.elements.text.value='R44 Befund-Aufgabe';f.requestSubmit()})()");
     await until("window.PlantAIPlantView.read().some(p=>p.actions?.some(a=>a.title==='R44 Befund-Aufgabe'))");
+
+    await evaluate("(()=>{const e=document.querySelector('[name=\"vm.flow\"]');e.value='1250';e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await until("document.querySelector('#visitDraftStatus')?.textContent==='Lokal gespeichert'");
+    await evaluate(`(()=>{const e=document.querySelector('#visitPhotoInput'),dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0ioAAAAASUVORK5CYII='),c=>c.charCodeAt(0))],'test.png',{type:'image/png'}));e.files=dt.files;e.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+    await until("window.PlantAIPlantView.read().some(p=>p.visits.some(v=>v.photos?.some(ph=>ph.name==='test.png')))");
     await evaluate("document.querySelector('#leaveVisit').click()");
     await until("!!document.querySelector('#editPlant')");
     await evaluate("document.querySelector('#editPlant').click()");
@@ -247,7 +252,7 @@ test('full isolated application edits one plant through real task, visit, master
     const after=await read(),changed=after.test.rows.find(r=>r.plantId===id);
     assert.deepEqual(after.demo,before.demo);assert.deepEqual(after.production,before.production);
     assert.deepEqual(after.test.rows.filter(r=>r.plantId!==id),before.test.rows.filter(r=>r.plantId!==id));
-    assert.equal(changed.plant.master.name,'R44 Nord Stammdaten');assert.ok(changed.plant.visits.some(v=>v.summary==='R44 echte Besuchsnotiz'));
+    assert.equal(changed.plant.master.name,'R44 Nord Stammdaten');assert.ok(changed.plant.visits.some(v=>v.summary==='R44 echte Besuchsnotiz'&&v.measurements.flow==='1250'&&v.photos.some(ph=>ph.name==='test.png')));
     assert.ok(changed.plant.actions.some(a=>a.title==='R44 Befund-Aufgabe'&&a.sourceVisitId));assert.ok(changed.plant.productRequests.some(r=>r.status==='draft'));
     assert.equal(await evaluate("JSON.stringify(['abwasser-plants-v07','abwasser-plants-backup-v087','vta-production-workspace-snapshot-v01','vta-demo-workspace-snapshot-v01'].map(k=>localStorage.getItem(k)))"),legacy);
     await send('Page.navigate',{url:appUrl.href});
@@ -261,5 +266,79 @@ test('full isolated application edits one plant through real task, visit, master
       return (await r.readWorkspace('storage-recovery-test')).rows.map(row=>[row.plant,row.revision,row.ordinal]);
     })()`);
     assert.deepEqual(recovery,after.test.rows.map(row=>[row.plant,row.revision,row.ordinal]));
+    await evaluate("document.querySelector('[data-primary-view=plants]').click()");
+    await until("!!document.querySelector('#importPlantTop')");
+    await evaluate("document.querySelector('#importPlantTop').click()");
+    await until("!!document.querySelector('#openPlantCatalog')");
+    await evaluate("document.querySelector('#openPlantCatalog').click()");
+    await until("!!document.querySelector('#confirmCatalog')");
+    await evaluate("(()=>{const s=document.querySelector('#catalogRegion');s.value='all';s.dispatchEvent(new Event('change'));const c=document.querySelector('#confirmCatalog');c.checked=true;c.dispatchEvent(new Event('change'));document.querySelector('#commitCatalog').click()})()");
+    await until("document.querySelector('#catalogResult')?.textContent.includes('sicher übernommen')");
+    const catalog=await read();
+    assert.ok(catalog.test.rows.length>after.test.rows.length);
+    for(const row of after.test.rows)assert.deepEqual(catalog.test.rows.find(r=>r.plantId===row.plantId),row);
+    assert.deepEqual(catalog.demo,before.demo);assert.deepEqual(catalog.production,before.production);
+    assert.equal(await evaluate("JSON.stringify(['abwasser-plants-v07','abwasser-plants-backup-v087','vta-production-workspace-snapshot-v01','vta-demo-workspace-snapshot-v01'].map(k=>localStorage.getItem(k)))"),legacy);
+    await send('Network.setBypassServiceWorker',{bypass:false});
+    await until("!!navigator.serviceWorker.controller");
+    await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+    try{
+      await send('Page.navigate',{url:appUrl.href});
+      await until("window.PlantAIPlantView?.ready && navigator.onLine===false");
+      assert.ok(await evaluate("window.PlantAIPlantView.read().some(p=>p.master.name==='R44 Nord Stammdaten'&&p.visits.some(v=>v.photos?.some(ph=>ph.name==='test.png')))"));
+    }finally{await send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});}
+
+
   });
+});
+
+test('native IndexedDB accepts a 1,427-record explicit batch and preserves existing rows, legacy and isolated scope',{skip:!endpoint,timeout:120000},async()=>{
+ await isolatedBrowser(async(evaluate)=>{
+   const outcome=await evaluate(`(async()=>{
+    const {createPlantRepository}=await import('../../js/repositories/plant-repository.js');
+    const {createPlantRuntime}=await import('../../js/services/plant-runtime.js');
+    const repository=createPlantRepository();await repository.initializeWriteTest();
+    const before=await repository.readWorkspace('storage-test'),records=before.rows.map(r=>r.plant);
+    const runtime=createPlantRuntime({repository,scope:'storage-test',rows:before.rows,viewRecords:records});
+    const legacy=localStorage.getItem('abwasser-plants-v07');
+    const additions=Array.from({length:1427},(_,i)=>({id:'catalog-batch-'+i,master:{name:'Fiktiv '+i},address:{state:'Brandenburg'}}));
+    const result=await runtime.commit([...records,...additions]);
+    const after=await repository.readWorkspace('storage-test');
+    return {changed:result.changed,count:after.rows.length,unchanged:JSON.stringify(after.rows.filter(row=>records.some(p=>p.id===row.plantId)))===JSON.stringify(before.rows),legacy:legacy===localStorage.getItem('abwasser-plants-v07'),production:await repository.readWorkspace('production')};
+   })()`);
+   assert.deepEqual(outcome,{changed:1427,count:1430,unchanged:true,legacy:true,production:null});
+ });
+});
+
+test('actual application boots two verified synthetic migration scopes separately without swapping legacy arrays',{skip:!endpoint,timeout:120000},async()=>{
+ await isolatedBrowser(async(evaluate,navigate,send,url)=>{
+   const legacy=await evaluate(`(async()=>{
+    const {createPlantRepository}=await import('../../js/repositories/plant-repository.js');
+    const {stageLegacyPlants,activateLegacyPlantsForTest,LEGACY_PLANT_KEYS:K}=await import('../../js/services/plant-migration.js');
+    const repository=createPlantRepository({isolatedTestActivation:true});
+    const p={id:'same',master:{name:'Fiktiv persönlich'}},d={id:'same',master:{name:'Fiktiv Demo'}};
+    localStorage.setItem(K.mode,'demo');localStorage.setItem(K.primary,JSON.stringify([d]));
+    localStorage.setItem(K.production,JSON.stringify({schema:'vta-workspace-snapshot-v01',values:{[K.primary]:JSON.stringify([p])}}));
+    localStorage.setItem('vta-demo-workspace-version-v01','3');sessionStorage.setItem('r44-isolated-test','yes');
+    await stageLegacyPlants({storage:localStorage,repository,approved:true});
+    await activateLegacyPlantsForTest({storage:localStorage,repository,approved:true,quiescent:true});
+    return JSON.stringify(Object.values(K).map(k=>localStorage.getItem(k)));
+   })()`);
+   const open=async(scope,name)=>{
+    const app=new URL(url.href);app.searchParams.set('r44-storage-test','1');app.searchParams.set('r44-scope',scope);
+    await send('Page.navigate',{url:app.href});
+    for(let i=0;i<120;i++){try{if(await evaluate(`window.PlantAIPlantView?.ready && window.PlantAIPlantView.read()[0]?.master.name===${JSON.stringify(name)} && document.querySelectorAll('#activePlantSelect option').length===1`))return;}catch{}await new Promise(r=>setTimeout(r,150));}
+    throw Error('Scope UI missing: '+scope);
+   };
+   await open('production','Fiktiv persönlich');
+   await evaluate("document.querySelector('[data-global-view=tasks-global]').click()");
+   await evaluate("(()=>{document.querySelector('#newGlobalTask').click();const f=document.querySelector('#globalTaskEditor');f.elements.title.value='Nur persönlich';f.requestSubmit()})()");
+   for(let i=0;i<100;i++){if(await evaluate("window.PlantAIPlantView.read()[0].actions.some(a=>a.title==='Nur persönlich')"))break;await new Promise(r=>setTimeout(r,100));}
+   assert.equal(await evaluate("window.PlantAIPlantView.read()[0].actions.some(a=>a.title==='Nur persönlich')"),true);
+   await open('demo','Fiktiv Demo');
+   assert.equal(await evaluate("window.PlantAIPlantView.read()[0].actions.some(a=>a.title==='Nur persönlich')"),false);
+   await open('production','Fiktiv persönlich');
+   assert.equal(await evaluate("window.PlantAIPlantView.read()[0].actions.some(a=>a.title==='Nur persönlich')"),true);
+   assert.equal(await evaluate("(async()=>{const {LEGACY_PLANT_KEYS:K}=await import('./js/services/plant-migration.js');return JSON.stringify(Object.values(K).map(k=>localStorage.getItem(k)))})()"),legacy);
+ });
 });

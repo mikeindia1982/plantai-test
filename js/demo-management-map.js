@@ -29,7 +29,7 @@ import {
   let queued=false;
 
   const isDemo=()=>localStorage.getItem(MODE_KEY)==='demo';
-  const readPlants=()=>{try{const value=(window.PlantAIPlantView?window.PlantAIPlantView.read():JSON.parse(localStorage.getItem(PLANTS_KEY)||'[]'));return Array.isArray(value)?value:[]}catch{return []}};
+  const readPlants=()=>{try{const value=(globalThis.PlantAIPlantView?globalThis.PlantAIPlantView.read():JSON.parse(localStorage.getItem(PLANTS_KEY)||'[]'));return Array.isArray(value)?value:[]}catch{return []}};
   const coordinate=value=>{const number=Number(String(value??'').replace(',','.'));return Number.isFinite(number)?number:null};
   const countryForPlant=plant=>({Deutschland:'DE',Österreich:'AT',Schweiz:'CH',Frankreich:'FR',Tschechien:'CZ',Polen:'PL'}[plant?.address?.country]||'DE');
   const satelliteStyle=()=>({version:8,sources:{satellite:{type:'raster',tiles:[SATELLITE_TILES],tileSize:256,maxzoom:19,attribution:'Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community'}},layers:[{id:'satellite',type:'raster',source:'satellite'}]});

@@ -139,16 +139,43 @@ export async function validateBackup(input){
    unique(v.map(r=>r.id),'DUPLICATE_ENTITY_ID');return v;
   };
   const plants=readArray('abwasser-plants-v07'),products=readArray('abwasser-products-v092');
-  const plantIds=new Set(plants.map(r=>r.id)),productIds=new Set(products.map(r=>r.id));
+  const productIds=new Set(products.map(r=>r.id));
   const mode=local.get('vta-workspace-mode-v01');
   requireThat(mode===undefined||['production','demo'].includes(mode),'WORKSPACE_MODE');
-  const active=local.get('abwasser-active-plant-v07');requireThat(!active||plantIds.has(active),'ACTIVE_PLANT_REFERENCE');
   const get=n=>byStore.get(main+'/'+n)||new Map();
+  // R44 namespaced rows. Only an active marker for the archived mode is
+  // authoritative. Staged and isolated test rows never satisfy live references.
+  const scopes=new Set(['production','demo','storage-test','storage-recovery-test']),markers=new Map(),rowsByScope=new Map();
+  const markerPrefix='plantai:plant-workspace:v1:',rowPrefix='plantai:plant:v1:';
+  const num=v=>v?.[0]==='number'?Number(v[1]):NaN;
+  for(const [id,r] of get('settings')){
+   if(!id.startsWith(markerPrefix))continue;
+   const scope=scalar(field(r,'workspace')),state=scalar(field(r,'state')),sourceDigest=scalar(field(r,'sourceDigest'));
+   const originalCount=num(field(r,'originalCount')),nextOrdinal=num(field(r,'nextOrdinal'));
+   requireThat(scopes.has(scope)&&id===markerPrefix+scope&&scalar(field(r,'schema'))==='plantai-plant-workspace-v1'&&['staged','active'].includes(state)&&str(sourceDigest)&&hex.test(sourceDigest)&&int(originalCount)&&int(nextOrdinal)&&nextOrdinal>=originalCount,'PLANT_WORKSPACE_MARKER');
+   markers.set(scope,{state,originalCount,nextOrdinal});rowsByScope.set(scope,[]);
+  }
+  for(const [id,r] of get('plants')){
+   if(!id.startsWith(rowPrefix))continue;
+   const scope=scalar(field(r,'workspace')),plantId=scalar(field(r,'plantId')),plant=field(r,'plant'),revision=num(field(r,'revision')),ordinal=num(field(r,'ordinal'));
+   requireThat(scopes.has(scope)&&str(plantId)&&plantId.trim()&&plantId.length<=2048&&scalar(field(plant,'id'))===plantId&&id===rowPrefix+scope+':'+encodeURIComponent(plantId)&&scalar(field(r,'schema'))==='plantai-plant-record-v1'&&int(revision)&&revision>=1&&int(ordinal)&&markers.has(scope),'PLANT_WORKSPACE_RECORD');
+   requireThat(ordinal<markers.get(scope).nextOrdinal,'PLANT_WORKSPACE_RECORD');
+   rowsByScope.get(scope).push({plantId,ordinal,revision});
+  }
+  for(const [scope,marker] of markers){
+   const rows=rowsByScope.get(scope);
+   unique(rows.map(r=>r.ordinal),'PLANT_WORKSPACE_ORDINAL');
+   unique(rows.map(r=>r.plantId),'DUPLICATE_ENTITY_ID');
+   if(marker.state==='staged')requireThat(rows.length===marker.originalCount&&rows.every(r=>r.revision===1&&r.ordinal<marker.originalCount),'PLANT_WORKSPACE_COUNT');
+  }
+  const activeScope=mode||'production',indexedAuthority=markers.get(activeScope)?.state==='active';
+  const plantIds=new Set(indexedAuthority?rowsByScope.get(activeScope).map(r=>r.plantId):plants.map(r=>r.id));
+  const active=local.get('abwasser-active-plant-v07');requireThat(!active||plantIds.has(active),'ACTIVE_PLANT_REFERENCE');
   const files=get('files'),oldFiles=byStore.get(legacy+'/files')||new Map();
   const blob=v=>v?.[0]==='binary'?v:field(v,'blob');
   for(const [id,r] of get('documents')){
    requireThat(blob(files.get(id))?.[0]==='binary'||blob(oldFiles.get(id))?.[0]==='binary','MISSING_DOCUMENT_BINARY');
-   const plant=scalar(field(r,'plantId'));requireThat(!plant||plantIds.has(plant)||get('plants').has(plant),'DOCUMENT_PLANT_REFERENCE');
+   const plant=scalar(field(r,'plantId'));requireThat(!plant||plantIds.has(plant)||!indexedAuthority&&get('plants').has(plant),'DOCUMENT_PLANT_REFERENCE');
    const ps=field(r,'productIds');
    if(ps!==undefined){requireThat(ps[0]==='array'&&ps[1]===ps[2].length,'DOCUMENT_PRODUCT_SCHEMA');for(const [,v] of ps[2]){const k=scalar(v);requireThat(str(k)&&(productIds.has(k)||get('products').has(k)),'DOCUMENT_PRODUCT_REFERENCE');}}
   }

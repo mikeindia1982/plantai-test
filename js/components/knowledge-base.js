@@ -19,7 +19,7 @@ function safeUrl(value = '') {
   try { const url = new URL(raw); return ['http:', 'https:'].includes(url.protocol) ? url.href : ''; } catch { return ''; }
 }
 function readJson(key, fallback = []) { try { return JSON.parse(localStorage.getItem(key) || 'null') ?? fallback; } catch { return fallback; } }
-function plants() { const rows = (window.PlantAIPlantView?window.PlantAIPlantView.read():readJson('abwasser-plants-v07', [])); return Array.isArray(rows) ? rows : []; }
+function plants() { const rows = (globalThis.PlantAIPlantView?globalThis.PlantAIPlantView.read():readJson('abwasser-plants-v07', [])); return Array.isArray(rows) ? rows : []; }
 function products() { const rows = readJson('abwasser-products-v092', []); return Array.isArray(rows) ? rows : []; }
 function activePlantId() { return localStorage.getItem('abwasser-active-plant-v07') || ''; }
 function plantLabel(plant) { return plant?.master?.name || plant?.name || plant?.title || plant?.operator?.name || 'Unbenannte Anlage'; }

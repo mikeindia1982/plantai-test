@@ -182,7 +182,7 @@
   function activeVisitId(){
     const plantId=activePlantId();
     if(!plantId)return'';
-    const plants=(window.PlantAIPlantView?window.PlantAIPlantView.read():parse(localStorage.getItem(PLANTS_KEY),[]));
+    const plants=(globalThis.PlantAIPlantView?globalThis.PlantAIPlantView.read():parse(localStorage.getItem(PLANTS_KEY),[]));
     const plant=Array.isArray(plants)?plants.find(item=>item?.id===plantId):null;
     const visits=Array.isArray(plant?.visits)?plant.visits:[];
     const active=visits.find(visit=>visit?.modeStatus==='active');

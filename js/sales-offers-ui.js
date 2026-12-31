@@ -25,7 +25,7 @@ const kg=v=>{const n=Number(v)||0;return n>=1000?`${new Intl.NumberFormat('de-DE
 const fmtDate=v=>{if(!v)return '—';const d=new Date(`${String(v).slice(0,10)}T00:00:00`);return Number.isNaN(d.getTime())?String(v):d.toLocaleDateString('de-DE')};
 
 function readJson(key,fallback){try{const v=JSON.parse(localStorage.getItem(key)||'null');return v??fallback}catch{return fallback}}
-function readPlants(){const v=(window.PlantAIPlantView?window.PlantAIPlantView.read():readJson(PLANTS_KEY,[]));return Array.isArray(v)?v:[]}
+function readPlants(){const v=(globalThis.PlantAIPlantView?globalThis.PlantAIPlantView.read():readJson(PLANTS_KEY,[]));return Array.isArray(v)?v:[]}
 function readProducts(){const v=readJson(PRODUCTS_KEY,[]);return Array.isArray(v)?v.filter(p=>p?.isActive!==false&&p?.status!=='inactive'):[]}
 function plantName(plantId){const p=readPlants().find(x=>x?.id===plantId);return p?.master?.name||'Kläranlage'}
 function productById(productId){return readProducts().find(x=>x?.id===productId)||null}

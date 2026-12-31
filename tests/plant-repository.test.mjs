@@ -259,3 +259,19 @@ test('verified activation only in explicit test mode, atomic mismatch and archiv
   const disabled=memoryDB().repository;
   await assert.rejects(disabled.activateVerifiedWorkspaces(workspaces),{code:'inactive'});
 });
+
+test('migration test activation rechecks preserved legacy source and rejects changes before activation',async()=>{
+ const {activateLegacyPlantsForTest}=await import('../js/services/plant-migration.js');
+ const {repository}=memoryDB({isolatedTestActivation:true});
+ const storage=fakeStorage({[K.mode]:'demo',[K.primary]:raw([plant('d')]),[K.production]:ws([plant('p')])});
+ const before=JSON.stringify([...storage.map]);
+ await stageLegacyPlants({storage,repository,approved:true});
+ await assert.rejects(activateLegacyPlantsForTest({storage,repository,approved:true}),/stillgelegte/);
+ storage.setItem(K.primary,raw([plant('changed')]));
+ await assert.rejects(activateLegacyPlantsForTest({storage,repository,approved:true,quiescent:true}),/Migrationsmarker|Anlagenakte/);
+ assert.equal((await repository.readWorkspace('demo')).marker.state,'staged');
+ storage.setItem(K.primary,raw([plant('d')]));
+ const done=await activateLegacyPlantsForTest({storage,repository,approved:true,quiescent:true});
+ assert.equal(done.status,'active-test-only');assert.equal(JSON.stringify([...storage.map]),before);
+ assert.equal((await repository.readWorkspace('production')).marker.state,'active');
+});

@@ -43,7 +43,7 @@ import {trialReportLines} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
     return String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]));
   }
   function clean(value=''){return String(value??'').trim()}
-  function readPlants(){const value=(window.PlantAIPlantView?window.PlantAIPlantView.read():readJson(localStorage,STORAGE_PLANTS,[]));return Array.isArray(value)?value:[]}
+  function readPlants(){const value=(globalThis.PlantAIPlantView?globalThis.PlantAIPlantView.read():readJson(localStorage,STORAGE_PLANTS,[]));return Array.isArray(value)?value:[]}
   function activePlantId(){return localStorage.getItem(STORAGE_ACTIVE_PLANT)||''}
   function activePlant(){const id=activePlantId();return readPlants().find(plant=>plant?.id===id)||null}
   function reportMap(){const value=readJson(localStorage,REPORT_STORAGE,{});return value&&typeof value==='object'?value:{}}

@@ -15,6 +15,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Full Node regression suite (browser cases run separately)
+        run: node --test --test-concurrency=1 tests/*.test.mjs
       - name: R44 isolated native IndexedDB tests (no deployment)
         shell: bash
         run: |
@@ -30,4 +32,4 @@ jobs:
           done
           curl -fsS http://127.0.0.1:5501/ >/dev/null
           curl -fsS http://127.0.0.1:9224/json/version >/dev/null
-          VTA_TEST_CDP=http://127.0.0.1:9224 VTA_TEST_URL=http://127.0.0.1:5501/ node --test --test-concurrency=1 tests/plant-repository.test.mjs tests/plant-repository-browser.test.mjs tests/plant-storage.test.mjs tests/plant-overview.test.mjs tests/app-icon.test.mjs tests/clean-edition.test.mjs
+          VTA_TEST_CDP=http://127.0.0.1:9224 VTA_TEST_URL=http://127.0.0.1:5501/ node --test --test-concurrency=1 tests/plant-repository.test.mjs tests/plant-repository-browser.test.mjs tests/plant-storage.test.mjs tests/plant-overview.test.mjs tests/plant-catalog.test.mjs tests/backup-validator.test.mjs tests/app-icon.test.mjs tests/clean-edition.test.mjs

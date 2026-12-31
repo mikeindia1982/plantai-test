@@ -23,3 +23,24 @@
   Demo-/Personal-Scope-Umschaltung, vollständige externe Schreibpfade, RP-02
   Vollbackup/Restore, Alt-Tab-Koordination sowie Safari/iPhone/Offline-Kaltstart
   sind weiterhin explizite Freigabegates. Kein produktiver Cutover oder Deployment.
+
+## Ergänzung: R43 / R44 integrierter Katalog und Migrationsprüfung
+- R43-Katalog und lokale Excel/CSV-Entwurfserzeugung übernommen; im
+  kombinierten Kandidaten ist die Übernahme strikt auf storage-test begrenzt.
+  Öffentliche Asset-Datei enthält nur drei fiktive Anlagen. Der Katalogabgleich
+  speichert ausschließlich die neuen bzw. konfliktfreien Datensätze über den
+  Runtime-Adapter; bereits angelegte Akten bleiben unverändert.
+- Testmigration: vor Aktivierung nochmals Originalquelle und vollständigen
+  Stage vergleichen, beide Marker atomar aktivieren, Altquellen behalten.
+  App-Start im localhost-Test wählt explizit den verifizierten Test-Scope;
+  auch gleichlautende Anlagen-IDs in Demo/persönlich bleiben getrennt.
+  Eine tatsächliche Sperre alter produktiver Tabs über beide Speichertechnologien
+  existiert weiterhin nicht. Quieszenz ist eine explizite Testvorbedingung.
+- Backup-Validator erkennt reservierte R44-Marker und Anlagen-IDs, kontrolliert
+  Scope/Revision/Ordnung/Anzahl und verwendet aktive fachliche IDs statt des
+  veralteten Legacy-Arrays für Referenzen. Staging und Testdaten zählen nicht
+  als produktive Anlagen. restoreReady bleibt false.
+- Vollständige Node-Regressionssuite und gezielte native CDP-Tests in CI.
+  Kein iPhone/Safari-Nachweis, keine Freigabe zur Löschung alter Datensätze.
+  Die produktive Benutzeroberfläche verwendet bis zu einer gesonderten,
+  geprüften Umschaltung weiterhin die Legacy-Quelle.

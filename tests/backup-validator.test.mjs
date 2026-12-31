@@ -56,3 +56,17 @@ test('validates binary bytes independently of outer payload hash',async()=>{
  binary.base64='AAAA';await check(f.a,'BINARY_HASH');
  binary.base64='AP8q';binary.size=LIMITS.binaryBytes+1;await check(f.a,'BINARY_SIZE');
 });
+
+test('R44 active workspace is authoritative; staged or synthetic IDs never satisfy live references',async()=>{
+ const number=v=>['number',String(v)];
+ const marker=(scope,state,count)=>row('plantai:plant-workspace:v1:'+scope,{schema:scalar('plantai-plant-workspace-v1'),workspace:scalar(scope),state:scalar(state),sourceDigest:scalar('a'.repeat(64)),originalCount:number(count),nextOrdinal:number(count)});
+ const plantRow=(scope,id,ordinal=0)=>row('plantai:plant:v1:'+scope+':'+encodeURIComponent(id),{schema:scalar('plantai-plant-record-v1'),workspace:scalar(scope),plantId:scalar(id),revision:number(1),ordinal:number(ordinal),plant:['object',[['id',scalar(id)]]]});
+ const f=await withDb();
+ f.store('settings').records.push(marker('production','active',1),marker('demo','staged',1),marker('storage-test','active',1));
+ f.store('plants').records.push(plantRow('production','new'),plantRow('demo','demo1'),plantRow('storage-test','test1'));
+ const active=f.a.payload.local.entries.find(e=>e[0]==='abwasser-active-plant-v07');
+ active[1]='new';f.sync();
+ const accepted=await validateBackup(await rehash(f.a));assert.equal(accepted.valid,true);assert.equal(accepted.restoreReady,false);
+ for(const id of ['p1','demo1','test1']){active[1]=id;await check(f.a,'ACTIVE_PLANT_REFERENCE');}
+ active[1]='new';f.store('settings').records.shift();f.sync();await check(f.a,'PLANT_WORKSPACE_RECORD');
+});
