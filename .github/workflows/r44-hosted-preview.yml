@@ -1,0 +1,51 @@
+name: R44 hosted preview build (no deployment)
+on:
+  push:
+    branches: ['feature/r44-hosted-preview']
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.repository == 'mikeindia1982/plantai-test' && github.ref == 'refs/heads/feature/r44-hosted-preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/r44-hosted-preview.test.mjs
+      - name: Build isolated HTTPS fixture
+        run: PLANTAI_PREVIEW_ORIGIN=https://127.0.0.1:8443 PLANTAI_BUILD_DIR=_preview-local node scripts/build-r44-preview.mjs
+      - name: Browser smoke tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout /tmp/preview-key.pem -out /tmp/preview-cert.pem -subj '/CN=127.0.0.1' >/dev/null 2>&1
+          python3 - <<'PY' >/tmp/preview-http.log 2>&1 &
+          import ssl, threading, functools
+          from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+          for port in (8443,8444):
+            server=ThreadingHTTPServer(('127.0.0.1',port),functools.partial(SimpleHTTPRequestHandler,directory='_preview-local'))
+            ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.load_cert_chain('/tmp/preview-cert.pem','/tmp/preview-key.pem')
+            server.socket=ctx.wrap_socket(server.socket,server_side=True)
+            threading.Thread(target=server.serve_forever,daemon=True).start()
+          threading.Event().wait()
+          PY
+          server_pid=$!
+          google-chrome --headless=new --no-sandbox --disable-gpu --ignore-certificate-errors --remote-debugging-port=9224 --user-data-dir=/tmp/r44-hosted-chrome about:blank >/tmp/preview-chrome.log 2>&1 &
+          browser_pid=$!
+          trap 'status=$?; if [ "$status" != 0 ]; then tail -100 /tmp/preview-http.log; tail -50 /tmp/preview-chrome.log; fi; kill "$server_pid" "$browser_pid" 2>/dev/null || true' EXIT
+          for n in $(seq 1 30); do
+            if curl -kfsS https://127.0.0.1:8443/ >/dev/null && curl -fsS http://127.0.0.1:9224/json/version >/dev/null; then break; fi
+            sleep 1
+          done
+          node tests/r44-hosted-preview-browser.mjs
+      - name: Build locked non-publishable example artifact
+        run: PLANTAI_PREVIEW_ORIGIN=https://plantai-r44-test.example.invalid node scripts/build-r44-preview.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r44-preview-example-not-for-deployment
+          path: _r44-preview/
+          retention-days: 7
