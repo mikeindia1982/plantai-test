@@ -21,9 +21,9 @@ test('Academy desktop, mobile navigation, detail paths and offline reload',{skip
     assert.equal(await evaluate("document.querySelector('#breadcrumbCurrent').textContent"),'Academy');
     await evaluate("document.querySelector('[data-academy-path=onboarding]').click()");
     assert.equal(await evaluate("document.querySelectorAll('.academy-phase .academy-task').length"),32);
-    await evaluate("document.querySelector('[data-academy-task=4][data-academy-action=submit]').click()");
+    await evaluate(`document.querySelector('[data-academy-task="4"][data-academy-action=submit]').click()`);
     assert.equal(await evaluate("document.querySelector('progress').value"),0);
-    await evaluate("document.querySelector('[data-academy-role=reviewer]').click();document.querySelector('[data-academy-task=4][data-academy-action=confirm]').click()");
+    await evaluate(`document.querySelector('[data-academy-role=reviewer]').click();document.querySelector('[data-academy-task="4"][data-academy-action=confirm]').click()`);
     assert.equal(await evaluate("document.querySelector('progress').value"),1);
     await evaluate("document.querySelector('[data-academy-back]').click()");
     assert.equal(await evaluate("document.querySelector('[data-global-view=academy]').classList.contains('active')"),true);
@@ -33,7 +33,7 @@ test('Academy desktop, mobile navigation, detail paths and offline reload',{skip
     await evaluate("document.querySelector('[data-academy-link=calculators]').click()");
     await until("!document.querySelector('#calculatorView').classList.contains('hidden')");
     await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-    await until("document.querySelector('[data-vta-bottom=more]')");
+    await until("Boolean(document.querySelector('[data-vta-bottom=more]'))");
     await evaluate("document.querySelector('[data-vta-bottom=more]').click();document.querySelector('[data-vta-more=academy]').click()");
     await until("document.querySelectorAll('.academy-card').length===6");
     assert.equal(await evaluate("document.querySelector('.academy-page').scrollWidth<=document.querySelector('.academy-page').clientWidth+1"),true);
