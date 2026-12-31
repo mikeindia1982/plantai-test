@@ -52,7 +52,7 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     for(const size of [1,100,500,1000]){
       await evaluate(`(()=>{
         const base=JSON.parse(${JSON.stringify(originalDashboardData.plants)})[0];
-        const plants=Array.from({length:${size}},(_,i)=>i?{id:'overview-test-'+i,master:{name:'Testanlage '+String(i).padStart(4,'0'),internalNumber:'ANL-'+i,type:['municipal','industrial','mixed','other'][i%4],capacityPE:String(i*100)},operator:{name:'Betreiber '+i,customerNumber:'KD-'+i},address:{city:'Teststadt',state:'Brandenburg'},visits:[]}:base);
+        const plants=Array.from({length:${size}},(_,i)=>i?{id:'overview-test-'+i,master:{name:'Testanlage '+String(i).padStart(4,'0'),internalNumber:'ANL-'+i,type:['municipal','industrial','mixed','other'][i%4],capacityPE:String(i*100)},operator:{name:'Betreiber '+i,customerNumber:'KD-'+i},address:{city:'Teststadt',state:i===99?'Bayern':i===98?'BaWue':'Brandenburg'},visits:[]}:base);
         localStorage.setItem('abwasser-plants-v07',JSON.stringify(plants));
         localStorage.setItem('abwasser-customer-status-filter-v01','all');
         localStorage.setItem('abwasser-commercial-intelligence-v01',JSON.stringify({plants:{'overview-test-1':{customer:{status:'existing'}}}}));
@@ -67,6 +67,19 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
       assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]:not([hidden])').length`),1);
       assert.equal(await evaluate(`document.querySelector('[data-plant-row]:not([hidden]) [data-open-plant]').dataset.openPlant`),'overview-test-1');
       await evaluate(`document.querySelector('.plant-filter-reset').click()`);await sleep(100);
+      assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]:not([hidden])').length`),100);
+      await evaluate(`(()=>{const select=document.querySelector('#plantStateFilter');select.value='09';select.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+      assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]:not([hidden])').length`),1);
+      assert.equal(await evaluate(`document.querySelector('[data-plant-row]:not([hidden]) [data-open-plant]').dataset.openPlant`),'overview-test-99');
+      assert.equal(await evaluate(`document.querySelector('[data-plant-type-filter="all"] strong').textContent`),'1');
+      assert.equal(await evaluate(`localStorage.getItem('plantai-bundesland-filter-v1')`),'09');
+      await evaluate(`document.querySelector('[data-global-view="tasks-global"]').click()`);await sleep(100);
+      assert.equal(await evaluate(`document.querySelector('#plantStateFilter').value`),'09');
+      await evaluate(`document.querySelector('[data-primary-view="plants"]').click()`);await sleep(100);
+      assert.equal(await evaluate(`document.querySelector('#plantStateFilter').value`),'09');
+      await evaluate(`document.querySelector('#plantsMapViewButton').click()`);await sleep(100);
+      assert.ok(await evaluate(`document.querySelector('#plantStateFilter').getBoundingClientRect().height>0`));
+      await evaluate(`document.querySelector('#plantsListViewButton').click();document.querySelector('.plant-filter-reset').click()`);await sleep(100);
       assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]:not([hidden])').length`),100);
       for(const type of ['municipal','industrial','mixed','other']){
         await evaluate(`document.querySelector('[data-plant-type-filter="${type}"]').click()`);
@@ -130,7 +143,7 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     await evaluate(`(()=>{
       const plants=JSON.parse(localStorage.getItem('abwasser-plants-v07'));
       for(const plant of plants){plant.actions=[];plant.visits=[]}
-      const second=structuredClone(plants[0]);second.id='dashboard-second-plant';second.master.name='Zweite Testanlage';plants.push(second);
+      const second=structuredClone(plants[0]);second.id='dashboard-second-plant';second.master.name='Zweite Testanlage';second.address.state='Bayern';plants[0].address.state='Berlin';plants.push(second);
       localStorage.setItem('abwasser-plants-v07',JSON.stringify(plants));
       localStorage.setItem('vta-sales-offers-v01','[]');
     })()`);
@@ -172,6 +185,17 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     assert.equal(await evaluate(`document.querySelector('#dashboardOpenOffers').textContent`),'1');
     assert.ok(await evaluate(`document.querySelector('#dashboardSalesVolume').innerText.includes('750 kg')`));
     assert.ok(await evaluate(`document.querySelector('#dashboardSalesOffers').innerText.includes('2 t')`));
+    await evaluate(`(()=>{const select=document.querySelector('#dashboardStateFilter');select.value='09';select.dispatchEvent(new Event('change',{bubbles:true}))})()`);await sleep(250);
+    assert.equal(await evaluate(`document.querySelectorAll('#dashboard [data-dashboard-task]').length`),0);
+    assert.equal(await evaluate(`document.querySelector('#dashboardOpenOffers').textContent`),'0');
+    await evaluate(`document.querySelector('[data-global-view="appointments"]').click()`);await sleep(150);
+    assert.equal(await evaluate(`document.querySelector('#plantStateFilter').value`),'09');
+    assert.equal(await evaluate(`Array.from(document.querySelectorAll('#calendarPlantSelect option')).filter(o=>o.value).map(o=>o.value).join(',')`),'dashboard-second-plant');
+    await evaluate(`document.querySelector('[data-global-view="today"]').click()`);await sleep(100);
+    await evaluate(`(()=>{const select=document.querySelector('#dashboardStateFilter');select.value='all';select.dispatchEvent(new Event('change',{bubbles:true}))})()`);await sleep(250);
+    assert.equal(await evaluate(`document.querySelectorAll('#dashboard [data-dashboard-task]').length`),28);
+    assert.equal(await evaluate(`document.querySelector('#dashboardOpenOffers').textContent`),'1');
+
     await evaluate(`document.querySelector('[data-sales-period="year"]').click()`);await sleep(200);
     assert.equal(await evaluate(`document.querySelector('[data-sales-period="year"]').getAttribute('aria-pressed')`),'true');
     await evaluate(`document.querySelector('[data-dashboard-task="dash-overdue"]').click()`);await sleep(200);

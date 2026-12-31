@@ -122,7 +122,8 @@ function render(){
   if(isDemo())return;
   const dashboard=document.querySelector('#dashboard:not(.hidden)');
   if(!dashboard||!dashboard.querySelector('.today-dashboard-hero'))return;
-  const allPlants=plants(),allOffers=offers(),allVisits=visitItems(allPlants),period=currentPeriod();
+  const scope=dashboard.regionPlantIds;
+  const allPlants=plants().filter(plant=>!scope||scope.has(plant.id)),allOffers=offers().filter(offer=>!scope||scope.has(offer.plantId)),allVisits=visitItems(allPlants),period=currentPeriod();
   const host=dashboard.querySelector('#dashboardSalesVolume');
   if(!host)return;
   const fp=fingerprint(allPlants,allOffers,period);if(host.dataset.fingerprint===fp)return;host.dataset.fingerprint=fp;

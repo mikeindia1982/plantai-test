@@ -78,3 +78,15 @@ test('R30 communications distinguish attempted calls and manually confirmed resu
   assert.equal(pendingActivities([p]).length,1);
   assert.deepEqual(activityMetrics([p],{from:today,to:today,employeeName:'Test'}),{calls:2,mails:1,unconfirmed:2,requests:1});
 });
+
+test('R41 candidate region restriction never removes cross-region fixed appointments',()=>{
+  const a=plant('A','52.51','13.41',{visits:history});
+  const b=plant('B','52.52','13.42',{visits:[visit('2027-01-04',{status:'planned',start:'2027-01-04T11:00',end:'2027-01-04T12:00'})]});
+  const c=plant('C','52.53','13.43',{visits:history});
+  const opts={today,date:'2027-01-04',origin:{latitude:52.5,longitude:13.4},start:'08:00',end:'16:00'};
+  const r=routeProposal([a,b,c],{...opts,candidatePlantIds:['A']});
+  assert.deepEqual(r.errors,[]);
+  assert.deepEqual(r.rows.map(x=>x.plantId),['A','B']);
+  assert.ok(r.rows.find(x=>x.plantId==='B').fixed);
+  assert.deepEqual(routeProposal([a,b,c],{...opts,candidatePlantIds:[]}).rows.map(x=>x.plantId),['B']);
+});

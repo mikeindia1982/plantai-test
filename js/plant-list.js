@@ -22,8 +22,9 @@ export function plantSearchTerms(query){
   return query.trim().toLowerCase().split(/\s+/).filter(Boolean);
 }
 
-export function matchesPlantListFilter(row,{status,type,terms}){
+export function matchesPlantListFilter(row,{status,type,terms,region="all"}){
   if(status!=="all"&&row.customerStatus!==status)return false;
+  if(region!=="all"&&row.plantRegion!==region)return false;
   if(row.plantType===undefined)return true;
   return (type==="all"||row.plantType===type)
     &&terms.every(term=>(row.search||"").includes(term));

@@ -63,7 +63,7 @@ export function mountActivityReview(root,{plants,save,makeId,openPlant,onChange}
     };
   });
 }
-export function mountRoutePlanner(root,{plants,save,makeVisit,openPlant,refresh}){
+export function mountRoutePlanner(root,{plants,candidatePlantIds=null,save,makeVisit,openPlant,refresh}){
   const available=plants.filter(p=>coordinates(p));
   root.innerHTML='<section class="r30-route-panel"><h2>Tourenvorschlag erstellen</h2><p class="form-note">Vorschläge aus Besuchsrhythmus, Aufgaben, Versorgungsbedarf und bekannten Standorten. Offline-Schätzung, kein Navigationsdienst.</p>'+
     '<form data-route-form><div class="form-grid">'+input('date','Tourentag','date',localDay(),'required min="'+localDay()+'"')+'<label class="field-label">Startpunkt<select name="origin" required>'+option('','Anlage als Startpunkt wählen')+option('gps','Aktueller GPS-Standort')+available.map(p=>option(p.id,p.master?.name||'Anlage')).join('')+'</select></label>'+input('start','Arbeitsbeginn','time','08:00','required')+input('end','Arbeitsende','time','16:00','required')+'</div><button type="button" class="button secondary" data-route-gps hidden>GPS-Standort einmalig übernehmen</button><p role="status" data-route-gps-status></p>'+
@@ -80,7 +80,7 @@ export function mountRoutePlanner(root,{plants,save,makeVisit,openPlant,refresh}
     gpsButton.disabled=true;gpsStatus.textContent='Standort wird ermittelt …';
     navigator.geolocation.getCurrentPosition(p=>{gpsButton.disabled=false;gps=coordinates({latitude:p.coords.latitude,longitude:p.coords.longitude});gpsStatus.textContent=gps?'GPS übernommen. Keine laufende Ortung.':'Ungültiger Standort.';invalidate();},()=>{gpsButton.disabled=false;gpsStatus.textContent='Standort nicht verfügbar. Bitte eine Anlage als Startpunkt wählen.';},{enableHighAccuracy:false,timeout:10000,maximumAge:0});
   };
-  const calculate=()=>{const now=new Date();return routeProposal(plants,{...values(),origin:source(),nowMinute:now.getHours()*60+now.getMinutes(),...fieldSources()});};
+  const calculate=()=>{const now=new Date();return routeProposal(plants,{...values(),origin:source(),nowMinute:now.getHours()*60+now.getMinutes(),candidatePlantIds:typeof candidatePlantIds==="function"?candidatePlantIds():candidatePlantIds,...fieldSources()});};
   const snapshot=p=>JSON.stringify(p.rows.map(r=>[r.plantId,r.start,r.end,r.fixed,r.position]));
   form.onsubmit=e=>{
     e.preventDefault();proposal=calculate();signature=snapshot(proposal);
@@ -109,6 +109,7 @@ export function mountRoutePlanner(root,{plants,save,makeVisit,openPlant,refresh}
       out.querySelector('[data-route-open-calendar]').onclick=refresh;
     });
   };
+  return invalidate;
 }
 export function activityMetrics(plants,{from,to,employeeName='',plantId=''}={}){
   const inRange=v=>{const d=dayKey(v);return Boolean(d&&d>=from&&d<=to);};

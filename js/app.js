@@ -1,10 +1,11 @@
+import {REGION_FILTER_KEY,plantRegion,regionPlants,regionOptions,validRegionFilter} from "./plant-region.js";
 import {taskEntries,filterTaskEntries} from "./task-list.js";
 import {isAppointmentClosed,appointmentInterval,appointmentConflicts,appointmentDurations,appointmentFormTime,appointmentSchedule,calendarEvent,calendarIcs,outlookComposeUrl} from "./calendar-core.js?v=0.12.1-r39-ux2-calendar";
 import {installFieldGuard,registerFieldEditor,discardFieldEdits} from "./field-edit-guard.js";
 import {normalizeContract,dayKey as fieldDayKey} from "./sales-controlling-core.js";
 import {normalizeCommunication,communicationLabel,visitPriority} from "./field-planning-core.js";
 import {fieldSources,pendingActivities,rhythmMarkup,bindRhythm,mountActivityReview,mountRoutePlanner} from "./field-planning-ui.js";
-import {renderSalesControlling,contractSection,bindContractSection} from "./sales-controlling-ui.js?v=0.12.1-r30-complete-ux";
+import {renderSalesControlling,contractSection,bindContractSection} from "./sales-controlling-ui.js?v=0.12.1-r41-state-filter";
 import {normalizeVisitTrials,renderVisitTrials,readVisitTrials,updateTrialResults} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
 import {$,$$} from "./utils.js";
 import {calculators as individualCalculators} from "./calculators.js?v=0.12.1-r18";
@@ -294,7 +295,7 @@ const emptyPlant=()=>({
     name:"",internalNumber:"",type:"municipal",industry:"",capacityPE:"",actualPE:"",
     mainProcess:"activated-sludge",processStages:[],processOther:"",process:"",notes:""
   },
-  address:{street:"",postalCode:"",city:"",state:"Brandenburg",country:"Deutschland",gps:"",latitude:"",longitude:"",accuracy:"",capturedAt:"",geocodedAt:"",deliveryAddress:""},
+  address:{street:"",postalCode:"",city:"",state:"",country:"Deutschland",gps:"",latitude:"",longitude:"",accuracy:"",capturedAt:"",geocodedAt:"",deliveryAddress:""},
   access:{parking:"",gate:"",accessCode:"",openingHours:"",registration:"",ppe:"",truckAccess:"",deliveryNotes:"",siteNotes:""},
     operator:{
       name:"",legalForm:"",customerNumber:"",association:"",owner:"",operatingCompany:"",
@@ -1510,26 +1511,29 @@ function closePlantSheet(){
 }
 function renderDashboard(){
   const plant=activePlant();
+  const scoped=scopedPlants();
+  const ids=new Set(scoped.map(p=>p.id));
+  $("#dashboard").regionPlantIds=selectedRegion==="all"?null:ids;
   const now=new Date();
   const dayKey=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
-  const appointments=plants.flatMap(item=>(item.visits||[]).map(visit=>({plant:item,visit,date:isoLocalToDate(visit.start)})))
+  const appointments=scoped.flatMap(item=>(item.visits||[]).map(visit=>({plant:item,visit,date:isoLocalToDate(visit.start)})))
     .filter(item=>item.date&&item.visit.status!=="cancelled");
   const visitsToday=appointments.filter(item=>item.visit.start?.slice(0,10)===dayKey&&item.visit.status!=="done");
   const upcoming=appointments.filter(item=>item.visit.start?.slice(0,10)>=dayKey&&item.visit.status!=="done")
     .sort((a,b)=>a.date-b.date);
   const nextAppointment=upcoming[0]||null;
   const todayVisits=visitsToday.length;
-  const openTasks=plants.flatMap(plantItem=>(plantItem.actions||[])
+  const openTasks=scoped.flatMap(plantItem=>(plantItem.actions||[])
     .filter(action=>action.status!=="done")
     .map(action=>({plant:plantItem,action})))
     .sort((a,b)=>Number(Boolean(b.action.dueDate&&b.action.dueDate<dayKey))-Number(Boolean(a.action.dueDate&&a.action.dueDate<dayKey))
       ||Number(b.action.priority==="high")-Number(a.action.priority==="high")
       ||String(a.action.dueDate||"9999").localeCompare(String(b.action.dueDate||"9999")));
   const overdueTasks=openTasks.filter(({action})=>action.dueDate&&action.dueDate<dayKey);
-  const salesReminders=salesReminderAlerts(Infinity);
-  const reviewCount=pendingActivities(plants).length;
+  const salesReminders=salesReminderAlerts(Infinity).filter(item=>ids.has(item.plantId));
+  const reviewCount=pendingActivities(scoped).length;
   const sources=fieldSources();
-  const duePlants=plants.map(p=>({p,...visitPriority(p,{today:dayKey,...sources})})).filter(x=>x.score>=35&&!x.rhythm.scheduled).sort((a,b)=>b.score-a.score);
+  const duePlants=scoped.map(p=>({p,...visitPriority(p,{today:dayKey,...sources})})).filter(x=>x.score>=35&&!x.rhythm.scheduled).sort((a,b)=>b.score-a.score);
   $("#dashboard").innerHTML=`
     <section class="today-dashboard-hero r30-home-hero" aria-label="Persönliche Tagesübersicht">
       <div class="r30-hero-main"><p class="eyebrow">Persönlicher Arbeitsplatz</p><h1>${esc(employeeProfile.firstName?"Hallo, "+employeeProfile.firstName+".":"Mein Arbeitstag")}</h1><p class="r30-hero-subtitle">Dein Vertrieb. Dein Arbeitstag. Alles im Blick.</p></div>
@@ -1540,6 +1544,7 @@ function renderDashboard(){
       </div></div>
       ${nextAppointment?'<div class="r30-hero-next"><span>Nächster Termin</span><strong>'+esc(nextAppointment.visit.title||nextAppointment.visit.purpose||"Kundentermin")+'</strong><small>'+esc(nextAppointment.plant.master.name||"Kläranlage")+' · '+esc(nextAppointment.date.toLocaleString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}))+'</small></div>':""}
     </section>
+    ${regionSelector("dashboardStateFilter")}
     <section class="r30-home-actions" aria-label="Schnellzugriff">
       <h2>Schnellzugriff</h2>
       <button type="button" class="button primary r30-visit-action" data-home-quick="visit"><span class="r30-visit-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></span><span class="r30-visit-label"><strong>Kundenbesuch starten</strong><small>Neuen Besuch beginnen oder fortsetzen</small></span><span aria-hidden="true" class="r30-visit-arrow">›</span></button>
@@ -1569,6 +1574,7 @@ function renderDashboard(){
     </section>
     <section class="dashboard-section-list"><div class="panel-title"><h2>Aktive Anlage</h2></div><button class="dashboard-row" data-dashboard-action="${plant?"plantDashboard":"plantForm"}" type="button"><strong>${esc(plant?.master?.name||"Keine Anlage ausgewählt")}</strong><span>${plant?"Anlagenakte öffnen →":"Anlage anlegen →"}</span></button></section>
     `;
+  bindRegionFilter(renderDashboard,"dashboardStateFilter");
   bindDashboardActions();
   bindHomeQuickActions();
 }
@@ -1585,8 +1591,8 @@ function bindHomeQuickActions(){
     const action=button.dataset.homeQuick;
     if(action==="contacts"){close();showGlobalPage("contacts");return;}
     panel.hidden=false;
-    const available=[...plants].sort((a,b)=>String(a.master?.name||"").localeCompare(String(b.master?.name||""),"de"));
-    panel.innerHTML=`<h3>${esc(headings[action])}</h3>${available.length?`<label class="field-label">Anlage auswählen<select id="homeQuickPlant"><option value="">Bitte auswählen</option>${available.map(p=>`<option value="${esc(p.id)}">${esc(p.master?.name||"Unbenannte Anlage")}</option>`).join("")}</select></label><div class="section-actions"><button type="button" class="button primary" id="homeQuickContinue" disabled>Weiter</button><button type="button" class="button secondary" id="homeQuickCancel">Abbrechen</button></div><p role="status" id="homeQuickMessage"></p>`:'<p>Noch keine Anlage vorhanden.</p><button class="button primary" type="button" id="homeQuickCreate">Anlage anlegen</button> <button class="button secondary" type="button" id="homeQuickCancel">Abbrechen</button>'}`;
+    const available=scopedPlants().sort((a,b)=>String(a.master?.name||"").localeCompare(String(b.master?.name||""),"de"));
+    panel.innerHTML=`<h3>${esc(headings[action])}</h3>${available.length?`<label class="field-label">Anlage auswählen<select id="homeQuickPlant"><option value="">Bitte auswählen</option>${available.map(p=>`<option value="${esc(p.id)}">${esc(p.master?.name||"Unbenannte Anlage")}</option>`).join("")}</select></label><div class="section-actions"><button type="button" class="button primary" id="homeQuickContinue" disabled>Weiter</button><button type="button" class="button secondary" id="homeQuickCancel">Abbrechen</button></div><p role="status" id="homeQuickMessage"></p>`:'<p>Keine Anlage im gewählten Bundesland vorhanden.</p><button class="button primary" type="button" id="homeQuickCreate">Anlage anlegen</button> <button class="button secondary" type="button" id="homeQuickCancel">Abbrechen</button>'}`;
     $("#homeQuickCancel").onclick=close;
     $("#homeQuickCreate")?.addEventListener("click",()=>showPlantForm());
     const select=$("#homeQuickPlant"),next=$("#homeQuickContinue");
@@ -1611,12 +1617,13 @@ function bindHomeQuickActions(){
 }
 function showContactDirectory(){
   const contacts=plants.flatMap(plant=>{const rows=(plant.contacts||[]).filter(c=>c&&(c.name||c.phone||c.mobile||c.email));const op=plant.operator||{};if((op.phone||op.email)&&!rows.some(c=>(op.phone&&[c.phone,c.mobile].some(n=>normalizeTel(n)===normalizeTel(op.phone)))||(op.email&&c.email===op.email)))rows.push({name:op.name||"Betreiber",role:"Betreiber / Zentrale",phone:op.phone,email:op.email});return rows.map(c=>({plant,c}));}).sort((a,b)=>String(a.c.name||a.plant.master?.name||"").localeCompare(String(b.c.name||b.plant.master?.name||""),"de"));
-  appView.innerHTML=`${globalPageHeader("Arbeitsplatz","Telefonbuch","Ansprechpartner aus deinen Anlagenakten. Keine doppelte Kontaktpflege.")}<section class="r30-contact-directory"><div class="section-actions"><button type="button" class="button secondary" id="contactActivity">Kommunikation nachtragen</button></div><label class="field-label">Kontakt suchen<input id="contactDirectorySearch" type="search" placeholder="Name, Anlage, Funktion oder Telefonnummer"></label><p id="contactDirectoryCount" role="status"></p><div id="contactDirectoryList"></div></section>`;
+  appView.innerHTML=`${globalPageHeader("Arbeitsplatz","Telefonbuch","Ansprechpartner aus deinen Anlagenakten. Keine doppelte Kontaktpflege.")}<section class="r30-contact-directory"><div class="section-actions"><button type="button" class="button secondary" id="contactActivity">Kommunikation nachtragen</button></div>${regionSelector()}<label class="field-label">Kontakt suchen<input id="contactDirectorySearch" type="search" placeholder="Name, Anlage, Funktion oder Telefonnummer"></label><p id="contactDirectoryCount" role="status"></p><div id="contactDirectoryList"></div></section>`;
   const search=$("#contactDirectorySearch"),list=$("#contactDirectoryList"),count=$("#contactDirectoryCount");
   const render=()=>{
     const query=search.value.trim().toLocaleLowerCase("de");
     const digits=query.replace(/[^0-9]/g,"");
-    const rows=contacts.filter(({plant,c})=>!query||[plant.master?.name,c.name,c.role,c.department,c.phone,c.mobile,c.email].some(v=>String(v||"").toLocaleLowerCase("de").includes(query))||(digits.length>=3&&/^[+\d\s()/.-]+$/.test(query)&&[c.phone,c.mobile].some(n=>String(n||"").replace(/\D/g,"").includes(digits))));
+    const scopedIds=new Set(scopedPlants().map(p=>p.id));
+    const rows=contacts.filter(({plant,c})=>scopedIds.has(plant.id)).filter(({plant,c})=>!query||[plant.master?.name,c.name,c.role,c.department,c.phone,c.mobile,c.email].some(v=>String(v||"").toLocaleLowerCase("de").includes(query))||(digits.length>=3&&/^[+\d\s()/.-]+$/.test(query)&&[c.phone,c.mobile].some(n=>String(n||"").replace(/\D/g,"").includes(digits))));
     count.textContent=rows.length+" Kontakt"+(rows.length===1?"":"e");
     list.innerHTML=rows.length?rows.map(({plant,c})=>{const i=contacts.findIndex(x=>x.plant===plant&&x.c===c),phone=normalizeTel(c.mobile||c.phone||""),landline=normalizeTel(c.phone||"");return `<article class="r30-contact-card"><div class="r30-contact-main"><strong>${esc(c.name||"Ansprechpartner")}</strong><span>${esc([c.role,c.department].filter(Boolean).join(" · "))}</span><button type="button" class="r30-contact-plant" data-directory-plant="${esc(plant.id)}">${esc(plant.master?.name||"Anlage")} ›</button></div><div class="r30-contact-actions">${phone?`<a href="tel:${esc(phone)}" data-directory-call="${i}" aria-label="Anrufen: ${esc(c.name||"Ansprechpartner")}">${homeActionIcon("phone")} ${c.mobile?"Mobil":"Anrufen"}<small>${esc(c.mobile||c.phone)}</small></a>`:""}${landline&&landline!==phone?`<a href="tel:${esc(landline)}" data-directory-call="${i}">Festnetz<small>${esc(c.phone)}</small></a>`:""}${c.email&&/^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(c.email)?`<a href="mailto:${esc(c.email)}" data-directory-mail="${i}">${homeActionIcon("mail")} E-Mail</a>`:""}</div></article>`;}).join(""):'<div class="empty-panel compact"><p>Keine passenden Kontakte. Ansprechpartner werden in der jeweiligen Anlagenakte gepflegt.</p></div>';
     list.querySelectorAll('[data-directory-call],[data-directory-mail]').forEach(link=>link.addEventListener("click",e=>{
@@ -1626,7 +1633,7 @@ function showContactDirectory(){
     }));
     list.querySelectorAll('[data-directory-plant]').forEach(b=>b.onclick=()=>{try{localStorage.setItem(STORAGE_ACTIVE_PLANT,b.dataset.directoryPlant);activePlantId=b.dataset.directoryPlant;renderPlantSelector();showPlantDashboard("overview");}catch{alert("Anlage konnte nicht geöffnet werden.");}});
   };
-  $("#contactActivity").onclick=()=>showGlobalPage("activity");search.oninput=render;render();
+  $("#contactActivity").onclick=()=>showGlobalPage("activity");search.oninput=render;bindRegionFilter(render);render();
 }
 function bindDashboardActions(){
   $$('[data-dashboard-action]').forEach(button=>button.onclick=()=>{
@@ -1710,11 +1717,13 @@ function showGlobalPage(page){
   const titles={activity:"Kommunikation",tour:"Tourenplanung",contacts:"Telefonbuch",appointments:"Termine",'tasks-global':"Aufgaben",documents:"Dokumente",products:"Produkte",tenders:"Ausschreibungsradar",projects:"Optimierungsprojekte",reports:"Berichte",backup:"Backup",settings:"Einstellungen",system:"Info & System"};
   setBreadcrumb(titles[page]||"Abwasser-Rechner");
   if(page==="activity"){
-    appView.innerHTML=`${globalPageHeader("Arbeitsplatz","Kommunikation","Gesprächs- und Versandbestätigung")}<div id="fieldActivityReview"></div>`;
-    mountActivityReview($("#fieldActivityReview"),{plants,save:()=>savePlants(),makeId,onChange:()=>showGlobalPage("activity")});
+    appView.innerHTML=`${globalPageHeader("Arbeitsplatz","Kommunikation","Gesprächs- und Versandbestätigung")}${regionSelector()}<div id="fieldActivityReview"></div>`;
+    bindRegionFilter(()=>showGlobalPage("activity"));
+    mountActivityReview($("#fieldActivityReview"),{plants:scopedPlants(),save:()=>savePlants(),makeId,onChange:()=>showGlobalPage("activity")});
   }else if(page==="tour"){
-    appView.innerHTML=`${globalPageHeader("Arbeitsplatz","Tourenplanung","Besuchsvorschläge für deinen Außendienst")}<div id="fieldRoutePlanner"></div>`;
-    mountRoutePlanner($("#fieldRoutePlanner"),{plants,save:()=>savePlants(),makeVisit:normalizeVisit,refresh:()=>showGlobalPage("appointments")});
+    appView.innerHTML=`${globalPageHeader("Arbeitsplatz","Tourenplanung","Besuchsvorschläge für deinen Außendienst")}${regionSelector()}<p class="form-note">Bundesland gilt für neue Vorschläge. Bestehende Termine werden bundesweit berücksichtigt.</p><div id="fieldRoutePlanner"></div>`;
+    const refreshScope=mountRoutePlanner($("#fieldRoutePlanner"),{plants,candidatePlantIds:()=>scopedPlants().map(p=>p.id),save:()=>savePlants(),makeVisit:normalizeVisit,refresh:()=>showGlobalPage("appointments")});
+    bindRegionFilter(refreshScope);
   }else if(page==="contacts"){
     showContactDirectory();
   }else if(page==="appointments"){
@@ -1738,7 +1747,11 @@ function showGlobalPage(page){
   else if(page==="products") return showProducts();
   else if(page==="tenders") return showTenderRadar();
   else if(page==="projects") appView.innerHTML=renderGlobalPlaceholder("📈","Optimierungsprojekte","Anlagenübergreifende Pipeline für Analysen, Versuche, Angebote und Aufträge.","Die Projektlogik wird nach der Dokumenten- und Produktbasis umgesetzt.");
-  else if(page==="reports"){appView.innerHTML=`${globalPageHeader("Vertrieb","Berichte","Freitagsauswertung und bestätigte Bestellmengen.")}<div id="salesControllingReport"></div>`;renderSalesControlling($("#salesControllingReport"),plants,employeeProfile);}
+  else if(page==="reports"){
+    appView.innerHTML=`${globalPageHeader("Vertrieb","Berichte","Freitagsauswertung und bestätigte Bestellmengen.")}${regionSelector()}<div id="salesControllingReport"></div>`;
+    const render=()=>renderSalesControlling($("#salesControllingReport"),scopedPlants(),employeeProfile,{scopeLabel:$("#plantStateFilter").selectedOptions[0]?.textContent||"",restrictToPlants:selectedRegion!=="all"});
+    bindRegionFilter(render);render();
+  }
   else if(page==="settings"){
     const storedMapId=localStorage.getItem(STORAGE_GOOGLE_MAPS_MAP_ID)||"";
     appView.innerHTML=`${globalPageHeader("Konfiguration","Einstellungen","Lokale Einstellungen für VTA Copilot.")}<section class="form-section"><h2>Google Maps</h2><div class="form-grid"><label class="field-label">Google Maps API-Schlüssel<input id="googleMapsApiKey" type="password" value="${esc(localStorage.getItem(STORAGE_GOOGLE_MAPS_KEY)||"")}"></label><label class="field-label">Google Maps Map-ID<input id="googleMapsMapId" type="text" value="${esc(storedMapId)}"><span id="googleMapsMapIdHint" class="form-note">${storedMapId?"":"Für Tests wird DEMO_MAP_ID verwendet."}</span></label></div><div class="form-actions"><button type="button" class="button primary" id="saveGoogleMapsSettings">Maps-Einstellungen speichern</button><button type="button" class="button secondary" id="removeGoogleMapsKey">API-Schlüssel entfernen</button></div><p class="form-note">Die Google-Maps-Konfiguration wird lokal auf diesem Gerät gespeichert.</p></section>`;
@@ -1839,7 +1852,34 @@ function plantMapPosition(plant){
   if(latitude===null||longitude===null||latitude<-90||latitude>90||longitude<-180||longitude>180)return null;
   return {lat:latitude,lng:longitude};
 }
+function currentRegion(){
+  try{return validRegionFilter(localStorage.getItem(REGION_FILTER_KEY));}catch{return "all";}
+}
+let selectedRegion=currentRegion();
+function scopedPlants(){return regionPlants(plants,selectedRegion);}
+function regionSelector(id="plantStateFilter"){
+  return `<label class="plant-region-filter"><span class="sr-only">Bundesland</span><select id="${id}" aria-label="Bundesland filtern">${regionOptions(plants).map(([code,label,count])=>`<option value="${code}" ${code===selectedRegion?"selected":""}>${esc(label)} (${count})</option>`).join("")}</select></label>`;
+}
+function bindRegionFilter(change,id="plantStateFilter"){
+  const select=document.getElementById(id);
+  if(!select)return;
+  select.onchange=()=>{
+    selectedRegion=validRegionFilter(select.value);
+    try{localStorage.setItem(REGION_FILTER_KEY,selectedRegion);}catch(error){console.warn("Bundeslandfilter konnte nicht gespeichert werden",error);}
+    change();
+  };
+}
+function updateRegionMetrics(){
+  const scoped=scopedPlants();
+  for(const button of appView.querySelectorAll("[data-plant-type-filter]")){
+    const type=button.dataset.plantTypeFilter;
+    button.querySelector("strong").textContent=String(type==="all"?scoped.length:scoped.filter(p=>plantListType(p.master?.type)===type).length);
+  }
+}
+let mapRequest=0;
 function showPlantsListView(){
+  mapRequest++;
+  if($("#plantsMapViewButton"))$("#plantsMapViewButton").disabled=false;
   $(".plant-grid")?.classList.remove("hidden");
   if($(".plant-list-controls"))$(".plant-list-controls").hidden=false;
   $("#plantsMapPanel")?.classList.add("hidden");
@@ -1851,6 +1891,9 @@ function showPlantsListView(){
 async function renderPlantsMap(){
   const status=$("#plantsMapStatus"),mapElement=$("#plantsMap"),mapButton=$("#plantsMapViewButton");
   if(!status||!mapElement)return;
+  const request=++mapRequest;
+  mapElement.replaceChildren();
+  mapButton.disabled=false;
   const showState=(message,buttonLabel,action)=>{
     status.textContent="";
     const messageElement=document.createElement("span");messageElement.textContent=message;status.append(messageElement);
@@ -1859,13 +1902,15 @@ async function renderPlantsMap(){
   if(navigator.onLine===false){showState("Die Kartenansicht benötigt eine Internetverbindung. Die Anlagenliste steht weiterhin offline zur Verfügung.","Zur Listenansicht",showPlantsListView);return}
   const apiKey=localStorage.getItem(STORAGE_GOOGLE_MAPS_KEY)?.trim();
   if(!apiKey){showState("Google Maps ist noch nicht eingerichtet.","Google Maps einrichten",()=>showGlobalPage("settings"));return}
-  const positionedPlants=plants.map(plant=>({plant,position:plantMapPosition(plant)})),validPlants=positionedPlants.filter(item=>item.position);
-  if(!validPlants.length){showState("Für die Kartenansicht sind noch keine Anlagen mit Geokoordinaten vorhanden. Koordinaten können in den Stammdaten der jeweiligen Anlage erfasst werden.","Zur Listenansicht",showPlantsListView);return}
+  const scoped=scopedPlants();
+  const positionedPlants=scoped.map(plant=>({plant,position:plantMapPosition(plant)})),validPlants=positionedPlants.filter(item=>item.position);
+  if(!validPlants.length){showState("Keine Anlagen mit Geokoordinaten im gewählten Bundesland.","Zur Listenansicht",showPlantsListView);return}
   status.textContent="Kartenansicht wird geladen …";mapButton.disabled=true;mapElement.replaceChildren();
   try{
     await loadGoogleMapsApi();
     const {Map,InfoWindow}=await google.maps.importLibrary("maps");
     const {AdvancedMarkerElement,PinElement}=await google.maps.importLibrary("marker");
+    if(request!==mapRequest||!mapElement.isConnected)return;
     const map=new Map(mapElement,{center:{lat:51.1657,lng:10.4515},zoom:6,mapId:localStorage.getItem(STORAGE_GOOGLE_MAPS_MAP_ID)||"DEMO_MAP_ID"});
     const infoWindow=new InfoWindow(),bounds=new google.maps.LatLngBounds();
     validPlants.forEach(({plant,position})=>{
@@ -1890,11 +1935,12 @@ async function renderPlantsMap(){
     });
     map.fitBounds(bounds);
     if(validPlants.length===1){const zoomListener=map.addListener("idle",()=>{zoomListener.remove();if(map.getZoom()>14)map.setZoom(14)})}
-    const withoutCoordinates=plants.length-validPlants.length;
-    status.textContent=`${validPlants.length} von ${plants.length} Anlagen auf der Karte${withoutCoordinates?` · ${withoutCoordinates} ohne Geokoordinaten`:""}`;
+    const withoutCoordinates=scoped.length-validPlants.length;
+    status.textContent=`${validPlants.length} von ${scoped.length} Anlagen auf der Karte${withoutCoordinates?` · ${withoutCoordinates} ohne Geokoordinaten`:""}`;
   }catch(error){
+    if(request!==mapRequest||!mapElement.isConnected)return;
     console.error(error);showState("Google Maps konnte nicht geladen werden. Bitte API-Schlüssel, Internetverbindung und API-Freigaben prüfen.","Erneut versuchen",renderPlantsMap);
-  }finally{mapButton.disabled=false}
+  }finally{if(request===mapRequest)mapButton.disabled=false}
 }
 let plantListAbort;
 const plantListState={query:"",type:"all",sortKey:"",sortDirection:1};
@@ -1908,24 +1954,30 @@ function renderPlants(){
     <div class="sx-portfolio-title"><p class="eyebrow">Kundenportfolio</p><h1>Anlagen</h1><p class="subtitle">Kunden finden und Anlagenakten öffnen.</p></div>
     <button class="button primary" id="createPlantTop">+ Neue Anlage</button>
     <div class="sx-portfolio-metrics" role="group" aria-label="Anlagenbestand nach Typ filtern">${[["all","Anlagen gesamt",portfolioCounts.total],["municipal","Kommunal",portfolioCounts.municipal],["industrial","Industriell",portfolioCounts.industrial],["mixed","Mischanlagen",portfolioCounts.mixed],["other","Sonstige / offen",portfolioOther]].map(([type,label,count])=>`<button type="button" data-plant-type-filter="${type}" aria-pressed="${plantListState.type===type}"><strong>${count}</strong><span>${label}</span></button>`).join("")}</div></section>
-  <div class="plants-view-toolbar"><div class="plant-list-controls"><label class="plant-list-search"><span class="sr-only">Anlagen, Betreiber und Standort suchen</span><input id="plantListSearch" type="search" placeholder="Anlage, Betreiber, PLZ, Kundennummer …" value="${esc(plantListState.query)}"></label>${plants.length?`<label class="plant-mobile-sort"><span class="sr-only">Sortieren nach</span><select id="plantMobileSort"><option value="">Sortieren</option>${[["name","Anlage"],["operator","Betreiber"],["capacity","Ausbaugröße"],["visit","Letzter Besuch"]].map(([key,label])=>`<option value="${key}:asc">${label} aufsteigend</option><option value="${key}:desc">${label} absteigend</option>`).join("")}</select></label>`:""}</div>
+  <div class="plants-view-toolbar">${regionSelector()}<div class="plant-list-controls"><label class="plant-list-search"><span class="sr-only">Anlagen, Betreiber und Standort suchen</span><input id="plantListSearch" type="search" placeholder="Anlage, Betreiber, PLZ, Kundennummer …" value="${esc(plantListState.query)}"></label>${plants.length?`<label class="plant-mobile-sort"><span class="sr-only">Sortieren nach</span><select id="plantMobileSort"><option value="">Sortieren</option>${[["name","Anlage"],["operator","Betreiber"],["capacity","Ausbaugröße"],["visit","Letzter Besuch"]].map(([key,label])=>`<option value="${key}:asc">${label} aufsteigend</option><option value="${key}:desc">${label} absteigend</option>`).join("")}</select></label>`:""}</div>
     <div class="plants-view-toggle"><button type="button" id="plantsListViewButton" class="active" aria-pressed="true"><svg aria-hidden="true"><use href="#icon-list"/></svg> Liste</button><button type="button" id="plantsMapViewButton" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-map"/></svg> Karte</button></div></div>
   <div class="plant-grid">${plants.length?`
   <div class="plant-table-wrap"><table class="plant-table"><thead><tr><th scope="col" aria-sort="none"><button type="button" data-plant-sort="name">Anlage</button></th><th scope="col" aria-sort="none"><button type="button" data-plant-sort="operator">Betreiber</button></th><th scope="col" aria-sort="none"><button type="button" data-plant-sort="capacity">Ausbaugröße (EW)</button></th><th scope="col" aria-sort="none"><button type="button" data-plant-sort="visit">Letzter Besuch</button></th><th scope="col">Aktionen</th></tr></thead><tbody>${plants.map(p=>{
     const lastVisit=(p.visits||[]).filter(v=>v.start&&v.status!=="cancelled"&&new Date(v.start).getTime()<=Date.now()).sort((a,b)=>String(b.start).localeCompare(String(a.start)))[0];
     const type=plantListType(p.master.type);
     const searchText=plantSearchText(p);
-    return `<tr data-plant-row data-plant-type="${type}" tabindex="0" aria-label="Anlage ${esc(p.master.name||"Unbenannte Anlage")} öffnen" data-sort-name="${esc(p.master.name||"")}" data-sort-operator="${esc(p.operator.name||"")}" data-sort-capacity="${esc(p.master.capacityPE||"")}" data-sort-visit="${esc(lastVisit?.start||"")}" data-search="${esc(searchText)}">
+    return `<tr data-plant-row data-plant-type="${type}" data-plant-region="${plantRegion(p)}" tabindex="0" aria-label="Anlage ${esc(p.master.name||"Unbenannte Anlage")} öffnen" data-sort-name="${esc(p.master.name||"")}" data-sort-operator="${esc(p.operator.name||"")}" data-sort-capacity="${esc(p.master.capacityPE||"")}" data-sort-visit="${esc(lastVisit?.start||"")}" data-search="${esc(searchText)}">
       <td data-label="Anlage"><button class="plant-name" type="button" data-open-plant="${esc(p.id)}"><strong>${esc(p.master.name||"Unbenannte Anlage")}</strong><small>${esc([p.address.postalCode,p.address.city].filter(Boolean).join(" ")||"Adresse nicht hinterlegt")}${p.master.type?` · ${esc(({municipal:"Kommunal",industrial:"Industriell",mixed:"Kommunal mit Industrieanteil"})[p.master.type]||p.master.type)}`:""}${p.id===BUILT_IN_DEMO_PLANT_ID?" · Testanlage":""}${p.id===activePlantId?" · Aktiv":""}</small></button></td>
       <td data-label="Betreiber">${esc(p.operator.name||"–")}</td><td data-label="Ausbaugröße">${p.master.capacityPE?`${fmtInteger(p.master.capacityPE)} EW`:"–"}</td>
       <td data-label="Letzter Besuch">${lastVisit?formatShortDate(lastVisit.start):"–"}</td>
       <td data-label="Aktionen"><details class="plant-actions"><summary aria-label="Aktionen für ${esc(p.master.name||"Unbenannte Anlage")}">⋯</summary><div class="plant-actions-menu"><button type="button" data-open-plant="${esc(p.id)}">Öffnen</button><button type="button" data-edit-plant="${esc(p.id)}">Bearbeiten</button><button type="button" class="danger-link" data-delete-plant="${esc(p.id)}">Löschen</button></div></details></td>
     </tr>`;
   }).join("")}</tbody></table><p id="plantListCount" class="plant-list-count" aria-live="polite">${plants.length} Anlagen</p></div>`:`<div class="empty-panel"><h2>Noch keine Anlage angelegt</h2><p>Lege die erste Anlagenakte mit Stammdaten, Betreiber und Ansprechpartner an.</p></div>`}</div>
-  <section id="plantsMapPanel" class="plants-map-panel hidden"><p class="plant-map-scope">Karte: gesamter Anlagenbestand. Filter gelten für die Liste.</p><div id="plantsMapStatus" class="plants-map-status"></div><div id="plantsMap" class="plants-map" role="region" aria-label="Kartenübersicht der Anlagen"></div></section>`;
+  <section id="plantsMapPanel" class="plants-map-panel hidden"><p class="plant-map-scope">Karte: gewähltes Bundesland. Suche, Kundenstatus und Anlagentyp gelten für die Liste.</p><div id="plantsMapStatus" class="plants-map-status"></div><div id="plantsMap" class="plants-map" role="region" aria-label="Kartenübersicht der Anlagen"></div></section>`;
   $("#plantsListViewButton").onclick=showPlantsListView;
   $("#plantsMapViewButton").onclick=()=>{$(".plant-grid").classList.add("hidden");$(".plant-list-controls").hidden=true;$("#plantsMapPanel").classList.remove("hidden");$("#plantsMapViewButton").classList.add("active");$("#plantsMapViewButton").setAttribute("aria-pressed","true");$("#plantsListViewButton").classList.remove("active");$("#plantsListViewButton").setAttribute("aria-pressed","false");renderPlantsMap()};
   $("#createPlantTop").onclick=()=>showPlantForm();
+  bindRegionFilter(()=>{
+    updateRegionMetrics();
+    window.AbwasserCommercialIntelligence?.applyPlantFilter();
+    if(!$("#plantsMapPanel").classList.contains("hidden"))renderPlantsMap();
+  });
+  updateRegionMetrics();
   $("#plantListSearch").addEventListener("input",event=>{
     plantListState.query=event.currentTarget.value;
     window.AbwasserCommercialIntelligence?.applyPlantFilter();
@@ -2822,7 +2874,7 @@ function calendarWeekRangeLabel(weekStart){
 function appointmentsForWeek(weekStart){
   const start=weekStart.getTime();
   const end=addCalendarDays(weekStart,7).getTime();
-  return plants.flatMap(plant=>(plant.visits||[]).map(visit=>({plant,visit,start:isoLocalToDate(visit.start),end:isoLocalToDate(visit.end)})))
+  return scopedPlants().flatMap(plant=>(plant.visits||[]).map(visit=>({plant,visit,start:isoLocalToDate(visit.start),end:isoLocalToDate(visit.end)})))
     .filter(item=>item.start&&item.start.getTime()<end&&(item.start.getTime()>=start||(item.end&&item.end.getTime()>start)))
     .sort((a,b)=>a.start-b.start);
 }
@@ -3028,9 +3080,10 @@ function renderAppointmentsPage(){
       if(item.start<next&&(item.start>=day||(item.end&&item.end>day)))byDay.get(key).push(item);
     }
   });
-  const available=[...plants].sort((a,b)=>String(a.master?.name||"").localeCompare(String(b.master?.name||""),"de"));
+  const available=scopedPlants().sort((a,b)=>String(a.master?.name||"").localeCompare(String(b.master?.name||""),"de"));
   appView.innerHTML=`<section class="appointment-workspace">
     <header class="appointment-heading"><h1 class="sr-only">Termine</h1><button type="button" class="button primary" id="calendarNewAppointment">+ Termin</button></header>
+    ${regionSelector()}
     <div class="appointments-calendar-toolbar">
       <div class="appointments-week-navigation">
         <button type="button" data-appt-nav="prev" aria-label="Vorherige Woche">‹</button>
@@ -3048,6 +3101,7 @@ function renderAppointmentsPage(){
 
     <dialog id="calendarPlantDialog" class="plant-page-dialog" aria-labelledby="calendarPlantTitle"><form method="dialog"><div class="plant-dialog-heading"><h2 id="calendarPlantTitle">Neuer Termin</h2><button type="button" id="calendarPlantClose" class="text-button" aria-label="Schließen">${recordIcon("close")}</button></div><label class="field-label">Anlage auswählen<select id="calendarPlantSelect" required><option value="">Bitte auswählen</option>${available.map(p=>`<option value="${esc(p.id)}">${esc(p.master?.name||"Unbenannte Anlage")}</option>`).join("")}</select></label><div class="section-actions"><button type="submit" class="button primary" id="calendarPlantContinue" ${available.length?"":"disabled"}>Weiter</button></div></form></dialog>
   </section>`;
+  bindRegionFilter(renderAppointmentsPage);
   $("#calendarTour").onclick=()=>showGlobalPage("tour");
   const dialog=$("#calendarPlantDialog");
   $("#calendarNewAppointment").onclick=()=>dialog.showModal();
@@ -3969,9 +4023,9 @@ let globalTaskFilter="open";
 let globalTaskQuery="";
 
 function renderGlobalTasksPage(){
-  const entries=taskEntries(plants,calendarDateKey(new Date()));
+  const entries=taskEntries(scopedPlants(),calendarDateKey(new Date()));
   const labels=[["open","Offen"],["today","Heute"],["overdue","Überfällig"],["done","Erledigt"]];
-  const available=[...plants].sort((a,b)=>String(a.master?.name||"").localeCompare(String(b.master?.name||""),"de"));
+  const available=scopedPlants().sort((a,b)=>String(a.master?.name||"").localeCompare(String(b.master?.name||""),"de"));
   appView.innerHTML=`<section class="task-workspace">
     <div class="task-page-heading"><h1>Aufgaben</h1><button type="button" class="button primary" id="newGlobalTask" ${available.length?"":"disabled"} aria-expanded="false" aria-controls="globalTaskEditor">+ Aufgabe</button></div>
     <form id="globalTaskEditor" class="task-editor" hidden>
@@ -3985,12 +4039,14 @@ function renderGlobalTasksPage(){
       </div>
       <div class="task-editor-actions"><button type="button" class="button secondary" id="cancelGlobalTask">Abbrechen</button><button type="submit" class="button primary">Speichern</button></div>
     </form>
+    ${regionSelector()}
     <div class="task-filter-bar" role="group" aria-label="Aufgaben filtern">${labels.map(([key,label])=>`<button type="button" data-task-filter="${key}" aria-pressed="${globalTaskFilter===key}"><strong>${filterTaskEntries(entries,key).length}</strong><span>${label}</span></button>`).join("")}</div>
     <input id="globalTaskSearch" type="search" aria-label="Aufgaben suchen" placeholder="Aufgabe oder Anlage suchen" value="${esc(globalTaskQuery)}">
     <div id="globalTaskResults" class="global-task-list"></div>
   </section>`;
+  bindRegionFilter(renderGlobalTasksPage);
   const form=$("#globalTaskEditor");
-  const toggleEditor=open=>{form.hidden=!open;$("#newGlobalTask").setAttribute("aria-expanded",String(open));if(open)form.elements.title.focus();};
+  const toggleEditor=open=>{form.hidden=!open;$("#plantStateFilter").disabled=open;$("#newGlobalTask").setAttribute("aria-expanded",String(open));if(open)form.elements.title.focus();};
   const setContacts=()=>{
     const plant=available.find(p=>p.id===form.elements.plantId.value);
     form.elements.contactName.innerHTML='<option value="">Nicht ausgewählt</option>'+(plant?.contacts||[]).map(c=>`<option value="${esc(c.name)}">${esc(c.name)}</option>`).join("");

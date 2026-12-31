@@ -75,7 +75,7 @@ export function airKm(a,b){
 }
 const minute=v=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(clean(v))?Number(v.slice(0,2))*60+Number(v.slice(3,5)):null;
 const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
-export function routeProposal(plants,{date=localDay(),today=localDay(),origin,start='08:00',end='16:00',duration=60,speed=50,buffer=15,nowMinute=null,supplyAlerts=[],openOffers=[]}={}){
+export function routeProposal(plants,{date=localDay(),today=localDay(),origin,start='08:00',end='16:00',duration=60,speed=50,buffer=15,nowMinute=null,supplyAlerts=[],openOffers=[],candidatePlantIds=null}={}){
   const from=minute(start),to=minute(end),visitDuration=integer(duration,15,480),velocity=integer(speed,10,120),reserve=integer(buffer,0,120),source=coordinates(origin);
   const errors=[],warnings=[],rows=[];
   if(dayKey(date)!==date||date<today)errors.push('Gültigen heutigen oder zukünftigen Tourentag wählen.');
@@ -102,7 +102,8 @@ export function routeProposal(plants,{date=localDay(),today=localDay(),origin,st
   fixed.sort((a,b)=>a.start-b.start);
   if(fixed.some((v,i)=>v.start<from||v.end>to||i&&v.start<fixed[i-1].end))errors.push('Fixtermine liegen außerhalb der Arbeitszeit oder überschneiden sich.');
   if(errors.length)return {errors,warnings,rows,airKm:0};
-  const candidates=plants.map(p=>({p,position:coordinates(p),...visitPriority(p,{today,asOf:date,supplyAlerts,openOffers})})).filter(c=>c.score>0&&!blocked.has(c.p.id)&&!c.rhythm.scheduled);
+  const eligibleIds=candidatePlantIds===null?null:new Set(candidatePlantIds);
+  const candidates=plants.filter(p=>eligibleIds===null||eligibleIds.has(p.id)).map(p=>({p,position:coordinates(p),...visitPriority(p,{today,asOf:date,supplyAlerts,openOffers})})).filter(c=>c.score>0&&!blocked.has(c.p.id)&&!c.rhythm.scheduled);
   const missing=candidates.filter(c=>!c.position).length;
   if(missing)warnings.push(missing+' fällige Anlage(n) ohne GPS nicht eingeplant.');
   let pool=candidates.filter(c=>c.position),position=source,time=from,total=0;

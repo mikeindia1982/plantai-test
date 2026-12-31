@@ -125,6 +125,8 @@ import {SUPPLY_DEFAULTS,normalizeSupply,calculateSupply,eligibleDeliveries,local
       reset.addEventListener('click',()=>{
         localStorage.setItem(FILTER_KEY,'all');
         select.value='all';
+        const region=document.querySelector('#plantStateFilter');
+        if(region){region.value='all';region.dispatchEvent(new Event('change',{bubbles:true}));}
         const input=document.querySelector('#plantListSearch');
         if(input){
           input.value='';
@@ -141,7 +143,8 @@ import {SUPPLY_DEFAULTS,normalizeSupply,calculateSupply,eligibleDeliveries,local
     const selected=localStorage.getItem(FILTER_KEY)||'all';
     const terms=plantSearchTerms(document.querySelector('#plantListSearch')?.value||'');
     const type=document.querySelector('[data-plant-type-filter][aria-pressed="true"]')?.dataset.plantTypeFilter||'all';
-    const filters={status:selected,type,terms};
+    const region=document.querySelector("#plantStateFilter")?.value||"all";
+    const filters={status:selected,type,terms,region};
     let count=0;
     document.querySelectorAll('.plant-card,[data-plant-row]').forEach(card=>{
       const row=card.hasAttribute('data-plant-row')?card.dataset:{customerStatus:card.dataset.customerStatus};
@@ -155,7 +158,7 @@ import {SUPPLY_DEFAULTS,normalizeSupply,calculateSupply,eligibleDeliveries,local
       if(counter.textContent!==text)counter.textContent=text;
     }
     const reset=document.querySelector('.plant-filter-reset');
-    if(reset)reset.hidden=selected==='all'&&!terms.length&&type==='all';
+    if(reset)reset.hidden=selected==='all'&&!terms.length&&type==='all'&&region==='all';
     document.querySelector('[data-commercial-filter]')?.classList.toggle('is-active',selected!=='all');
   }
 

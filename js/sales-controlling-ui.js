@@ -9,10 +9,12 @@ const date=v=>v?String(v).split('-').reverse().join('.'):'–';
 const option=(id,label,selected='')=>'<option value="'+esc(id)+'"'+(id===selected?' selected':'')+'>'+esc(label)+'</option>';
 const readOffers=()=>{try{const v=JSON.parse(localStorage.getItem('vta-sales-offers-v01')||'[]');if(!Array.isArray(v)||v.some(o=>!o||typeof o!=='object'||Array.isArray(o)))throw Error('Ungültiger Angebotsbestand');return v;}catch{return null;}};
 const input=(name,label,type='text',value='',attrs='')=>'<label class="field-label">'+esc(label)+'<input name="'+esc(name)+'" type="'+type+'" value="'+esc(value)+'" '+attrs+'></label>';
-export function renderSalesControlling(host,plants,profile){
+export function renderSalesControlling(host,plants,profile,{scopeLabel="",restrictToPlants=false}={}){
   if(localStorage.getItem('vta-workspace-mode-v01')==='demo'){host.innerHTML='<p class="form-note">Vertriebsdaten sind im Demo-Modus nicht verfügbar.</p>';return;}
-  const offers=readOffers();
-  if(!offers){host.innerHTML='<p role="alert">Angebotsbestand konnte nicht gelesen werden. Keine Auswertung möglich.</p>';return;}
+  const allOffers=readOffers();
+  if(!allOffers){host.innerHTML='<p role="alert">Angebotsbestand konnte nicht gelesen werden. Keine Auswertung möglich.</p>';return;}
+  const ids=new Set(plants.map(p=>p.id));
+  const offers=restrictToPlants?allOffers.filter(o=>ids.has(o.plantId)):allOffers;
   const employee=employeeKey(profile),range=weekRange();
   const contracts=plants.flatMap(p=>(p.salesContracts||[]).map(c=>({...c,plantId:p.id})));
   const employees=new Map(),products=new Map();
@@ -39,7 +41,7 @@ export function renderSalesControlling(host,plants,profile){
     const metric=(label,value)=>'<article><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></article>';
     const headings=['Datum','Anlage','Mitarbeiter','Produkt','Bestellmenge','Tankwagen','Nachweis'];
     const table=(headers,rows)=>'<div class="sales-report-table"><table><thead><tr>'+headers.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(cell=>'<td>'+esc(cell)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
-    out.innerHTML='<h2>Vertriebsbericht · '+esc(date(report.from))+' – '+esc(date(report.to))+'</h2><p class="form-note">Erstellt '+esc(new Date().toLocaleString('de-DE'))+' · '+esc(host.querySelector('[name="employeeId"]').selectedOptions[0]?.textContent||'')+' · '+esc(host.querySelector('[name="plantId"]').selectedOptions[0]?.textContent||'')+' · '+esc(host.querySelector('[name="productId"]').selectedOptions[0]?.textContent||'')+'</p>'+
+    out.innerHTML='<h2>Vertriebsbericht · '+esc(date(report.from))+' – '+esc(date(report.to))+'</h2><p class="form-note">Erstellt '+esc(new Date().toLocaleString('de-DE'))+(scopeLabel?' · '+esc(scopeLabel):'')+' · '+esc(host.querySelector('[name="employeeId"]').selectedOptions[0]?.textContent||'')+' · '+esc(host.querySelector('[name="plantId"]').selectedOptions[0]?.textContent||'')+' · '+esc(host.querySelector('[name="productId"]').selectedOptions[0]?.textContent||'')+'</p>'+
       '<div class="sales-offer-kpis">'+metric('Erstellte Kundenangebote',report.offerCount)+metric('Bestätigte Nettobestellmenge',kg(report.kg))+metric('Tankwagen netto',fmt(report.tankers,0))+metric('Bestellungen',report.orderCount)+'</div>'+
       '<p class="form-note">Angebote werden nach Angebotsnummer und Anlage dedupliziert. Bestellungen zählen nach tatsächlichem Bestelldatum; Stornierungen werden am Stornodatum abgezogen. Lieferungen zählen nicht erneut.</p>'+
       (report.cancellationCount?'<p>Stornierungen: '+report.cancellationCount+' · '+kg(report.cancelledKg)+' · '+fmt(report.cancelledTankers,0)+' Tankwagen</p>':'')+
