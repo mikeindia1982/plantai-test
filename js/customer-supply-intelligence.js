@@ -1,3 +1,4 @@
+import {plantSearchTerms,matchesPlantListFilter} from './plant-list.js';
 import {registerFieldEditor,hasFieldEdits,discardFieldEdits} from './field-edit-guard.js';
 import {SUPPLY_DEFAULTS,normalizeSupply,calculateSupply,eligibleDeliveries,localDay} from './supply-forecast-core.js';
 (() => {
@@ -104,9 +105,59 @@ import {SUPPLY_DEFAULTS,normalizeSupply,calculateSupply,eligibleDeliveries,local
   function augmentPlantList(){
     const toolbar=document.querySelector('.plant-list-controls');if(!toolbar)return;
     const cards=[...document.querySelectorAll('.plant-card,[data-plant-row]')];const store=readStore();for(const card of cards){const plantId=card.querySelector('[data-open-plant]')?.dataset.openPlant;if(!plantId)continue;const customer=plantData(store,plantId).customer;card.dataset.customerStatus=customer.status;let chip=card.querySelector('[data-customer-list-chip]');if(!chip){chip=document.createElement('span');chip.dataset.customerListChip=BUILD;(card.querySelector('.plant-card-head')||card.querySelector('td'))?.append(chip)}const meta=CUSTOMER_STATUS[customer.status]||CUSTOMER_STATUS.unclassified;const className=`customer-chip ${meta.tone}`;if(chip.className!==className)chip.className=className;if(chip.textContent!==meta.label)chip.textContent=meta.label}
-    if(!toolbar.querySelector('[data-commercial-filter]')){const label=document.createElement('label');label.className='commercial-filter';label.dataset.commercialFilter=BUILD;const selected=localStorage.getItem(FILTER_KEY)||'all';label.innerHTML=`<span class="sr-only">Kundenstatus</span><select aria-label="Kundenstatus filtern"><option value="all">Alle Status</option>${Object.entries(CUSTOMER_STATUS).map(([value,meta])=>`<option value="${value}" ${selected===value?'selected':''}>${esc(meta.label)}</option>`).join('')}</select>`;label.querySelector('select').addEventListener('change',event=>{localStorage.setItem(FILTER_KEY,event.target.value);applyPlantFilter()});toolbar.append(label);const reset=document.createElement('button');reset.type='button';reset.className='plant-filter-reset';reset.textContent='Filter zurücksetzen';reset.addEventListener('click',()=>{localStorage.setItem(FILTER_KEY,'all');label.querySelector('select').value='all';document.querySelector('#plantListSearch').value='';applyPlantFilter()});toolbar.append(reset)}applyPlantFilter();
+    if(!toolbar.querySelector('[data-commercial-filter]')){
+      const label=document.createElement('label');
+      label.className='commercial-filter';
+      label.dataset.commercialFilter=BUILD;
+      const selected=localStorage.getItem(FILTER_KEY)||'all';
+      label.innerHTML=`<span class="sr-only">Kundenstatus</span><select aria-label="Kundenstatus filtern"><option value="all">Alle Status</option>${Object.entries(CUSTOMER_STATUS).map(([value,meta])=>`<option value="${value}" ${selected===value?'selected':''}>${esc(meta.label)}</option>`).join('')}</select>`;
+      const select=label.querySelector('select');
+      select.addEventListener('change',event=>{
+        localStorage.setItem(FILTER_KEY,event.target.value);
+        applyPlantFilter();
+      });
+      toolbar.append(label);
+
+      const reset=document.createElement('button');
+      reset.type='button';
+      reset.className='plant-filter-reset';
+      reset.textContent='Filter zurücksetzen';
+      reset.addEventListener('click',()=>{
+        localStorage.setItem(FILTER_KEY,'all');
+        select.value='all';
+        const input=document.querySelector('#plantListSearch');
+        if(input){
+          input.value='';
+          input.dispatchEvent(new Event('input',{bubbles:true}));
+        }
+        document.querySelector('[data-plant-type-filter="all"]')?.click();
+        applyPlantFilter();
+      });
+      toolbar.append(reset);
+    }
+    applyPlantFilter();
   }
-  function applyPlantFilter(){const selected=localStorage.getItem(FILTER_KEY)||'all',query=document.querySelector('#plantListSearch')?.value.trim().toLowerCase()||'';let count=0;document.querySelectorAll('.plant-card,[data-plant-row]').forEach(card=>{const hidden=(selected!=='all'&&card.dataset.customerStatus!==selected)||(card.hasAttribute('data-plant-row')&&!card.dataset.search.includes(query));if(card.hidden!==hidden)card.hidden=hidden;if(!hidden)count++});const counter=document.querySelector('#plantListCount');if(counter){const text=`${count} ${count===1?'Anlage':'Anlagen'} angezeigt`;if(counter.textContent!==text)counter.textContent=text}const reset=document.querySelector('.plant-filter-reset');if(reset)reset.hidden=selected==='all'&&!query;document.querySelector('[data-commercial-filter]')?.classList.toggle('is-active',selected!=='all')}
+  function applyPlantFilter(){
+    const selected=localStorage.getItem(FILTER_KEY)||'all';
+    const terms=plantSearchTerms(document.querySelector('#plantListSearch')?.value||'');
+    const type=document.querySelector('[data-plant-type-filter][aria-pressed="true"]')?.dataset.plantTypeFilter||'all';
+    const filters={status:selected,type,terms};
+    let count=0;
+    document.querySelectorAll('.plant-card,[data-plant-row]').forEach(card=>{
+      const row=card.hasAttribute('data-plant-row')?card.dataset:{customerStatus:card.dataset.customerStatus};
+      const hidden=!matchesPlantListFilter(row,filters);
+      if(card.hidden!==hidden)card.hidden=hidden;
+      if(!hidden)count++;
+    });
+    const counter=document.querySelector('#plantListCount');
+    if(counter){
+      const text=`${count} ${count===1?'Anlage':'Anlagen'} angezeigt`;
+      if(counter.textContent!==text)counter.textContent=text;
+    }
+    const reset=document.querySelector('.plant-filter-reset');
+    if(reset)reset.hidden=selected==='all'&&!terms.length&&type==='all';
+    document.querySelector('[data-commercial-filter]')?.classList.toggle('is-active',selected!=='all');
+  }
 
   const opts=(values,selected)=>values.map(([key,label])=>'<option value="'+esc(key)+'"'+(selected===key?' selected':'')+'>'+esc(label)+'</option>').join('');
   const input=(key,label,value,type='text')=>'<label class="commercial-field">'+esc(label)+'<input name="'+esc(key)+'" type="'+type+'" '+(type==='text'?'inputmode="decimal" ':'')+'value="'+esc(value??'')+'"></label>';

@@ -1,10 +1,10 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r35-sx02-portfolio`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r36-sx02-filters`;
 const FILES=[
   "./",
   "./index.html",
   "./styles.css?v=0.12.1-r28-field-usability",
-  "./clean-edition.css?v=0.12.1-r35-sx02-portfolio",
+  "./clean-edition.css?v=0.12.1-r36-sx02-filters",
   "./images/vta-logo.png",
   "./images/products/chemical/lab-bottle-base.png",
   "./document-fixes.css?v=0.11.0-alpha.23",
@@ -39,8 +39,9 @@ const FILES=[
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/navigation-enhancements.js?v=0.12.1-r30-complete-ux",
-  "./js/app.js?v=0.12.1-r35-sx02-portfolio",
+  "./js/app.js?v=0.12.1-r36-sx02-filters",
   "./js/plant-record.js?v=0.12.1-r4",
+  "./js/plant-list.js",
   "./js/knowledge-entry.js?v=0.11.0-alpha.77-knowledge1",
   "./js/components/knowledge-base.js",
   "./js/repositories/knowledge-repository.js",
@@ -63,7 +64,7 @@ const FILES=[
   "./js/field-planning-ui.js",
   "./js/sales-controlling-ui.js?v=0.12.1-r30-complete-ux",
   "./js/field-sales-dashboard.js?v=0.12.1-r26-sales-controlling",
-  "./js/customer-supply-intelligence.js?v=0.12.1-r30-complete-ux",
+  "./js/customer-supply-intelligence.js?v=0.12.1-r36-sx02-filters",
   "./js/supply-forecast-core.js",
   "./js/field-edit-guard.js",
   "./js/customer-supply-ui-guard.js?v=0.11.0-alpha.56",

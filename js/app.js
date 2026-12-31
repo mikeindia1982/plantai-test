@@ -17,6 +17,7 @@ import {backupReviewMarkup,mountBackupReview} from "./components/backup-review.j
 import {renderProductImage,isChemicalProduct} from "./components/product-image.js";
 import {defaultFlowSchema,normalizeFlowSchema} from "./process/flow-schema.js";
 import {renderPlantRecordSections} from "./plant-record.js?v=0.12.1-r4";
+import {plantListType,plantSearchText} from "./plant-list.js";
 import * as requestModule from "./product-requests.js?v=0.12.1-r25-offer-requests";
 import {renderTenderRadarPage,getTenderUnreadCount} from "./tenders/tender-radar-ui.js";
 import {tenderScanService} from "./tenders/services/tender-scan-service.js";
@@ -1949,6 +1950,8 @@ async function renderPlantsMap(){
   }finally{mapButton.disabled=false}
 }
 let plantListAbort;
+const plantListState={query:"",type:"all",sortKey:"",sortDirection:1};
+
 function renderPlants(){
   plantListAbort?.abort();
   plantListAbort=new AbortController();
@@ -1957,40 +1960,70 @@ function renderPlants(){
   appView.innerHTML=`<section class="page-header sx-portfolio-header">
     <div class="sx-portfolio-title"><p class="eyebrow">Kundenportfolio</p><h1>Anlagen</h1><p class="subtitle">Kunden finden und Anlagenakten öffnen.</p></div>
     <button class="button primary" id="createPlantTop">+ Neue Anlage</button>
-    <div class="sx-portfolio-metrics" aria-label="Anlagenbestand">${[["Anlagen gesamt",portfolioCounts.total],["Kommunal",portfolioCounts.municipal],["Industriell",portfolioCounts.industrial],["Mischanlagen",portfolioCounts.mixed],["Sonstige / offen",portfolioOther]].map(([label,count])=>`<div><strong>${count}</strong><span>${label}</span></div>`).join("")}</div></section>
-  <div class="plants-view-toolbar"><div class="plant-list-controls"><label class="plant-list-search"><span class="sr-only">Anlage oder Betreiber suchen</span><input id="plantListSearch" type="search" placeholder="Anlage oder Betreiber suchen …"></label>${plants.length?`<label class="plant-mobile-sort"><span class="sr-only">Sortieren nach</span><select id="plantMobileSort"><option value="">Sortieren</option>${[["name","Anlage"],["operator","Betreiber"],["capacity","Ausbaugröße"],["visit","Letzter Besuch"]].map(([key,label])=>`<option value="${key}:asc">${label} aufsteigend</option><option value="${key}:desc">${label} absteigend</option>`).join("")}</select></label>`:""}</div>
+    <div class="sx-portfolio-metrics" role="group" aria-label="Anlagenbestand nach Typ filtern">${[["all","Anlagen gesamt",portfolioCounts.total],["municipal","Kommunal",portfolioCounts.municipal],["industrial","Industriell",portfolioCounts.industrial],["mixed","Mischanlagen",portfolioCounts.mixed],["other","Sonstige / offen",portfolioOther]].map(([type,label,count])=>`<button type="button" data-plant-type-filter="${type}" aria-pressed="${plantListState.type===type}"><strong>${count}</strong><span>${label}</span></button>`).join("")}</div></section>
+  <div class="plants-view-toolbar"><div class="plant-list-controls"><label class="plant-list-search"><span class="sr-only">Anlagen, Betreiber und Standort suchen</span><input id="plantListSearch" type="search" placeholder="Anlage, Betreiber, PLZ, Kundennummer …" value="${esc(plantListState.query)}"></label>${plants.length?`<label class="plant-mobile-sort"><span class="sr-only">Sortieren nach</span><select id="plantMobileSort"><option value="">Sortieren</option>${[["name","Anlage"],["operator","Betreiber"],["capacity","Ausbaugröße"],["visit","Letzter Besuch"]].map(([key,label])=>`<option value="${key}:asc">${label} aufsteigend</option><option value="${key}:desc">${label} absteigend</option>`).join("")}</select></label>`:""}</div>
     <div class="plants-view-toggle"><button type="button" id="plantsListViewButton" class="active" aria-pressed="true"><svg aria-hidden="true"><use href="#icon-list"/></svg> Liste</button><button type="button" id="plantsMapViewButton" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-map"/></svg> Karte</button></div></div>
   <div class="plant-grid">${plants.length?`
   <div class="plant-table-wrap"><table class="plant-table"><thead><tr><th scope="col" aria-sort="none"><button type="button" data-plant-sort="name">Anlage</button></th><th scope="col" aria-sort="none"><button type="button" data-plant-sort="operator">Betreiber</button></th><th scope="col" aria-sort="none"><button type="button" data-plant-sort="capacity">Ausbaugröße (EW)</button></th><th scope="col" aria-sort="none"><button type="button" data-plant-sort="visit">Letzter Besuch</button></th><th scope="col">Aktionen</th></tr></thead><tbody>${plants.map(p=>{
     const lastVisit=(p.visits||[]).filter(v=>v.start&&v.status!=="cancelled"&&new Date(v.start).getTime()<=Date.now()).sort((a,b)=>String(b.start).localeCompare(String(a.start)))[0];
-    return `<tr data-plant-row tabindex="0" aria-label="Anlage ${esc(p.master.name||"Unbenannte Anlage")} öffnen" data-sort-name="${esc(p.master.name||"")}" data-sort-operator="${esc(p.operator.name||"")}" data-sort-capacity="${esc(p.master.capacityPE||"")}" data-sort-visit="${esc(lastVisit?.start||"")}" data-search="${esc([p.master.name,p.operator.name,p.address.city,p.address.postalCode].join(" ").toLowerCase())}">
+    const type=plantListType(p.master.type);
+    const searchText=plantSearchText(p);
+    return `<tr data-plant-row data-plant-type="${type}" tabindex="0" aria-label="Anlage ${esc(p.master.name||"Unbenannte Anlage")} öffnen" data-sort-name="${esc(p.master.name||"")}" data-sort-operator="${esc(p.operator.name||"")}" data-sort-capacity="${esc(p.master.capacityPE||"")}" data-sort-visit="${esc(lastVisit?.start||"")}" data-search="${esc(searchText)}">
       <td data-label="Anlage"><button class="plant-name" type="button" data-open-plant="${esc(p.id)}"><strong>${esc(p.master.name||"Unbenannte Anlage")}</strong><small>${esc([p.address.postalCode,p.address.city].filter(Boolean).join(" ")||"Adresse nicht hinterlegt")}${p.master.type?` · ${esc(({municipal:"Kommunal",industrial:"Industriell",mixed:"Kommunal mit Industrieanteil"})[p.master.type]||p.master.type)}`:""}${p.id===BUILT_IN_DEMO_PLANT_ID?" · Testanlage":""}${p.id===activePlantId?" · Aktiv":""}</small></button></td>
       <td data-label="Betreiber">${esc(p.operator.name||"–")}</td><td data-label="Ausbaugröße">${p.master.capacityPE?`${fmtInteger(p.master.capacityPE)} EW`:"–"}</td>
       <td data-label="Letzter Besuch">${lastVisit?formatShortDate(lastVisit.start):"–"}</td>
       <td data-label="Aktionen"><details class="plant-actions"><summary aria-label="Aktionen für ${esc(p.master.name||"Unbenannte Anlage")}">⋯</summary><div class="plant-actions-menu"><button type="button" data-open-plant="${esc(p.id)}">Öffnen</button><button type="button" data-edit-plant="${esc(p.id)}">Bearbeiten</button><button type="button" class="danger-link" data-delete-plant="${esc(p.id)}">Löschen</button></div></details></td>
     </tr>`;
   }).join("")}</tbody></table><p id="plantListCount" class="plant-list-count" aria-live="polite">${plants.length} Anlagen</p></div>`:`<div class="empty-panel"><h2>Noch keine Anlage angelegt</h2><p>Lege die erste Anlagenakte mit Stammdaten, Betreiber und Ansprechpartner an.</p></div>`}</div>
-  <section id="plantsMapPanel" class="plants-map-panel hidden"><div id="plantsMapStatus" class="plants-map-status"></div><div id="plantsMap" class="plants-map" role="region" aria-label="Kartenübersicht der Anlagen"></div></section>`;
+  <section id="plantsMapPanel" class="plants-map-panel hidden"><p class="plant-map-scope">Karte: gesamter Anlagenbestand. Filter gelten für die Liste.</p><div id="plantsMapStatus" class="plants-map-status"></div><div id="plantsMap" class="plants-map" role="region" aria-label="Kartenübersicht der Anlagen"></div></section>`;
   $("#plantsListViewButton").onclick=showPlantsListView;
   $("#plantsMapViewButton").onclick=()=>{$(".plant-grid").classList.add("hidden");$(".plant-list-controls").hidden=true;$("#plantsMapPanel").classList.remove("hidden");$("#plantsMapViewButton").classList.add("active");$("#plantsMapViewButton").setAttribute("aria-pressed","true");$("#plantsListViewButton").classList.remove("active");$("#plantsListViewButton").setAttribute("aria-pressed","false");renderPlantsMap()};
   $("#createPlantTop").onclick=()=>showPlantForm();
-  $("#plantListSearch").addEventListener("input",()=>window.AbwasserCommercialIntelligence?.applyPlantFilter());
-  let sortKey="",sortDirection=1;
-  $$("[data-plant-sort]").forEach(button=>button.onclick=()=>{
-    const key=button.dataset.plantSort;
-    sortDirection=sortKey===key?-sortDirection:1;sortKey=key;
-    const body=appView.querySelector(".plant-table tbody");
-    const rows=[...body.rows];
-    rows.sort((a,b)=>{
-      const left=a.dataset[`sort${key[0].toUpperCase()+key.slice(1)}`],right=b.dataset[`sort${key[0].toUpperCase()+key.slice(1)}`];
-      if(!left||!right)return left? -1:right?1:0;
-      return sortDirection*(key==="capacity"?(Number(left)-Number(right)):left.localeCompare(right,"de",{numeric:true,sensitivity:"base"}));
-    });
-    body.append(...rows);
-    appView.querySelectorAll(".plant-table th[aria-sort]").forEach(th=>th.setAttribute("aria-sort","none"));
-    button.closest("th").setAttribute("aria-sort",sortDirection===1?"ascending":"descending");
+  $("#plantListSearch").addEventListener("input",event=>{
+    plantListState.query=event.currentTarget.value;
+    window.AbwasserCommercialIntelligence?.applyPlantFilter();
   });
-  $("#plantMobileSort")?.addEventListener("change",event=>{const [key,direction]=event.currentTarget.value.split(":");if(key){sortKey="";const button=appView.querySelector(`[data-plant-sort="${key}"]`);button.click();if(direction==="desc")button.click()}});
+  const typeButtons=appView.querySelectorAll("[data-plant-type-filter]");
+  typeButtons.forEach(button=>button.onclick=()=>{
+    plantListState.type=button.dataset.plantTypeFilter;
+    typeButtons.forEach(item=>item.setAttribute("aria-pressed",String(item===button)));
+    showPlantsListView();
+    window.AbwasserCommercialIntelligence?.applyPlantFilter();
+  });
+
+  const body=appView.querySelector(".plant-table tbody");
+  const originalRows=body?[...body.rows]:[];
+  const mobileSort=$("#plantMobileSort");
+  const sortButtons=appView.querySelectorAll("[data-plant-sort]");
+  const applySort=()=>{
+    if(!body)return;
+    const {sortKey:key,sortDirection:direction}=plantListState;
+    const rows=[...originalRows];
+    if(key){
+      const field=`sort${key[0].toUpperCase()+key.slice(1)}`;
+      rows.sort((a,b)=>{
+        const left=a.dataset[field],right=b.dataset[field];
+        if(!left||!right)return left?-1:right?1:0;
+        return direction*(key==="capacity"?(Number(left)-Number(right)):left.localeCompare(right,"de",{numeric:true,sensitivity:"base"}));
+      });
+    }
+    body.append(...rows);
+    sortButtons.forEach(button=>button.closest("th").setAttribute("aria-sort",button.dataset.plantSort===key?(direction===1?"ascending":"descending"):"none"));
+    mobileSort.value=key?`${key}:${direction===1?"asc":"desc"}`:"";
+  };
+  sortButtons.forEach(button=>button.onclick=()=>{
+    const key=button.dataset.plantSort;
+    plantListState.sortDirection=plantListState.sortKey===key?-plantListState.sortDirection:1;
+    plantListState.sortKey=key;
+    applySort();
+  });
+  mobileSort?.addEventListener("change",event=>{
+    const [key,direction]=event.currentTarget.value.split(":");
+    plantListState.sortKey=key;
+    plantListState.sortDirection=direction==="desc"?-1:1;
+    applySort();
+  });
+  if(plantListState.sortKey)applySort();
   appView.addEventListener("click",event=>{appView.querySelectorAll(".plant-actions[open]").forEach(menu=>{if(!menu.contains(event.target))menu.open=false})},{signal:plantListAbort.signal});
   appView.addEventListener("keydown",event=>{if(event.key==="Escape"){const menu=event.target.closest(".plant-actions[open]");if(menu){menu.open=false;menu.querySelector("summary").focus()}}},{signal:plantListAbort.signal});
   appView.querySelectorAll("[data-plant-row]").forEach(row=>{

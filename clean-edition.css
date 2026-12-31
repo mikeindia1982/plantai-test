@@ -660,7 +660,7 @@ body .commercial-supply-metrics div { padding: var(--space-1) 0; border-radius: 
 @media(max-width:600px){#dashboard .r30-hero-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:6px}#dashboard .r30-hero-metrics .today-kpi-card{padding:8px 6px;overflow-wrap:anywhere}#dashboard .r30-hero-metrics .today-kpi-card span{font-size:.68rem}#dashboard .r30-hero-next{overflow-wrap:anywhere}#dashboard .r30-sales-heading{flex-wrap:wrap}}
 @media print{#dashboard .r30-home-hero .today-kpi-card{background:#fff;color:#123047}#dashboard .r30-home-hero .today-kpi-card :is(strong,span,small){color:#123047}}
 
-/* SX-02.1 — customer portfolio: scoped, contrast-safe, no new data source. */
+/* Customer portfolio */
 #appView .sx-portfolio-header,.sx-portfolio-header.page-header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;padding:22px 24px;margin:0 0 16px;border:1px solid #244c65;border-radius:16px;background-color:#123047;color:#fff}
 .sx-portfolio-header .eyebrow{margin:0 0 5px;color:#b9ddeb;font-size:.72rem;letter-spacing:.08em;font-weight:700}
 .sx-portfolio-header h1{margin:0;color:#fff;font-size:clamp(25px,3vw,34px);line-height:1.15;letter-spacing:-.03em}
@@ -669,7 +669,11 @@ body .commercial-supply-metrics div { padding: var(--space-1) 0; border-radius: 
 .sx-portfolio-header #createPlantTop:hover{background:#e8f3f9}
 .sx-portfolio-header #createPlantTop:focus-visible{outline:2px solid #fff!important;outline-offset:3px}
 .sx-portfolio-metrics{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
-.sx-portfolio-metrics>div{display:grid;gap:4px;min-width:0;padding:10px 12px;border:1px solid #416176;border-radius:10px;background-color:#1a3b52}
+.sx-portfolio-metrics>button{display:grid;gap:4px;min-width:0;padding:10px 12px;border:1px solid #416176;border-radius:10px;background-color:#1a3b52;text-align:left;cursor:pointer;min-height:44px}
+.sx-portfolio-metrics>button:hover{background:#244d65}
+.sx-portfolio-metrics>button[aria-pressed="true"]{background:#005e87;border-color:#9cdaef;box-shadow:inset 0 0 0 1px #9cdaef}
+.sx-portfolio-metrics>button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.plant-map-scope{margin:0 0 8px;color:var(--muted);font-size:.85rem}
 .sx-portfolio-metrics strong{color:#fff;font-size:1.5rem;line-height:1.1;font-variant-numeric:tabular-nums}
 .sx-portfolio-metrics span{color:#d9eaf4;font-size:.75rem;overflow-wrap:anywhere}
 .sx-portfolio-header~.plants-view-toolbar{padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);align-items:center}
@@ -685,15 +689,16 @@ body .commercial-supply-metrics div { padding: var(--space-1) 0; border-radius: 
 .sx-portfolio-header~.plant-grid .plant-name small{font-size:.78rem}
 .sx-portfolio-header~.plant-grid .plant-table .customer-chip[data-customer-list-chip]{padding:3px 8px;border:1px solid #dbe4eb;border-radius:20px;background:#f4f8fa;color:#35566a;font-size:.72rem}
 @media(max-width:700px){
-.sx-portfolio-header.page-header{grid-template-columns:minmax(0,1fr);padding:16px;gap:12px}
+#appView .sx-portfolio-header,.sx-portfolio-header.page-header{grid-template-columns:minmax(0,1fr);padding:16px;gap:12px}
 .sx-portfolio-header #createPlantTop{justify-self:start}
 .sx-portfolio-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-.sx-portfolio-metrics>div:first-child{grid-column:1/-1}
+.sx-portfolio-metrics>button:first-child{grid-column:1/-1}
 .sx-portfolio-header~.plants-view-toolbar{align-items:stretch}
+.sx-portfolio-header~.plants-view-toolbar .plant-list-search{flex-basis:100%}
 .sx-portfolio-header~.plant-grid .plant-table-wrap{border:0;background:transparent}
 .sx-portfolio-header~.plant-grid .plant-table tr[data-plant-row]{margin:0 0 9px;padding:12px 48px 12px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .sx-portfolio-header~.plant-grid .plant-table td{padding:4px 0}
 .sx-portfolio-header~.plant-grid .plant-table td:last-child{right:4px}
 .sx-portfolio-header~.plant-grid .plant-list-count{border:0;padding:8px 0}
 }
-@media print{.sx-portfolio-header.page-header,.sx-portfolio-metrics>div{background-color:#fff;color:#123047}.sx-portfolio-header :is(h1,p,strong,span){color:#123047}}
+@media print{.sx-portfolio-header.page-header,.sx-portfolio-metrics>button{background-color:#fff;color:#123047}.sx-portfolio-header :is(h1,p,strong,span){color:#123047}}

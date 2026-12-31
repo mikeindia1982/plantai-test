@@ -48,7 +48,7 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     for(const size of [1,100,500,1000]){
       await evaluate(`(()=>{
         const base=JSON.parse(${JSON.stringify(originalDashboardData.plants)})[0];
-        const plants=Array.from({length:${size}},(_,i)=>i?{id:'overview-test-'+i,master:{name:'Testanlage '+String(i).padStart(4,'0'),capacityPE:String(i*100)},operator:{name:'Betreiber '+i},address:{city:'Teststadt'},visits:[]}:base);
+        const plants=Array.from({length:${size}},(_,i)=>i?{id:'overview-test-'+i,master:{name:'Testanlage '+String(i).padStart(4,'0'),internalNumber:'ANL-'+i,type:['municipal','industrial','mixed','other'][i%4],capacityPE:String(i*100)},operator:{name:'Betreiber '+i,customerNumber:'KD-'+i},address:{city:'Teststadt',state:'Brandenburg'},visits:[]}:base);
         localStorage.setItem('abwasser-plants-v07',JSON.stringify(plants));
         localStorage.setItem('abwasser-customer-status-filter-v01','all');
         localStorage.setItem('abwasser-commercial-intelligence-v01',JSON.stringify({plants:{'overview-test-1':{customer:{status:'existing'}}}}));
@@ -58,12 +58,37 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
       assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]').length`),size,`${size} plants`);
       if(size!==100)continue;
       await evaluate(`(()=>{const input=document.querySelector('#plantListSearch');input.value='Betreiber 1';input.dispatchEvent(new Event('input',{bubbles:true}))})()`);await sleep(100);
-      assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]:not([hidden])').length`),11);
+      assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]:not([hidden])').length`),19);
       await evaluate(`(()=>{const select=document.querySelector('[data-commercial-filter] select');select.value='existing';select.dispatchEvent(new Event('change',{bubbles:true}))})()`);await sleep(100);
       assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]:not([hidden])').length`),1);
       assert.equal(await evaluate(`document.querySelector('[data-plant-row]:not([hidden]) [data-open-plant]').dataset.openPlant`),'overview-test-1');
       await evaluate(`document.querySelector('.plant-filter-reset').click()`);await sleep(100);
       assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]:not([hidden])').length`),100);
+      for(const type of ['municipal','industrial','mixed','other']){
+        await evaluate(`document.querySelector('[data-plant-type-filter="${type}"]').click()`);
+        assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]:not([hidden])').length`),25,type);
+        assert.equal(await evaluate(`document.querySelectorAll('[data-plant-type-filter][aria-pressed="true"]').length`),1);
+      }
+      await evaluate(`document.querySelector('[data-plant-type-filter="industrial"]').click()`);
+      await evaluate(`(()=>{const input=document.querySelector('#plantListSearch');input.value='  BRANDENBURG   KD-1   teststadt ';input.dispatchEvent(new Event('input',{bubbles:true}))})()`);
+      await evaluate(`(()=>{const select=document.querySelector('[data-commercial-filter] select');select.value='existing';select.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+      assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]:not([hidden])').length`),1);
+      assert.equal(await evaluate(`document.querySelector('[data-plant-row]:not([hidden]) [data-open-plant]').dataset.openPlant`),'overview-test-1');
+      await evaluate(`document.querySelector('[data-plant-sort="capacity"]').click();document.querySelector('[data-plant-sort="capacity"]').click()`);
+      await evaluate(`document.querySelector('[data-plant-row]:not([hidden]) [data-open-plant]').click()`);await sleep(150);
+      await evaluate(`document.querySelector('[data-primary-view="plants"]').click()`);await sleep(300);
+      assert.equal(await evaluate(`document.querySelector('#plantListSearch').value`),'  BRANDENBURG   KD-1   teststadt ');
+      assert.equal(await evaluate(`document.querySelector('[data-plant-type-filter][aria-pressed="true"]').dataset.plantTypeFilter`),'industrial');
+      assert.equal(await evaluate(`document.querySelector('[data-commercial-filter] select').value`),'existing');
+      assert.equal(await evaluate(`document.querySelector('#plantMobileSort').value`),'capacity:desc');
+      assert.equal(await evaluate(`document.querySelector('[data-plant-sort="capacity"]').closest('th').getAttribute('aria-sort')`),'descending');
+      assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]:not([hidden])').length`),1);
+      await evaluate(`document.querySelector('.plant-filter-reset').click()`);
+      assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]:not([hidden])').length`),100);
+      assert.equal(await evaluate(`document.querySelector('[data-plant-type-filter][aria-pressed="true"]').dataset.plantTypeFilter`),'all');
+      assert.equal(await evaluate(`document.querySelector('#plantListSearch').value`),'');
+      await evaluate(`(()=>{const select=document.querySelector('#plantMobileSort');select.value='';select.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+      assert.equal(await evaluate(`document.querySelector('[data-plant-sort="capacity"]').closest('th').getAttribute('aria-sort')`),'none');
       await evaluate(`(()=>{const input=document.querySelector('#plantListSearch');input.value='nicht vorhanden xyz';input.dispatchEvent(new Event('input',{bubbles:true}))})()`);await sleep(100);
       assert.equal(await evaluate(`document.querySelectorAll('[data-plant-row]:not([hidden])').length`),0);
       assert.match(await evaluate(`document.querySelector('#plantListCount').textContent`),/^0 Anlagen/);
@@ -76,7 +101,7 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
       await evaluate(`document.querySelector('[data-plant-sort="name"]').click()`);await sleep(100);
       assert.equal(await evaluate(`document.querySelector('[data-plant-sort="name"]').closest('th').getAttribute('aria-sort')`),'ascending');
       assert.equal(await evaluate(`(()=>{const names=Array.from(document.querySelectorAll('[data-plant-row]'),row=>row.dataset.sortName);return names.every((name,i)=>!i||names[i-1].localeCompare(name,'de',{numeric:true,sensitivity:'base'})<=0)})()`),true);
-      for(const [width,height] of [[1365,800],[768,1024],[390,844]]){
+      for(const [width,height] of [[1365,800],[768,1024],[390,844],[320,740]]){
         await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});await sleep(100);
         assert.equal(await evaluate(`document.documentElement.scrollWidth>innerWidth`),false,`${width}px overflow`);
       }
