@@ -341,7 +341,7 @@
     if(document.querySelector('[data-knowledge-view="knowledge"].active'))return'more';
     if(view==='dashboard')return'today';
     if(view==='global-tasks-global')return'tasks';
-    if(view==='global-appointments')return'visit';
+    if(['global-appointments','global-appointment-editor'].includes(view))return'visit';
     if(['plants','plantForm','plantDashboard','limits','traffic'].includes(view))return'plants';
     if(view.startsWith('global-')||['calculators','profile','profileForm','product-editor','product-detail','product-import'].includes(view))return'more';
     if(document.querySelector('#applicationView:not(.hidden) .plant-shell-header'))return'plants';

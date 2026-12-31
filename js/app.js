@@ -1206,7 +1206,7 @@ function updatePrimaryNavigation(){
   });
   $$('[data-global-view]').forEach(button=>{
     const target=button.dataset.globalView;
-    const active=(target==="today"&&state.view==="dashboard")||state.view===`global-${target}`;
+    const active=(target==="today"&&state.view==="dashboard")||state.view===`global-${target}`||(target==="appointments"&&state.view==="global-appointment-editor");
     button.classList.toggle("active",active);
   });
   refreshGlobalNavigationBadges();
@@ -1250,7 +1250,7 @@ function setView(view){
   state.view=view;
   $(".app-layout").classList.toggle("plant-record-view",view==="plantDashboard");
   $(".app-layout").classList.toggle("plant-edit-view",view==="plantForm");
-  $(".app-layout").classList.toggle("calendar-view",view==="global-appointments");
+  $(".app-layout").classList.toggle("calendar-view",["global-appointments","global-appointment-editor"].includes(view));
   $("#dashboard").classList.toggle("hidden",view!=="dashboard");
   $("#calculatorView").classList.toggle("hidden",view!=="calculators");
   const moduleFocus=view==="calculators"&&["frachtbilanz","biologie"].includes(state.selected);
@@ -1318,6 +1318,7 @@ function restoreNavigationFromHistory(nav){
       if(nav.category)return showCategory(nav.category);
       return state.query?showSearchResults():showAllCalculators();
     }
+    if(nav.view==="global-appointment-editor")return showGlobalPage("appointments");
     if(nav.view.startsWith("global-"))return showGlobalPage(nav.view.slice(7));
     if(nav.view==="plants")return showApplication("plants");
     if(nav.view==="plantForm")return showPlantForm();
@@ -3584,22 +3585,31 @@ function showVisitForm(visitId=null,prefill=null){
     const hours=Math.floor(minutes/60),rest=minutes%60;
     return hours?`${hours} Std.${rest?` ${rest} Min.`:""}`:`${rest} Min.`;
   };
-  setView("plantDashboard");setBreadcrumb(fromCalendar?"Termine":`Anlagen › ${plant.master.name||"Unbenannte Anlage"} › Terminplanung`);
-  appView.innerHTML=`<form id="visitForm" class="record-form">
-    <section class="page-header"><div><p class="eyebrow">Terminplanung</p><h1>${existing?"Termin bearbeiten":"Neuen Termin anlegen"}</h1>
-    <p class="subtitle">${esc(plant.master.name||"Unbenannte Anlage")}</p></div></section>
-    <section class="form-section"><div class="form-grid">
+  setView(fromCalendar?"global-appointment-editor":"plantDashboard");setBreadcrumb(fromCalendar?"Termine":`Anlagen › ${plant.master.name||"Unbenannte Anlage"} › Terminplanung`);
+  appView.innerHTML=`<form id="visitForm" class="record-form appointment-editor">
+    <h1 class="appointment-editor-title">${existing?"Termin bearbeiten":"Neuer Termin"}</h1>
+    <div class="appointment-plant-context"><strong>${esc(plant.master.name||"Unbenannte Anlage")}</strong>${plant.operator?.name?`<small>${esc(plant.operator.name)}</small>`:""}</div>
+    <section class="form-section appointment-editor-main" aria-label="Terminplanung">
       ${selectField("appointmentType","Terminart",visit.appointmentType||"visit",[
         ["visit","Vor-Ort-Besuch"],["call","Anruf"],["scheduling","Terminvereinbarung"],["email","E-Mail"],["followup","Nachfassen"],["other","Sonstiger Termin"]
       ])}
-      ${field("title","Termintitel",visit.title)}
-      ${selectField("status","Status",visit.status,[["planned","Geplant"],["done","Erledigt"],["cancelled","Abgesagt"]])}
       <div class="appointment-time-fields span-2">
         <label class="field-label">Datum<input type="date" name="appointmentDate" value="${esc(timing.date)}" required></label>
         <label class="field-label">Startzeit<input type="time" name="appointmentTime" value="${esc(timing.time)}" required></label>
-        <label class="field-label">Geplante Dauer<select name="durationMinutes" required>${durations.map(minutes=>`<option value="${minutes}" ${minutes===timing.duration?"selected":""}>${esc(durationLabel(minutes))}</option>`).join("")}</select></label>
+        <label class="field-label">Dauer<select name="durationMinutes" required>${durations.map(minutes=>`<option value="${minutes}" ${minutes===timing.duration?"selected":""}>${esc(durationLabel(minutes))}</option>`).join("")}</select></label>
         <output id="appointmentEndPreview" class="appointment-end-preview" aria-live="polite"></output>
       </div>
+      <label class="field-label">Ansprechpartner<select name="contact">
+        <option value="">Kein Ansprechpartner</option>
+        ${(plant.contacts||[]).map(c=>`<option value="${esc(c.name)}" ${visit.contact===c.name?"selected":""}>${esc(c.name)}${c.role?` – ${esc(c.role)}`:""}</option>`).join("")}
+      </select></label>
+    </section>
+    ${existing?"":'<input type="hidden" name="status" value="planned">'}
+    <details class="form-section appointment-editor-details">
+      <summary>Weitere Termindetails</summary>
+      <div class="form-grid appointment-detail-fields">
+        ${field("title","Termintitel",visit.title)}
+        ${existing?selectField("status","Status",visit.status,[["planned","Geplant"],["done","Erledigt"],["cancelled","Abgesagt"]]):""}
       <div class="form-grid span-2" data-visit-only-fields>
         ${selectField("visitType","Besuchsart",visit.visitType,[
           ["process-optimization","Prozessoptimierung"],["product-trial","Produktversuch"],["inventory","Bestandsaufnahme / Rundgang"],["follow-up","Nachkontrolle"],["technical-service","Technischer Service"],["consulting","Beratung"],["other","Sonstiger Termin"]
@@ -3609,15 +3619,14 @@ function showVisitForm(visitId=null,prefill=null){
         ])}
       </div>
       ${field("purpose","Anlass / Zweck",visit.purpose)}
-      <label class="field-label">Ansprechpartner<select name="contact">
-        <option value="">Kein Ansprechpartner</option>
-        ${(plant.contacts||[]).map(c=>`<option value="${esc(c.name)}" ${visit.contact===c.name?"selected":""}>${esc(c.name)}${c.role?` – ${esc(c.role)}`:""}</option>`).join("")}
-      </select></label>
       <label class="field-label span-2">Ziel des Besuchs<textarea name="objective">${esc(visit.objective||"")}</textarea></label>
       <label class="field-label span-2">Vorabinformationen / Notizen<textarea name="notes">${esc(visit.notes||"")}</textarea></label>
-    </div></section>
-    <div id="appointmentConflict" class="appointment-conflict" role="status" hidden></div><div class="sticky-form-actions"><button type="button" class="button secondary" id="cancelVisit">Abbrechen</button><button type="submit" class="button primary">Termin speichern</button></div>
+      </div>
+    </details>
+    <div id="appointmentConflict" class="appointment-conflict" role="status" hidden></div>
+    <div class="sticky-form-actions appointment-editor-actions"><button type="button" class="button secondary" id="cancelVisit">Abbrechen</button><button type="submit" class="button primary">Termin speichern</button></div>
   </form>`;
+  window.scrollTo(0,0);
   const toggleVisitOnlyFields=()=>{
     const isVisit=$("[name=appointmentType]").value==="visit";
     $("[data-visit-only-fields]").classList.toggle("hidden",!isVisit);

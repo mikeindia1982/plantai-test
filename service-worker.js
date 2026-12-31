@@ -1,10 +1,10 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r39-ux2-calendar`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r39-ux3-calendar`;
 const FILES=[
   "./",
   "./index.html",
   "./styles.css?v=0.12.1-r28-field-usability",
-  "./clean-edition.css?v=0.12.1-r39-ux2-calendar",
+  "./clean-edition.css?v=0.12.1-r39-ux3-calendar",
   "./images/vta-logo.png",
   "./images/products/chemical/lab-bottle-base.png",
   "./document-fixes.css?v=0.11.0-alpha.23",
@@ -38,8 +38,8 @@ const FILES=[
   "./js/demo-i18n.js?v=0.11.0-alpha.82-demo-i18n1",
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
-  "./js/navigation-enhancements.js?v=0.12.1-r30-complete-ux",
-  "./js/app.js?v=0.12.1-r39-ux2-calendar",
+  "./js/navigation-enhancements.js?v=0.12.1-r39-ux3-calendar",
+  "./js/app.js?v=0.12.1-r39-ux3-calendar",
   "./js/calendar-core.js?v=0.12.1-r39-ux2-calendar",
   "./js/plant-record.js?v=0.12.1-r38-sx03-record",
   "./js/plant-list.js",

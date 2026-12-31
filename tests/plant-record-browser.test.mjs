@@ -554,7 +554,19 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
       assert.equal(await evaluate(`document.querySelector('#visitForm').querySelectorAll('input[type="datetime-local"]').length`),0);
     };
     await newCalendarAppointment();
-    await evaluate(`(()=>{const f=document.querySelector('#visitForm');f.elements.namedItem('title').value='R39 Kalenderprobe';f.elements.namedItem('durationMinutes').value='45';f.elements.namedItem('durationMinutes').dispatchEvent(new Event('change',{bubbles:true}))})()`);await sleep(200);
+    await sleep(100);
+    assert.equal(await evaluate(`document.querySelector('[data-vta-bottom="visit"]').getAttribute('aria-current')`),'page');
+    assert.equal(await evaluate(`document.querySelector('#visitForm .appointment-editor-details').open`),false);
+    assert.equal(await evaluate(`document.querySelector('#visitForm [name="status"]').type`),'hidden');
+    for(const width of [320,390,440,768,1365]){
+      await call('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<700});await sleep(100);
+      assert.ok(await evaluate(`(()=>{const form=document.querySelector('#visitForm'),bounds=form.getBoundingClientRect(),fields=[...form.querySelectorAll('.appointment-time-fields input,.appointment-time-fields select')].map(e=>e.getBoundingClientRect());const [date,time,duration]=fields;return fields.every(r=>r.left>=bounds.left-1&&r.right<=bounds.right+1&&r.height>=44)&&date.bottom<=time.top&& (time.right<=duration.left+1||time.bottom<=duration.top+1)})()`),`R39.3 time controls at ${width}px`);
+    }
+    await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await sleep(100);
+    await evaluate(`history.back()`);await sleep(250);
+    assert.ok(await evaluate(`!!document.querySelector('#calendarNewAppointment')`),'Back from calendar editor returns to calendar');
+    await newCalendarAppointment();
+    await evaluate(`(()=>{const f=document.querySelector('#visitForm');f.querySelector('.appointment-editor-details').open=true;f.elements.namedItem('notes').value='R39.3 Detailprobe';f.elements.namedItem('title').value='R39 Kalenderprobe';f.elements.namedItem('durationMinutes').value='45';f.elements.namedItem('durationMinutes').dispatchEvent(new Event('change',{bubbles:true}))})()`);await sleep(200);
     assert.match(await evaluate(`document.querySelector('#appointmentEndPreview').textContent`),/09:45/);
     await evaluate(`document.querySelector('#visitForm').requestSubmit()`);await sleep(200);
     const calendarVisitId=await evaluate(`[...document.querySelectorAll('.appointment-calendar-card')].find(el=>el.textContent.includes('R39 Kalenderprobe'))?.dataset.visitId`);
@@ -566,6 +578,9 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     assert.ok(await evaluate(`!!${calendarCard}.querySelector('[data-appt-action="outlook"]')`));
     await evaluate(`${calendarCard}.querySelector('[data-appt-action="edit"]').click()`);
     assert.equal(await evaluate(`document.querySelector('#visitForm').elements.namedItem('durationMinutes').value`),'45');
+    assert.equal(await evaluate(`document.querySelector('#visitForm').elements.namedItem('notes').value`),'R39.3 Detailprobe');
+    assert.equal(await evaluate(`document.querySelector('#visitForm').elements.namedItem('status').tagName`),'SELECT');
+    await evaluate(`document.querySelector('#visitForm .appointment-editor-details').open=true`);
     await evaluate(`document.querySelector('#visitForm').elements.namedItem('title').value='R39 Kalenderprobe bearbeitet';document.querySelector('#visitForm').requestSubmit()`);await sleep(200);
     assert.match(await evaluate(`${calendarCard}.textContent`),/R39 Kalenderprobe bearbeitet/);
     await newCalendarAppointment();
