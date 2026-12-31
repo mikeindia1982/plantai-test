@@ -633,3 +633,29 @@ body .commercial-supply-metrics div { padding: var(--space-1) 0; border-radius: 
 #dashboard .r30-sales-workspace .sales-offer-dashboard-kpis article{padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:#f8fafb}
 @media(max-width:850px){#dashboard .r30-home-hero{grid-template-columns:1fr}#dashboard .r30-hero-aside{justify-items:start}#dashboard .r30-hero-metrics div{text-align:left}#dashboard .r30-workday .dashboard-columns{grid-template-columns:1fr}#dashboard .r30-workday .dashboard-section-list+.dashboard-section-list{border-left:0;border-top:1px solid var(--line);padding:14px 0 0}}
 @media(max-width:600px){#dashboard .r30-home-hero{padding:18px}#dashboard .r30-hero-metrics{width:100%;justify-content:space-between;gap:8px}#dashboard .r30-hero-metrics span{font-size:.64rem}#dashboard .r30-hero-next{grid-template-columns:1fr;gap:3px}#dashboard .r30-workday,#dashboard .r30-sales-workspace{padding:12px}#dashboard .r30-workday-head,#dashboard .r30-sales-heading{align-items:flex-start}}
+
+/* SX-01.3: single visible daily KPI set; primary field action; compact sales. */
+#dashboard .r30-hero-metrics{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap}
+#dashboard .r30-hero-metrics .today-kpi-card{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;min-width:0;min-height:64px;padding:8px 12px;border:1px solid #416176;border-radius:10px;background:#1a3b52;text-align:left;color:#fff}
+#dashboard .r30-hero-metrics .today-kpi-card strong{order:-1;color:#fff;font-size:1.55rem;line-height:1;margin:0}
+#dashboard .r30-hero-metrics .today-kpi-card span{color:#d9eaf4;font-size:.73rem;font-weight:600;letter-spacing:0;text-transform:none}
+#dashboard .r30-hero-metrics .today-kpi-card small{color:#d9eaf4;font-size:.7rem;line-height:1.2}
+#dashboard .r30-hero-metrics .today-kpi-card:hover{border-color:#b9ddeb;background:#224963}
+#dashboard .r30-hero-metrics .today-kpi-card:focus-visible{outline:2px solid #fff!important;outline-offset:2px}
+#dashboard .r30-visit-action{display:flex;align-items:center;gap:12px;width:100%;min-height:68px;margin:0 0 10px;padding:12px 16px;text-align:left}
+#dashboard .r30-visit-icon{display:grid;place-items:center;flex:0 0 36px;height:36px;border-radius:9px;background:#ffffff20}
+#dashboard .r30-visit-icon svg{width:24px;height:24px}
+#dashboard .r30-visit-label{display:grid;gap:3px;min-width:0;flex:1}
+#dashboard .r30-visit-label strong{font-size:1rem}
+#dashboard .r30-visit-label small{font-size:.77rem;color:#e3f3fa;font-weight:400}
+#dashboard .r30-visit-arrow{font-size:1.6rem;line-height:1}
+#dashboard .r30-sales-heading .r30-sales-report-link{min-height:44px;padding:9px 13px;border:1px solid #cbdce6;border-radius:9px;background:#f4f8fa;color:#006ca0;font:inherit;font-weight:650;white-space:normal}
+#dashboard .r30-sales-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+#dashboard .r30-sales-grid>*{min-width:0}
+#dashboard .r30-sales-grid .field-sales-panel,#dashboard .r30-sales-grid .sales-offers-dashboard{margin:0 0 10px}
+#dashboard .r30-sales-grid .sales-offer-dashboard-kpis{grid-template-columns:repeat(auto-fit,minmax(85px,1fr))}
+#dashboard .r30-offer-summary{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:.82rem;padding:10px}
+#dashboard .r30-sales-offer-column:has(.sales-offers-dashboard) .r30-offer-summary{display:none}
+@media(max-width:1050px){#dashboard .r30-sales-grid{grid-template-columns:1fr}}
+@media(max-width:600px){#dashboard .r30-hero-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:6px}#dashboard .r30-hero-metrics .today-kpi-card{padding:8px 6px;overflow-wrap:anywhere}#dashboard .r30-hero-metrics .today-kpi-card span{font-size:.68rem}#dashboard .r30-hero-next{overflow-wrap:anywhere}#dashboard .r30-sales-heading{flex-wrap:wrap}}
+@media print{#dashboard .r30-home-hero .today-kpi-card{background:#fff;color:#123047}#dashboard .r30-home-hero .today-kpi-card :is(strong,span,small){color:#123047}}

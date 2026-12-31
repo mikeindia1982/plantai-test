@@ -305,6 +305,9 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     assert.ok(cacheState.hasIndex,'Current cache must contain the application shell');
     await evaluate(`document.querySelector('[data-global-view="today"]').click()`);await sleep(200);
     assert.equal(await evaluate(`document.querySelector('#dashboard h1')?.textContent`),'Mein Arbeitstag');
+    assert.equal(await evaluate(`document.querySelectorAll('#dashboard .today-kpi-card').length`),3);
+    assert.equal(await evaluate(`document.querySelectorAll('#dashboard [data-home-quick="visit"]').length`),1);
+    assert.ok(await evaluate(`(()=>{const e=document.querySelector('#dashboard .r30-hero-next small');return !e||/[0-9]{2}[.][0-9]{2}[.][0-9]{4}/.test(e.textContent)})()`),'Next appointment must show calendar date');
     assert.equal(await evaluate(`document.querySelector('#dashboard').classList.contains('hidden')`),false);
     assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('#dashboard .r30-action'),b=>b.dataset.homeQuick)`),['request','order','appointment','contacts']);
     assert.ok(await evaluate(`!!document.querySelector('#dashboardSalesVolume [data-sales-period]')`));

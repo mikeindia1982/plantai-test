@@ -1570,25 +1570,20 @@ function renderDashboard(){
   $("#dashboard").innerHTML=`
     <section class="today-dashboard-hero r30-home-hero" aria-label="Persönliche Tagesübersicht">
       <div class="r30-hero-main"><p class="eyebrow">Persönlicher Arbeitsplatz</p><h1>${esc(employeeProfile.firstName?"Hallo, "+employeeProfile.firstName+".":"Mein Arbeitstag")}</h1><p class="r30-hero-subtitle">Dein Vertrieb. Dein Arbeitstag. Alles im Blick.</p></div>
-      <div class="r30-hero-aside"><time datetime="${dayKey}">${now.toLocaleDateString("de-DE",{weekday:"long",day:"2-digit",month:"long",year:"numeric"})}</time><div class="r30-hero-metrics">
-        <div><strong>${openTasks.length}</strong><span>Offene Aufgaben</span></div>
-        <div><strong>${todayVisits}</strong><span>Termine heute</span></div>
-        <div><strong>${appointments.filter(({visit})=>(visit.appointmentType||"visit")==="visit"&&(visit.status==="done"||visit.modeStatus==="completed")&&visit.start?.slice(0,7)===dayKey.slice(0,7)&&visit.start?.slice(0,10)<=dayKey).length}</strong><span>Besuche im Monat</span></div>
+      <div class="r30-hero-aside"><time datetime="${dayKey}">${now.toLocaleDateString("de-DE",{weekday:"long",day:"2-digit",month:"long",year:"numeric"})}</time><div class="r30-hero-metrics" aria-label="Tageskennzahlen">
+        <button type="button" class="today-kpi-card" data-dashboard-action="global:tasks-global"><span>Offene Aufgaben</span><strong>${openTasks.length}</strong><small>${overdueTasks.length} überfällig</small></button>
+        <button type="button" class="today-kpi-card" data-dashboard-action="global:appointments"><span>Termine heute</span><strong>${visitsToday.length}</strong></button>
+        <button type="button" class="today-kpi-card" data-dashboard-action="global:appointments"><span>Besuche im Monat</span><strong id="dashboardMonthlyVisits">${appointments.filter(({visit})=>(visit.appointmentType||"visit")==="visit"&&(visit.status==="done"||visit.modeStatus==="completed")&&visit.start?.slice(0,7)===dayKey.slice(0,7)&&visit.start?.slice(0,10)<=dayKey).length}</strong></button>
       </div></div>
-      ${nextAppointment?'<div class="r30-hero-next"><span>Nächster Termin</span><strong>'+esc(nextAppointment.visit.title||nextAppointment.visit.purpose||"Kundentermin")+'</strong><small>'+esc(nextAppointment.plant.master.name||"Kläranlage")+' · '+esc(nextAppointment.date.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}))+'</small></div>':""}
+      ${nextAppointment?'<div class="r30-hero-next"><span>Nächster Termin</span><strong>'+esc(nextAppointment.visit.title||nextAppointment.visit.purpose||"Kundentermin")+'</strong><small>'+esc(nextAppointment.plant.master.name||"Kläranlage")+' · '+esc(nextAppointment.date.toLocaleString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}))+'</small></div>':""}
     </section>
     <section class="r30-home-actions" aria-label="Schnellzugriff">
-      <h2>Schnellzugriff</h2><div class="r30-action-grid">
+      <h2>Schnellzugriff</h2>
+      <button type="button" class="button primary r30-visit-action" data-home-quick="visit"><span class="r30-visit-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></span><span class="r30-visit-label"><strong>Kundenbesuch starten</strong><small>Neuen Besuch beginnen oder fortsetzen</small></span><span aria-hidden="true" class="r30-visit-arrow">›</span></button>
+      <div class="r30-action-grid">
       ${[["request","Angebot anfordern","Interne Anfrage","mail"],["order","Bestellung erfassen","Tatsächliche Bestellung","truck"],["appointment","Termin anlegen","Besuch oder Wiedervorlage","calendar"],["contacts","Telefonbuch","Ansprechpartner finden","phone"]].map(([key,title,desc,icon])=>`<button type="button" class="r30-action" data-home-quick="${key}"><span class="r30-action-icon" aria-hidden="true">${homeActionIcon(icon)}</span><strong>${title}</strong><small>${desc}</small></button>`).join("")}</div>
-      <button type="button" class="button primary r30-visit-action" data-home-quick="visit">Kundenbesuch starten / fortsetzen</button>
       <div id="homeQuickPanel" hidden></div></section>
     <section class="r30-home-planning" aria-label="Planung und Kommunikation"><button class="r30-planning-link" type="button" data-dashboard-action="global:tour"><strong>Tourenplanung</strong><small>${duePlants.length} Anlagen mit Planungshinweis</small></button><button class="r30-planning-link" type="button" data-dashboard-action="global:activity"><strong>Kommunikation nachtragen</strong><small><span id="r30ActivityCount">${reviewCount}</span> offene Bestätigungen</small></button></section>
-    <section class="today-kpi-grid" aria-label="Tageskennzahlen">
-      <button type="button" class="today-kpi-card" data-dashboard-action="global:tasks-global"><span>Offene Aufgaben</span><strong>${openTasks.length}</strong><small>${overdueTasks.length} überfällig</small></button>
-      <button type="button" class="today-kpi-card" data-dashboard-action="global:appointments"><span>Termine heute</span><strong>${visitsToday.length}</strong></button>
-      <a class="today-kpi-card" href="#dashboard-sales"><span>Offene Angebote</span><strong id="dashboardOpenOffers">–</strong><small id="dashboardOpenOfferValue">${localStorage.getItem("vta-workspace-mode-v01")==="demo"?"Im Demo-Modus nicht verfügbar":""}</small></a>
-      <button type="button" class="today-kpi-card" data-dashboard-action="global:appointments"><span>Besuche im Monat</span><strong id="dashboardMonthlyVisits">${appointments.filter(({visit})=>(visit.appointmentType||"visit")==="visit"&&(visit.status==="done"||visit.modeStatus==="completed")&&visit.start?.slice(0,7)===dayKey.slice(0,7)&&visit.start?.slice(0,10)<=dayKey).length}</strong></button>
-    </section>
     <section class="r30-workday">
       <div class="r30-workday-head"><div><p class="eyebrow">Tagesplanung</p><h2>Dein Arbeitstag</h2></div><span>${openTasks.length+upcoming.length} offene Vorgänge</span></div>
       <div class="dashboard-columns">
@@ -1603,9 +1598,9 @@ function renderDashboard(){
       </div>
     </section>
     <section id="dashboard-sales" class="dashboard-section-list r30-sales-workspace">
-      <div class="r30-sales-heading"><div><p class="eyebrow">Leistung & Kundenentwicklung</p><h2>Vertriebsübersicht</h2></div><button type="button" data-dashboard-action="global:reports">Auswertung öffnen →</button></div>
-      <div id="dashboardSalesVolume"></div>
-      <div id="dashboardSalesOffers"></div>
+      <div class="r30-sales-heading"><div><p class="eyebrow">Leistung & Kundenentwicklung</p><h2>Vertriebsübersicht</h2></div><button type="button" class="button secondary r30-sales-report-link" data-dashboard-action="global:reports">Auswertung öffnen →</button></div>
+      <div class="r30-sales-grid"><div id="dashboardSalesVolume"></div>
+      <div class="r30-sales-offer-column"><div id="dashboardSalesOffers"></div><div class="r30-offer-summary" aria-label="Angebotsstatus"><span>Offene Angebote: <strong id="dashboardOpenOffers">–</strong></span><small id="dashboardOpenOfferValue">${localStorage.getItem("vta-workspace-mode-v01")==="demo"?"Im Demo-Modus nicht verfügbar":""}</small></div></div></div>
       <div id="dashboardCommercialAlerts"></div>
       ${salesReminders.length?`<div class="dashboard-reminders"><h3>Wiederbestell-Reminder</h3>${salesReminders.map(item=>`<button type="button" class="dashboard-row reminder-${item.level}" data-dashboard-open-plant="${esc(item.plantId)}" data-dashboard-open-page="sales"><strong>${esc(item.plantName)} · ${esc(item.opportunityTitle)}</strong><span>Letzte ${esc(item.referenceLabel)} am ${esc(item.referenceDateLabel)} (${esc(item.referenceDaysLabel)})</span></button>`).join("")}</div>`:""}
     </section>
