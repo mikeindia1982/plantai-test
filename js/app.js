@@ -1292,6 +1292,7 @@ function setBreadcrumb(current=""){
 }
 function setView(view){
   state.view=view;
+  $(".app-layout").classList.toggle("plant-record-view",view==="plantDashboard");
   $("#dashboard").classList.toggle("hidden",view!=="dashboard");
   $("#calculatorView").classList.toggle("hidden",view!=="calculators");
   const moduleFocus=view==="calculators"&&["frachtbilanz","biologie"].includes(state.selected);
@@ -2124,7 +2125,7 @@ function renderTechnicalAssets(plant,{chemicalsOnly=false}={}){
   const systems=Array.isArray(plant.dosingSystems)?plant.dosingSystems:[];
   const tanks=Array.isArray(plant.tankSystems)?plant.tankSystems:[];
   const tankSignals=tankOfferSignals(plant);
-  return `<section class="dashboard-section"><div class="section-heading"><div><p class="eyebrow">Technische Anlagenbereiche</p><h2>Technik separat verwalten</h2><p class="form-note">Schlammentwässerung, Dosierstationen und Tankanlagen besitzen jeweils eine eigene Bearbeitungsmaske.</p></div></div>
+  return `<section class="dashboard-section"><div class="section-heading"><div><h2>${chemicalsOnly?"Dosierung & Lager":"Anlagenkomponenten"}</h2></div></div>
   <div class="technical-assets-grid ${chemicalsOnly?'':'three-columns'}">
     ${chemicalsOnly?"":`<article class="technical-summary-card"><div class="technical-card-head"><span class="asset-icon">▦</span><div><h3>Schlammentwässerung</h3><span class="status-chip ${d.enabled?'green':'gray'}">${d.enabled?statusText(d.status):'Nicht vorhanden'}</span></div></div>${d.enabled?`<dl><div><dt>Verfahren</dt><dd>${esc(dewateringProcessText(d.process))}</dd></div><div><dt>Fabrikat</dt><dd>${esc([d.manufacturer,d.model].filter(Boolean).join(' ')||'–')}</dd></div><div><dt>Baujahr</dt><dd>${esc(d.year||'–')}</dd></div></dl>`:'<p>Noch nicht erfasst.</p>'}<button type="button" class="button secondary asset-edit-button" id="editDewatering">Schlammentwässerung bearbeiten</button></article>`}
     <article class="technical-summary-card"><div class="technical-card-head"><span class="asset-icon">DS</span><div><h3>Dosiertechnik</h3><span class="status-chip ${systems.length?'blue':'gray'}">${systems.length} ${systems.length===1?'Station':'Stationen'}</span></div></div>${systems.length?`<div class="dosing-summary-list">${systems.map(x=>`<div><strong>${esc(x.name||dosingPurposeText(x.purpose))}</strong><span>${esc(dosingPurposeText(x.purpose))} · ${esc(statusText(x.status))}</span><small>${esc(x.productName||'Medium nicht hinterlegt')}</small></div>`).join('')}</div>`:'<p>Noch keine Dosierstation erfasst.</p>'}<button type="button" class="button secondary asset-edit-button" id="editDosing">Dosiertechnik bearbeiten</button></article>
@@ -3678,8 +3679,8 @@ function renderVisits(plant){
   const upcoming=visits.filter(v=>(isoLocalToDate(v.start)?.getTime()||0)>=now&&v.status!=="done").sort((a,b)=>String(a.start).localeCompare(String(b.start)));
   const history=visits.filter(v=>(isoLocalToDate(v.start)?.getTime()||0)<now||v.status==="done").sort((a,b)=>String(b.start).localeCompare(String(a.start)));
   return `<section class="dashboard-section">
-    <div class="section-heading"><div><p class="eyebrow">Außendienst</p><h2>Termine und Anlagenhistorie</h2></div>
-      <div class="section-actions"><button class="button visit-start" id="startVisitMain" type="button">▶ Besuch starten</button><button class="button secondary" id="addVisit" type="button">Termin hinzufügen</button></div>
+    <div class="section-heading"><div><h2>Termine & Historie</h2></div>
+      <div class="section-actions"><button class="button secondary" id="addVisit" type="button">Termin hinzufügen</button></div>
     </div>
     <h3 class="visit-group-title">Nächste Termine</h3>
     <div class="visits-list">${upcoming.length?renderVisitCards(plant,upcoming):`<div class="empty-panel compact"><p>Keine zukünftigen Termine hinterlegt.</p></div>`}</div>
@@ -3843,14 +3844,13 @@ function renderTodayCockpit(plant){
   const last=visits.filter(v=>(v.appointmentType||"visit")==="visit"&&(v.modeStatus==="completed"||v.status==="done")).sort((a,b)=>String(b.completedAt||b.start||b.startedAt||"").localeCompare(String(a.completedAt||a.start||a.startedAt||"")))[0];
   const actions=openPlantActions(plant);
   const diagnostics=plantDiagnostics(plant);
-  return `<section class="today-cockpit">
-    <div class="section-heading"><div><p class="eyebrow">Einsatzcockpit</p><h2>Heute beim Kunden</h2></div><button class="button visit-start" id="startVisitCockpit" type="button">${activeFieldVisit(plant)?"Besuch fortsetzen":"Besuch starten"}</button></div>
+  return `<section class="today-cockpit" aria-label="Aktueller Anlagenstatus">
     <div class="today-grid">
-      <article class="today-card"><span>Ansprechpartner</span><strong>${esc(primary?.name||"Nicht hinterlegt")}</strong><small>${esc(primary?.role||"")}</small><div class="today-links">${primary?.mobile||primary?.phone?`<a href="tel:${esc(primary.mobile||primary.phone)}">Anrufen</a>`:""}${primary?.email?`<a href="mailto:${esc(primary.email)}">E-Mail</a>`:""}</div></article>
-      <article class="today-card"><span>Letzter Besuch</span><strong>${last?formatDateTime(last.completedAt||last.start):"Noch kein Besuch"}</strong><small>${last?esc(String(last.summary||last.result||last.purpose||"Dokumentation vorhanden").slice(0,220)):""}</small><button type="button" class="button secondary compact" data-jump-page="visits">Historie öffnen</button></article>
-      <article class="today-card ${actions.length?'attention':''}"><span>Offene Aufgaben</span><strong>${actions.length}</strong><small>${actions.length?"Vor Ort oder nach dem Termin bearbeiten":"Keine offenen Aufgaben"}</small><button type="button" class="button secondary compact" data-jump-page="tasks">Aufgaben öffnen</button></article>
+      <button type="button" class="today-card ${actions.length?'attention':''}" data-jump-page="tasks"><span>Offene Aufgaben</span><strong>${actions.length}</strong></button>
+      <button type="button" class="today-card" data-jump-page="visits"><span>Letzter Besuch</span><strong>${last?formatShortDate(last.completedAt||last.start):"Noch kein Besuch"}</strong></button>
     </div>
-    ${diagnostics.length?`<div class="today-alerts">${diagnostics.slice(0,4).map(x=>`<article class="today-alert ${x.level}"><b>${x.level==="red"?"!":"•"}</b><div><strong>${esc(x.title)}</strong><span>${esc(x.text)}</span></div></article>`).join("")}</div>`:`<div class="today-ok">Keine automatischen Hinweise aus den vorhandenen Technikdaten.</div>`}
+    ${diagnostics.length?`<div class="today-alerts">${diagnostics.slice(0,4).map(x=>`<article class="today-alert ${x.level}"><b>${x.level==="red"?"!":"•"}</b><div><strong>${esc(x.title)}</strong><span>${esc(x.text)}</span></div></article>`).join("")}</div>`:""}
+    <div class="plant-contact-summary"><svg aria-hidden="true"><use href="#icon-user"/></svg><div><strong>${esc(primary?.name||"Kein Ansprechpartner hinterlegt")}</strong>${primary?.role?`<small>${esc(primary.role)}</small>`:""}</div><button type="button" class="text-button" data-jump-page="record">Kontakte</button></div>
   </section>`;
 }
 function renderTaskActions(plant,action){
@@ -3941,15 +3941,15 @@ function bindTaskActions(){
 }
 function renderActionCenter(plant){
   const actions=[...(plant.actions||[])].sort((a,b)=>(a.status==="done")-(b.status==="done")||String(b.createdAt).localeCompare(String(a.createdAt)));
-  return `<section class="dashboard-section action-center"><div class="section-heading"><div><p class="eyebrow">Nachverfolgung</p><h2>Aufgaben und Aktionen</h2></div></div>
-    <form id="quickActionForm" class="quick-action-form">
+  return `<section class="dashboard-section action-center"><div class="section-heading"><div><h2>Aufgaben & Vorgänge</h2></div></div>
+    <details class="plant-overview-detail"><summary>Neue Aufgabe anlegen</summary><form id="quickActionForm" class="quick-action-form">
       <select name="taskType"><option value="general">Allgemeine Aufgabe</option><option value="call">Anruf</option><option value="scheduling">Termin vereinbaren</option><option value="email">E-Mail</option><option value="followup">Nachfassen</option><option value="review">Kontrolle</option><option value="technical">Technische Maßnahme</option><option value="commercial">Angebot / Bestellung</option><option value="spare-part">Ersatzteil</option></select>
       <input name="title" required placeholder="Neue Aufgabe, z. B. Polymeroptimierung durchführen">
       <select name="contactName"><option value="">Kein Ansprechpartner</option>${(plant.contacts||[]).map(c=>`<option value="${esc(c.name)}">${esc(c.name)}</option>`).join("")}</select>
       <select name="priority"><option value="normal">Normal</option><option value="high">Hoch</option></select>
       <input name="dueDate" type="date">
       <button class="button primary" type="submit">Aufgabe anlegen</button>
-    </form>
+    </form></details>
     <div class="action-list">${actions.length?actions.map(a=>renderTaskCard(plant,a)).join(''):`<div class="empty-panel compact"><p>Noch keine Aufgaben angelegt.</p></div>`}</div>
   </section>`;
 }
@@ -4036,21 +4036,36 @@ function renderDigitalPlantPass(plant){
 }
 
 function plantHeader(plant){
-  const type=plant.master.type==="industrial"?"Industrielle Kläranlage":plant.master.type==="mixed"?"Kommunale Kläranlage mit Industrieanteil":"Kommunale Kläranlage";
+  const type=plant.master.type==="industrial"?"Industriell":plant.master.type==="mixed"?"Mischanlage":plant.master.type==="municipal"?"Kommunal":"Anlagentyp offen";
   const contact=plant.contacts?.[0]||{};
-  const phone=contact.mobile||contact.phone||plant.operator?.phone;
+  const phone=normalizeTel(contact.mobile||contact.phone||plant.operator?.phone);
   const email=contact.email||plant.operator?.email;
+  const icon=id=>`<svg aria-hidden="true"><use href="#icon-${id}"/></svg>`;
   return `<section class="plant-hero plant-shell-header">
-    <div><p class="eyebrow">Digitale Anlagenakte</p><h1>${esc(plant.master.name||"Unbenannte Anlage")}</h1>
-    <p class="subtitle">${[plant.operator?.name,plant.master.internalNumber,type,plant.master.capacityPE?`${fmtInteger(plant.master.capacityPE)} EW Ausbaugröße`:"",plant.master.actualPE?`${fmtInteger(plant.master.actualPE)} EW Belastung`:""].filter(Boolean).map(esc).join(" · ")}</p></div>
-    <div class="hero-actions"><button class="button primary visit-start" id="startVisit" type="button">${activeFieldVisit(plant)?"Besuch fortsetzen":"Besuch starten"}</button>${phone?telLink(phone):""}${email?mailLink(email):""}<button class="button secondary" id="openNavigation" type="button">Route starten</button><button class="button secondary" id="editPlant" type="button">Bearbeiten</button></div>
+    <div class="plant-shell-identity"><h1>${esc(plant.master.name||"Unbenannte Anlage")}</h1>
+    <p class="subtitle">${[plant.operator?.name,plant.master.internalNumber,type,plant.master.capacityPE?`${fmtInteger(plant.master.capacityPE)} EW`:""].filter(Boolean).map(esc).join(" · ")}</p></div>
+    <div class="hero-actions">
+      <button class="button primary visit-start" id="startVisit" type="button">${activeFieldVisit(plant)?"Besuch fortsetzen":"Besuch starten"}</button>
+      <div class="plant-quick-actions" role="group" aria-label="Anlagenaktionen">
+        ${phone?`<a class="contact-link" href="tel:${esc(phone)}">${icon("phone")}<span>Anrufen</span></a>`:""}
+        ${email?`<a class="contact-link" href="mailto:${esc(email)}">${icon("mail")}<span>E-Mail</span></a>`:""}
+        <button type="button" id="openNavigation">${icon("navigation")}<span>Route</span></button>
+        <button type="button" id="editPlant">${icon("edit")}<span>Bearbeiten</span></button>
+      </div>
+    </div>
   </section>`;
 }
+const plantPages=[
+  ["overview","Übersicht"],["chemicals","Chemikalien"],["technology","Technik"],["sales","Vertrieb"],
+  ["visits","Historie"],["record","Stammdaten"],["tasks","Vorgänge"],["process-engineering","Fachrechner"]
+];
 function plantPageNavigation(active){
-  const main=[["overview","Übersicht"],["chemicals","Chemikalien"],["technology","Technik"],["sales","Vertrieb"],["visits","Historie"]];
-  const secondary=[["record","Stammdaten"],["tasks","Aufgaben"],["process-engineering","Fachrechner"]];
-  const buttons=pages=>pages.map(([id,label])=>`<button type="button" data-plant-page="${id}" class="${active===id?'active':''}" aria-current="${active===id?'page':'false'}">${label}</button>`).join('');
-  return `<nav class="plant-subnav plant-record-navigation" aria-label="Bereiche der Anlagenakte"><div class="plant-nav-primary">${buttons(main)}</div><div class="plant-nav-secondary">${buttons(secondary)}</div></nav>`;
+  const label=plantPages.find(([id])=>id===active)?.[1]||plantPages[0][1];
+  const buttons=pages=>pages.map(([id,text])=>`<button type="button" data-plant-page="${id}" class="${active===id?'active':''}" aria-current="${active===id?'page':'false'}">${text}</button>`).join('');
+  return `<nav class="plant-subnav plant-record-navigation" aria-label="Bereiche der Anlagenakte">
+    <button class="plant-page-toggle" id="plantPageToggle" type="button" aria-expanded="false" aria-controls="plantPageMenu"><span>${label}</span><span class="plant-page-toggle-hint">Bereich wechseln <svg aria-hidden="true"><use href="#icon-chevron-down"/></svg></span></button>
+    <div id="plantPageMenu" class="plant-page-menu"><div class="plant-nav-primary">${buttons(plantPages.slice(0,5))}</div><div class="plant-nav-secondary">${buttons(plantPages.slice(5))}</div></div>
+  </nav>`;
 }
 function formatShortDate(value){
   const date=new Date(value||"");
@@ -4094,11 +4109,14 @@ function renderPlantOverviewPage(plant){
   const access=plant.access||{};
   const address=[plant.address?.street,[plant.address?.postalCode,plant.address?.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
   const hints=[["Zufahrt",access.gate],["Anmeldung",access.registration],["Besuchszeiten",access.openingHours],["PSA",access.ppe]].filter(([,value])=>String(value??"").trim());
-  return `${renderTodayCockpit(plant)}${rhythmMarkup(plant)}
-    ${renderR30TechnicalSnapshot(plant)}<section class="plant-quick-location"><h2>Standort & Zugang</h2><p>${esc(address||(locationQuery(plant)?"GPS-Standort hinterlegt":"Noch kein Standort hinterlegt"))}</p>
+  const technicalSnapshot=renderR30TechnicalSnapshot(plant);
+  return `${renderTodayCockpit(plant)}
+    <section class="plant-quick-location"><h2>Standort & Zugang</h2><p>${esc(address||(locationQuery(plant)?"GPS-Standort hinterlegt":"Noch kein Standort hinterlegt"))}</p>
     ${hints.length?`<dl>${hints.map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>`:""}
-    <button type="button" class="button secondary" data-jump-page="record">Stammdaten & Kontakte öffnen</button></section>
-    <details class="technical-disclosure"><summary>Weitere Kontaktdaten</summary>${renderPlantMasterDataSummary(plant)}</details>`;
+    <details class="plant-overview-detail" id="plantLocationImagery"><summary>Standortkarte & Satellitenbild</summary></details></section>
+    <details class="plant-overview-detail"><summary>Besuchsplanung & Rhythmus</summary>${rhythmMarkup(plant)}</details>
+    ${technicalSnapshot?`<details class="plant-overview-detail"><summary>Ausbau & Belastung</summary>${technicalSnapshot}</details>`:""}
+    <details class="plant-overview-detail"><summary>Weitere Kontaktdaten</summary>${renderPlantMasterDataSummary(plant)}</details>`;
 }
 function renderR30TechnicalSnapshot(plant){
   const num=v=>{const s=String(v??"").trim().replace(",",".");return /^\d+(?:\.\d+)?$/.test(s)?Number(s):NaN;};
@@ -4109,7 +4127,7 @@ function renderR30TechnicalSnapshot(plant){
   return `<section class="r30-tech-snapshot"><div class="r30-section-head"><div><p class="eyebrow">Dokumentierte Anlagenwerte</p><h2>Ausbau & Belastung</h2></div><strong>${fmt(percent,1)} %</strong></div><div class="r30-load-track" role="img" aria-label="Dokumentierte Belastung: ${esc(fmt(percent,1))} Prozent der Ausbaugröße"><span style="width:${Math.min(100,Math.max(0,percent))}%"></span></div><p>${fmt(actual,0)} / ${fmt(capacity,0)} EW</p><p class="form-note">Verhältnis der erfassten Einwohnerwerte, keine Live-Messung oder hydraulische Bewertung.</p><button class="button secondary" type="button" data-jump-page="technology">Technische Daten öffnen</button></section>`;
 }
 function renderPlantChemicalsPage(plant){
-  return `<section class="dashboard-section"><div class="section-heading"><div><h2>Chemikalien & Versorgung</h2><p class="form-note">Vorhandene Dosier- und Lagerdaten werden direkt aus der Anlagenakte übernommen.</p></div><div class="section-actions"><button type="button" class="button primary" data-process-calculator="frachtbilanz">Fällmittel vergleichen</button><button type="button" class="button secondary" data-jump-page="sales">Bestellprognose & Angebote</button></div></div></section>${renderTechnicalAssets(plant,{chemicalsOnly:true})}`;
+  return `<section class="dashboard-section"><div class="section-heading"><div><h2>Chemikalien & Versorgung</h2></div><div class="section-actions"><button type="button" class="button primary" data-process-calculator="frachtbilanz">Fällmittel vergleichen</button><button type="button" class="button secondary" data-jump-page="sales">Bestellprognose & Angebote</button></div></div></section>${renderTechnicalAssets(plant,{chemicalsOnly:true})}`;
 }
 function renderPlantMasterDataSummary(plant){
   const primary=plant.contacts?.[0]||{};
@@ -4139,8 +4157,8 @@ function renderPlantProcessEngineeringPage(plant){
     ["Trockenrückstand entwässerter Schlamm",parameters.cakeTs,"% TR"],
     ["Flockungsmittelverbrauch",parameters.polymer,"kg WS/Mg TS"]
   ].filter(([,value])=>String(value??"").trim());
-  return `<section class="process-engineering-intro"><div><p class="eyebrow">Anlagenbezogene Verfahrenstechnik</p><h2>Berechnen, vergleichen und dokumentieren</h2><p>Die Rechner verwenden denselben zentralen Berechnungskern wie die Schnellberechnung. Vorhandene Betriebswerte der Anlage werden als Datenbasis sichtbar gemacht.</p></div><button type="button" class="button secondary" data-process-all>Alle Rechner öffnen</button></section>
-  <section class="process-data-basis"><div class="section-heading"><div><h3>Datenbasis dieser Anlage</h3><p class="form-note">Die automatische Feldzuordnung wird je Rechner schrittweise ergänzt.</p></div><button type="button" class="button secondary" data-process-edit>Betriebswerte bearbeiten</button></div>${available.length?`<dl>${available.map(([label,value,unit])=>`<div><dt>${label}</dt><dd>${esc(value)} ${unit}</dd></div>`).join("")}</dl>`:`<div class="empty-panel compact"><p>Noch keine zentralen Betriebswerte hinterlegt.</p></div>`}</section>
+  return `<section class="process-engineering-intro"><div><h2>Fachrechner</h2><p>Berechnungen mit den vorhandenen Anlagenwerten.</p></div><button type="button" class="button secondary" data-process-all>Alle Rechner öffnen</button></section>
+  <details class="plant-overview-detail"><summary>Verfügbare Betriebswerte</summary><section class="process-data-basis"><div class="section-heading"><div><h3>Datenbasis dieser Anlage</h3><p class="form-note">Die automatische Feldzuordnung wird je Rechner schrittweise ergänzt.</p></div><button type="button" class="button secondary" data-process-edit>Betriebswerte bearbeiten</button></div>${available.length?`<dl>${available.map(([label,value,unit])=>`<div><dt>${label}</dt><dd>${esc(value)} ${unit}</dd></div>`).join("")}</dl>`:`<div class="empty-panel compact"><p>Noch keine zentralen Betriebswerte hinterlegt.</p></div>`}</section></details>
   <div class="process-engineering-groups">${processEngineeringGroups.map(group=>`<section class="process-engineering-group"><div class="process-group-heading"><h3>${group.title}</h3><p>${group.description}</p></div><div class="process-calculator-list">${group.ids.filter(id=>!replacedCalculators.has(id)).map(id=>{const item=calculators.find(calculator=>calculator.id===id);return item?`<button type="button" data-process-calculator="${item.id}" aria-label="${esc(item.name)} öffnen"><span><strong>${item.name}</strong><small>${item.short}</small></span><b aria-hidden="true">Öffnen</b></button>`:""}).join("")}</div></section>`).join("")}</div>`;
 }
 function requestProductFilterOptions(query="",productType=""){
@@ -4336,7 +4354,7 @@ function closeProductRequestModal(){
   setTimeout(()=>{modal.hidden=true;backdrop.hidden=true;},220);
 }
 function bindProductRequestActions(plant){
-  $$('[data-sales-quick]').forEach(button=>button.onclick=()=>{const action=button.dataset.salesQuick;if(action==='report')return showGlobalPage('reports');if(action==='supply'){const section=$('#commercialSupplySection');if(!section){alert('Versorgungsprognose nicht verfügbar.');return;}const details=section.querySelectorAll('[data-supply-details]');if(details.length===1){details[0].open=true;details[0].scrollIntoView({block:'start'});}else section.scrollIntoView({block:'start'});return;}const selector={order:'[data-direct-order]',request:'#openRequestModal',offer:'[data-new-offer]'}[action];const target=selector&&$(selector);if(target)target.click();else alert('Diese Funktion ist im aktuellen Arbeitsmodus nicht verfügbar.');});
+  $$('[data-sales-quick]').forEach(button=>button.onclick=()=>{const action=button.dataset.salesQuick;if(action==='request')return;if(action==='report')return showGlobalPage('reports');if(action==='supply'){const section=$('#commercialSupplySection');if(!section){alert('Versorgungsprognose nicht verfügbar.');return;}const details=section.querySelectorAll('[data-supply-details]');if(details.length===1){details[0].open=true;details[0].scrollIntoView({block:'start'});}else section.scrollIntoView({block:'start'});return;}const selector={order:'[data-direct-order]',offer:'[data-new-offer]'}[action];const target=selector&&$(selector);if(target)target.click();else alert('Diese Funktion ist im aktuellen Arbeitsmodus nicht verfügbar.');});
   bindContractSection(document.querySelector('[data-contract-section]'),plant,products,employeeProfile,{save:savePlants,onChange:()=>showPlantDashboard('sales'),makeId});
   const openButtons=$$("#openRequestModal");
   openButtons.forEach(button=>button.addEventListener("click",()=>openProductRequestModal(plant)));
@@ -4580,16 +4598,9 @@ function bindSalesFunnelActions(plant){
 function renderPlantVisitsPage(plant){return `${renderVisits(plant)}${renderPlantTimeline(plant)}`;}
 function renderPlantTasksPage(plant){return renderActionCenter(plant);}
 function renderPlantSalesPage(plant){
-  return `<section class="sales-quick-actions" aria-label="Vertrieb Schnellzugriff"><h2>Vertrieb – Schnellzugriff</h2><div class="sales-quick-grid"><button type="button" class="button primary" data-sales-quick="order">Bestellung erfassen</button><button type="button" class="button secondary" data-sales-quick="request">Angebot anfragen</button><button type="button" class="button secondary" data-sales-quick="offer">Kundenangebot erfassen</button><button type="button" class="button secondary" data-sales-quick="supply">Bestand aktualisieren</button><button type="button" class="button secondary" data-sales-quick="report">Freitagsauswertung</button></div></section>${renderSalesFunnelSection(plant)}
-    <section class="dashboard-section"><div class="section-heading"><div><p class="eyebrow">Technischer Vertrieb</p><h2>Interne Anfrage erstellen</h2><p class="form-note">Öffne die Produkt-Auswahl, wähle Positionen und sende dann die interne Anfrage-Mail.</p></div></div>
-      <div class="info-box"><strong>Schritt 1:</strong> Produkte wählen und Positionen in der Anfrage zusammenstellen.</div>
-      <div class="section-actions"><button class="button primary" type="button" id="openRequestModal">Anfrage vorbereiten</button></div>
-    </section>
+  return `<section class="sales-quick-actions" aria-label="Vertrieb Schnellzugriff"><h2>Vertriebsaktionen</h2><div class="sales-quick-grid"><button type="button" class="button primary" data-sales-quick="order">Bestellung erfassen</button><button type="button" class="button secondary" id="openRequestModal" data-sales-quick="request">Angebot anfragen</button><button type="button" class="button secondary" data-sales-quick="offer">Kundenangebot erfassen</button><button type="button" class="button secondary" data-sales-quick="supply">Bestand aktualisieren</button><button type="button" class="button secondary" data-sales-quick="report">Freitagsauswertung</button></div></section>${renderSalesFunnelSection(plant)}
     ${requestHistoryMarkup(plant)}
     ${contractSection(plant,products,employeeProfile)}
-    <section class="dashboard-section"><div class="section-heading"><div><p class="eyebrow">Produktdaten</p><h2>Produktaktesammlung</h2><p>Produkte werden global gepflegt. Hier können chemische und technische Produkte zentral verwaltet werden.</p></div></div>
-    <div class="sales-foundation-grid"><article><span>Produkte</span><strong>Produktakte vorbereiten</strong><p>Eingesetzte, geplante und historische Produkte werden hier mit der Anlage verknüpft.</p></article><article><span>Dokumente</span><strong>Dokumentenbibliothek folgt</strong><p>Produktdatenblätter, Sicherheitsdatenblätter, Angebote und Aufträge werden offline verwaltet.</p></article><article><span>Optimierungsprojekte</span><strong>Sales Funnel im Anlagenkontext</strong><p>Analyse, Versuch, Angebot, Auftrag und Nachbetreuung werden als fachliches Projekt abgebildet.</p></article></div>
-    <div class="info-box"><strong>Nächster Ausbauschritt:</strong> IndexedDB-Dokumentenspeicher und globale Produktbibliothek.</div></section>
     ${renderProductRequestModal()}`;
 }
 function renderPlantRecordPage(plant){
@@ -4625,13 +4636,32 @@ function showPlantDashboard(page){
   const plant=activePlant();if(!plant)return showPlantForm();
   const createdTankFollowUps=ensureTankOfferFollowUps(plant);
   if(createdTankFollowUps) savePlants();
-  const valid=new Set(["overview","chemicals","technology","process-engineering","visits","sales","tasks","record"]);
+  const valid=new Set(plantPages.map(([id])=>id));
   const storedPage=localStorage.getItem(STORAGE_PLANT_PAGE);
   page=valid.has(page)?page:(valid.has(storedPage)?storedPage:"overview");
   localStorage.setItem(STORAGE_PLANT_PAGE,page);
-  setView("plantDashboard");setBreadcrumb(`Anlagen › ${plant.master.name||"Unbenannte Anlage"}`);
+  setView("plantDashboard");setBreadcrumb("Anlagen");
   appView.innerHTML=`${plantHeader(plant)}${plantPageNavigation(page)}<div class="plant-page" data-current-page="${page}">${renderPlantPage(plant,page)}</div>`;
-  $$('[data-plant-page]').forEach(b=>b.onclick=()=>showPlantDashboard(b.dataset.plantPage));
+  const pageToggle=$("#plantPageToggle");
+  pageToggle.addEventListener("click",()=>{
+    const expanded=pageToggle.getAttribute("aria-expanded")==="true";
+    pageToggle.setAttribute("aria-expanded",String(!expanded));
+  });
+  pageToggle.closest("nav").addEventListener("keydown",event=>{
+    if(event.key==="Escape"&&pageToggle.getAttribute("aria-expanded")==="true"){
+      pageToggle.setAttribute("aria-expanded","false");
+      pageToggle.focus();
+    }
+  });
+  $$('[data-plant-page]').forEach(button=>button.onclick=event=>{
+    const target=button.dataset.plantPage;
+    showPlantDashboard(target);
+    if(event.detail===0){
+      const toggle=$("#plantPageToggle");
+      if(toggle?.getClientRects().length)toggle.focus();
+      else appView.querySelector('[data-plant-page][aria-current="page"]')?.focus();
+    }
+  });
   $$('[data-jump-page]').forEach(b=>b.onclick=()=>showPlantDashboard(b.dataset.jumpPage));
   $$('[data-process-calculator]').forEach(button=>button.onclick=()=>selectCalculator(button.dataset.processCalculator));
   $('[data-process-all]')?.addEventListener('click',showAllCalculators);

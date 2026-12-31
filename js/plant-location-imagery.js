@@ -224,16 +224,13 @@
   }
 
   function createMapCard(plant,position){
-    const name=plant?.master?.name||'Kläranlage';
     const card=document.createElement('section');
     card.className='plant-location-imagery';
     card.dataset.plantImageryCard=String(plant.id||'');
     card.innerHTML=`
       <div class="plant-location-imagery-head">
         <div class="plant-location-imagery-title">
-          <p class="eyebrow">Standort</p>
-          <h2>Satellitenbild · ${escapeHtml(name)}</h2>
-          <p>Interaktive Standortansicht auf Basis der hinterlegten Anlagenkoordinaten.</p>
+          <h2>Kartendarstellung</h2>
         </div>
         <div class="plant-location-imagery-modes" role="group" aria-label="Kartendarstellung">
           <button type="button" data-plant-imagery-mode="satellite" aria-pressed="false">Satellit</button>
@@ -263,24 +260,18 @@
     return String(value??'').replace(/[&<>'"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[char]));
   }
 
-  function insertCard(page,card){
-    const first=page.firstElementChild;
-    if(first)first.insertAdjacentElement('afterend',card);
-    else page.appendChild(card);
-  }
-
   function reconcile(){
     cleanupDetachedMap();
-    const page=document.querySelector('.plant-page[data-current-page="overview"]');
-    if(!page)return;
+    const host=document.querySelector('#plantLocationImagery');
+    if(!host?.open)return;
     const plant=activePlant();
     if(!plant)return;
     const plantId=String(plant.id||'');
-    const existing=page.querySelector(':scope > [data-plant-imagery-card]');
+    const existing=host.querySelector(':scope > [data-plant-imagery-card]');
     if(existing?.dataset.plantImageryCard===plantId)return;
     existing?.remove();
     const position=plantPosition(plant);
-    insertCard(page,position?createMapCard(plant,position):createEmptyCard(plant));
+    host.append(position?createMapCard(plant,position):createEmptyCard(plant));
   }
 
   function queue(){
@@ -288,6 +279,12 @@
     scheduled=true;
     requestAnimationFrame(()=>{scheduled=false;reconcile()});
   }
+
+  document.addEventListener('toggle',event=>{
+    if(event.target.id!=='plantLocationImagery'||!event.target.open)return;
+    queue();
+    requestAnimationFrame(()=>mounted.map?.resize?.());
+  },true);
 
   document.addEventListener('keydown',event=>{
     if(event.key!=='Escape')return;

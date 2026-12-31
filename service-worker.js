@@ -1,10 +1,10 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r36-sx02-filters`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r37-sx03-record`;
 const FILES=[
   "./",
   "./index.html",
   "./styles.css?v=0.12.1-r28-field-usability",
-  "./clean-edition.css?v=0.12.1-r36-sx02-filters",
+  "./clean-edition.css?v=0.12.1-r37-sx03-record",
   "./images/vta-logo.png",
   "./images/products/chemical/lab-bottle-base.png",
   "./document-fixes.css?v=0.11.0-alpha.23",
@@ -39,7 +39,7 @@ const FILES=[
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/navigation-enhancements.js?v=0.12.1-r30-complete-ux",
-  "./js/app.js?v=0.12.1-r36-sx02-filters",
+  "./js/app.js?v=0.12.1-r37-sx03-record",
   "./js/plant-record.js?v=0.12.1-r4",
   "./js/plant-list.js",
   "./js/knowledge-entry.js?v=0.11.0-alpha.77-knowledge1",
@@ -53,7 +53,7 @@ const FILES=[
   "./js/sales-territory-config.js",
   "./assets/data/bundeslaender-vg250.geojson",
   "./assets/data/demo-sales-regions.geojson",
-  "./js/plant-location-imagery.js?v=0.11.0-alpha.69",
+  "./js/plant-location-imagery.js?v=0.12.1-r37-sx03-record",
   "./js/plant-gps-summary.js?v=0.11.0-alpha.73-gps-summary1",
   "./js/firebase-config.js?v=0.11.0-alpha.42",
   "./js/firebase-auth.js?v=0.11.0-alpha.42",

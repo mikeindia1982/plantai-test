@@ -222,6 +222,34 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     await sleep(300);
     assert.equal(await evaluate(`document.querySelectorAll('.record-disclosure').length`),10);
     assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.plant-nav-primary [data-plant-page]'),el=>el.dataset.plantPage)`),['overview','chemicals','technology','sales','visits']);
+    const recordPages=['overview','chemicals','technology','sales','visits','record','tasks','process-engineering'];
+    for(const [width,height] of [[390,844],[768,1024],[1365,800]]){
+      await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<700});
+      for(const page of recordPages){
+        if(width<=1100){
+          assert.equal(await evaluate(`document.querySelector('#plantPageToggle').getAttribute('aria-expanded')`),'false');
+          assert.equal(await evaluate(`document.querySelector('#plantPageMenu').getClientRects().length`),0);
+          await evaluate(`document.querySelector('#plantPageToggle').click()`);
+          assert.ok(await evaluate(`document.querySelector('#plantPageMenu').getClientRects().length>0`));
+        }
+        await evaluate(`document.querySelector('[data-plant-page="${page}"]').click()`);await sleep(100);
+        assert.equal(await evaluate(`document.querySelector('.plant-page').dataset.currentPage`),page);
+        assert.equal(await evaluate(`document.querySelector('[data-plant-page][aria-current="page"]').dataset.plantPage`),page);
+        assert.equal(await evaluate(`document.querySelector('#breadcrumbCurrent').textContent`),'Anlagen');
+        assert.equal(await evaluate(`document.querySelectorAll('#startVisit').length`),1);
+        assert.equal(await evaluate(`document.querySelectorAll('#startVisitMain,#startVisitCockpit').length`),0);
+        assert.equal(await evaluate(`document.documentElement.scrollWidth>innerWidth`),false,`${width}px ${page} overflow`);
+        assert.ok(await evaluate(`Array.from(document.querySelectorAll('.plant-quick-actions>*')).every(el=>el.getBoundingClientRect().height>=44)`));
+        if(page==='overview'){
+          assert.equal(await evaluate(`document.querySelector('#plantLocationImagery').open`),false);
+          assert.equal(await evaluate(`document.querySelectorAll('[data-plant-imagery-card]').length`),0);
+          assert.ok(await evaluate(`!!document.querySelector('.plant-contact-summary')`));
+        }
+        if(page==='tasks')assert.equal(await evaluate(`document.querySelector('#quickActionForm').closest('details').open`),false);
+      }
+    }
+    await evaluate(`document.querySelector('[data-plant-page="record"]').click()`);
+
     await evaluate(`document.querySelector('[data-primary-view="plants"]').click();document.querySelector('#createPlantTop').click()`);await sleep(100);
     assert.ok(await evaluate(`document.querySelector('[name="master.name"]').required&&!document.querySelector('[name="master.name"]').closest('details')`));
     assert.ok(await evaluate(`document.querySelector('#capturePlantLocation').getBoundingClientRect().width>0`));

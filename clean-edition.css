@@ -702,3 +702,127 @@ body .commercial-supply-metrics div { padding: var(--space-1) 0; border-radius: 
 .sx-portfolio-header~.plant-grid .plant-list-count{border:0;padding:8px 0}
 }
 @media print{.sx-portfolio-header.page-header,.sx-portfolio-metrics>button{background-color:#fff;color:#123047}.sx-portfolio-header :is(h1,p,strong,span){color:#123047}}
+
+/* Plant record */
+.plant-switch-label{display:none}
+.plant-record-view .plant-shell-header{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,340px);
+  align-items:center;gap:16px;margin:0 0 10px;padding:20px;
+  background:#123047;color:#fff;border:1px solid #244c65;border-radius:14px
+}
+.plant-shell-identity{min-width:0}
+.plant-record-view .plant-shell-header h1{margin:0;font-size:clamp(1.25rem,2vw,1.75rem);line-height:1.2;color:#fff;overflow-wrap:anywhere}
+.plant-record-view .plant-shell-header .subtitle{margin:6px 0;color:#d9eaf4;font-size:.81rem;overflow-wrap:anywhere}
+.plant-shell-header [data-customer-header-chip]{margin-top:5px}
+.plant-record-view .plant-shell-header .hero-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:0;width:100%}
+.plant-record-view .plant-shell-header #startVisit{min-height:44px;background:#006ca0;border:1px solid #72b3d2;color:#fff;border-radius:9px;font-size:.95rem}
+.plant-record-view .plant-shell-header #startVisit:hover{background:#005e87}
+.plant-quick-actions{display:flex;gap:4px;justify-content:space-between}
+.plant-quick-actions>button,.plant-quick-actions>a{
+  display:flex;flex:1;min-width:0;min-height:44px;flex-direction:column;justify-content:center;align-items:center;gap:3px;
+  border:0;border-radius:7px;background:transparent;color:#e3eff7;text-decoration:none;padding:4px 2px;font:inherit;font-size:.7rem;line-height:1.1
+}
+.plant-quick-actions>button:hover,.plant-quick-actions>a:hover{background:#244d65;color:#fff}
+.plant-shell-header :is(button,a):focus-visible{outline:2px solid #fff!important;outline-offset:2px}
+.plant-quick-actions svg,.plant-contact-summary svg,.plant-page-toggle svg,.plant-switch-label svg{
+  width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0
+}
+
+.plant-record-view .plant-record-navigation{margin:0 0 12px;padding:4px;border:1px solid var(--line);border-radius:11px;background:var(--surface)}
+.plant-record-navigation .plant-page-toggle{display:none}
+.plant-page-menu{display:flex;flex-wrap:wrap;gap:4px}
+.plant-page-menu .plant-nav-primary,.plant-page-menu .plant-nav-secondary{display:flex;flex:1 1 auto;gap:4px;padding:0;border:0}
+.plant-page-menu .plant-nav-primary button,.plant-page-menu .plant-nav-secondary button{flex:1 1 auto;min-height:44px;padding:6px 10px;font-size:.85rem;white-space:nowrap}
+.plant-page-menu button.active{background:#e8f2f7;color:#123047;font-weight:700}
+.plant-record-view .plant-page{gap:12px}
+.plant-record-view .plant-page>.dashboard-section,.plant-record-view .plant-page>.plant-record{margin:0}
+.plant-record-view .plant-page .section-heading{gap:8px;margin-bottom:10px;align-items:center}
+.plant-record-view .plant-page .section-heading h2{margin:0;font-size:1.1rem}
+.plant-record-view .plant-page .section-heading .eyebrow{font-size:.68rem;margin:0 0 3px}
+.plant-record-view .plant-page .section-actions{gap:6px;margin-top:8px}
+.plant-record-view .plant-page .section-actions .button{padding:9px 12px;font-size:.86rem}
+.plant-record-view .plant-page .technical-disclosure,.plant-overview-detail,.plant-record-view .record-disclosure{
+  min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:0 12px
+}
+.plant-record-view .plant-page .technical-disclosure>summary,.plant-overview-detail>summary,.plant-record-view .record-disclosure>summary{
+  min-height:44px;display:flex;align-items:center;gap:8px;padding:10px 0;cursor:pointer;font-size:.91rem;font-weight:650;list-style:none
+}
+.plant-record-view .plant-page .technical-disclosure>summary::-webkit-details-marker,.plant-overview-detail>summary::-webkit-details-marker,.plant-record-view .record-disclosure>summary::-webkit-details-marker{display:none}
+.plant-record-view .plant-page .technical-disclosure>summary::after,.plant-overview-detail>summary::after,.plant-record-view .record-disclosure>summary::after{
+  content:"";width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);margin:0 3px 4px auto;flex-shrink:0
+}
+.plant-record-view .plant-page .technical-disclosure[open]>summary::after,.plant-overview-detail[open]>summary::after,.plant-record-view .record-disclosure[open]>summary::after{transform:rotate(225deg);margin-bottom:0}
+.plant-overview-detail[open]{padding-bottom:10px}
+.plant-overview-detail>.r30-rhythm-card,.plant-overview-detail>.r30-tech-snapshot,.plant-overview-detail>.plant-master-summary,.plant-overview-detail>.process-data-basis{margin:0}
+.plant-record-view .record-disclosure{margin-bottom:8px}
+.plant-record-view .plant-record>.section-heading .eyebrow,.plant-record-view .plant-record>.section-heading .form-note{display:none}
+.plant-record-view .technical-assets-grid{gap:10px}
+.plant-record-view .technical-summary-card{min-width:0;padding:12px;border-radius:10px}
+.plant-record-view .technical-summary-card .asset-edit-button{min-height:44px;font-size:.85rem;white-space:normal}
+.plant-record-view .sales-quick-actions{margin:0;padding:12px;border-radius:10px}
+.plant-record-view .sales-quick-grid .button{padding:8px 10px;font-size:.86rem}
+.plant-record-view .action-center .plant-overview-detail{margin-bottom:12px}
+.plant-record-view .quick-action-form{grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));margin:0}
+.plant-record-view .quick-action-form input,.plant-record-view .quick-action-form select{min-width:0}
+.plant-record-view .quick-action-form input[name="title"]{grid-column:1/-1}
+.plant-record-view .process-engineering-intro{margin:0;padding:12px}
+.plant-record-view .process-engineering-intro h2{margin:0}
+.plant-record-view .process-engineering-intro p{font-size:.83rem;margin:4px 0 0}
+.plant-record-view .process-engineering-group{padding:12px 0}
+.plant-record-view .process-calculator-list button{min-height:48px}
+
+.plant-record-view .today-cockpit{display:grid;gap:8px;margin:0;padding:0;border:0;background:transparent}
+.plant-record-view .today-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.plant-record-view .today-card{min-width:0;min-height:72px;margin:0;padding:10px;border-radius:10px;text-align:left;overflow-wrap:anywhere}
+.plant-record-view .today-card>span{font-size:.76rem;text-transform:none;letter-spacing:0}
+.plant-record-view .today-card>strong{font-size:1.12rem;margin:4px 0 0;color:#123047;line-height:1.25}
+.plant-record-view .today-alerts{margin:0;gap:6px}
+.plant-record-view .today-alert{padding:8px 10px;border-radius:9px}
+.plant-record-view .today-alert strong{font-size:.88rem}
+.plant-record-view .today-alert span{font-size:.8rem;overflow-wrap:anywhere}
+.plant-contact-summary{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.plant-contact-summary>svg{color:var(--primary)}
+.plant-contact-summary>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.plant-contact-summary small{display:block;color:var(--muted);font-size:.77rem}
+.plant-contact-summary .text-button{min-height:44px;padding:4px}
+.plant-record-view .plant-quick-location{margin:0;padding:12px;border-radius:10px}
+.plant-record-view .plant-quick-location h2{font-size:1rem;margin:0 0 4px}
+.plant-record-view .plant-quick-location>p{margin:0;font-size:.87rem}
+.plant-record-view .plant-quick-location dl{font-size:.82rem;margin:6px 0}
+#plantLocationImagery{margin-top:8px;padding:0;border:0;border-top:1px solid var(--line);border-radius:0}
+#plantLocationImagery .plant-location-imagery:not(.is-expanded){margin:0}
+#plantLocationImagery .plant-location-imagery:not(.is-expanded) .plant-location-imagery-map{height:180px;min-height:180px}
+#plantLocationImagery .plant-location-imagery:not(.is-expanded) .plant-location-imagery-head{padding:8px 10px}
+#plantLocationImagery .plant-location-imagery:not(.is-expanded) .plant-location-imagery-title h2{font-size:.9rem}
+
+@media(max-width:1100px){
+  .plant-record-navigation .plant-page-toggle{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;padding:6px 10px;background:transparent;border:0;color:#123047;font-weight:700;text-align:left}
+  .plant-page-toggle-hint{display:flex;align-items:center;gap:4px;font-size:.75rem;color:var(--muted);font-weight:400}
+  .plant-page-toggle[aria-expanded="false"]+.plant-page-menu{display:none}
+  .plant-page-toggle[aria-expanded="true"] .plant-page-toggle-hint svg{transform:rotate(180deg)}
+  .plant-page-menu{flex-direction:column;border-top:1px solid var(--line);padding:5px}
+  .plant-page-menu .plant-nav-primary,.plant-page-menu .plant-nav-secondary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+  .plant-page-menu .plant-nav-primary button,.plant-page-menu .plant-nav-secondary button{min-width:0;white-space:normal;text-align:left}
+}
+@media(max-width:820px){
+  .plant-record-view .topbar{flex-wrap:nowrap;gap:4px}
+  .plant-record-view .topbar-left{flex:1 1 auto;width:auto}
+  .plant-record-view .topbar-actions{flex:0 0 auto;width:auto;gap:3px}
+  .plant-record-view .topbar-plant{position:relative;flex:0 0 auto;min-height:44px;display:flex;align-items:center}
+  .plant-record-view .plant-switch-label{display:flex;align-items:center;gap:2px;font-size:.75rem;color:var(--primary);white-space:nowrap}
+  .plant-record-view .plant-switch-label svg{width:12px;height:12px}
+  .plant-record-view .topbar-plant select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+  .plant-record-view .topbar-plant:focus-within{outline:2px solid var(--primary);outline-offset:2px;border-radius:5px}
+  .plant-record-view #activePlantBadge{display:none!important}
+  .plant-record-view .main-content{padding:12px}
+  .plant-record-view .plant-shell-header{grid-template-columns:minmax(0,1fr);padding:14px;gap:10px}
+  .plant-record-view .plant-shell-header h1{font-size:1.25rem}
+  .plant-record-view .plant-shell-header .subtitle{font-size:.77rem}
+  .plant-record-view .plant-page .section-heading{align-items:flex-start;flex-wrap:wrap}
+  .plant-record-view .process-engineering-group{padding:10px 0}
+}
+@media(max-width:360px){
+  .plant-record-view .plant-switch-label{font-size:.68rem}
+  .plant-record-view .topbar-left #breadcrumbHome{min-width:32px;padding:4px}
+  .plant-record-view .topbar-left #vtaNavigationBack{width:32px}
+}
