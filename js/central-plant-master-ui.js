@@ -69,7 +69,8 @@ export function mountCentralPlantMaster(root,{back,openRecord,storage=localStora
 export async function mountMasterOverview(root,{storage=localStorage,openRecord,read=readLocalMaster}){
   let snapshot;
   try{snapshot=await read();}catch(e){if(root.isConnected){root.hidden=false;root.textContent="Zentraler Anlagenstamm konnte nicht gelesen werden. Keine Daten wurden geändert.";}return;}
-  if(!root.isConnected||!snapshot.rows.length)return;
+  if(!root.isConnected)return;
+  if(!snapshot.rows.length){root.remove();return;}
   root.hidden=false;
   root.innerHTML=`<h2>Zentraler Anlagenstamm</h2><p>Gemeinsame Stammdaten auf diesem Gerät. Nicht verknüpfte Anlagen haben noch keine persönliche Akte.</p><div class="form-grid"><label class="field-label">Zentrale Anlagen suchen<input type="search" data-master-search placeholder="Anlage, Betreiber, PLZ, Ort"></label><label class="field-label">Bundesland<select data-master-region><option value="all">Alle Bundesländer</option>${GERMAN_STATES.map(([v,l])=>`<option value="${v}">${esc(l)}</option>`).join("")}<option value="unknown">Nicht zugeordnet / Ausland</option></select></label></div><p data-master-count role="status"></p><div data-master-rows class="plant-import-rows"></div><div class="plant-import-pagination"><button data-master-prev type="button" class="button secondary">Zurück</button><span data-master-page></span><button data-master-next type="button" class="button secondary">Weiter</button></div>`;
   const f=name=>root.querySelector("[data-master-"+name+"]");

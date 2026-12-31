@@ -477,9 +477,16 @@ test('normal spreadsheet import button saves 1411 central plants without legacy 
   assert.equal(await evaluate("JSON.stringify(window.beforeMasterImport)===JSON.stringify([localStorage.getItem('abwasser-plants-v07'),localStorage.getItem('abwasser-plants-backup-v087')])"),true);
   await evaluate("document.querySelector('#leavePlantImport').click()");
   await wait("document.querySelector('#centralMasterOverview [data-master-count]')?.textContent.includes('1411 von 1411')");
+  // CDP Page.reload acknowledges before the old document necessarily disappears.
+  // Wait for a new JS realm and app startup, then independently verify persisted rows.
+  await evaluate("window.r54BeforeReload=true");
   await send('Page.reload',{ignoreCache:false});
-  await wait("!!document.querySelector('[data-primary-view=plants]') && !!document.querySelector('#activePlantSelect option')");
-  await evaluate("document.querySelector('[data-primary-view=plants]').click()");
+  await wait("document.readyState==='complete' && !window.r54BeforeReload && typeof document.querySelector('[data-primary-view=plants]')?.onclick==='function' && !!document.querySelector('#activePlantSelect option')");
+  assert.equal(await evaluate("(async()=>{const {readLocalMaster}=await import('./js/central-plant-master.js');return (await readLocalMaster()).rows.length})()"),1411);
+  // A reload can already restore the Anlagen page; navigate only when needed.
+  if(!await evaluate("!!document.querySelector('#centralMasterOverview')")){
+    await evaluate("document.querySelector('[data-primary-view=plants]').click()");
+  }
   await wait("document.querySelector('#centralMasterOverview [data-master-count]')?.textContent.includes('1411 von 1411')");
  });
 });
