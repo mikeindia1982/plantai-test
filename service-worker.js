@@ -1,10 +1,10 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r44-plant-storage`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r45-central-catalog`;
 const FILES=[
   "./",
   "./index.html",
   "./styles.css?v=0.12.1-r28-field-usability",
-  "./clean-edition.css?v=0.12.1-r44-plant-storage",
+  "./clean-edition.css?v=0.12.1-r45-central-catalog",
   "./images/vta-logo.png",
   "./images/products/chemical/lab-bottle-base.png",
   "./document-fixes.css?v=0.11.0-alpha.23",
@@ -41,7 +41,7 @@ const FILES=[
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/navigation-enhancements.js?v=0.12.1-r39-ux3-calendar",
-  "./js/app.js?v=0.12.1-r44-plant-storage",
+  "./js/app.js?v=0.12.1-r45-central-catalog",
   "./js/calendar-core.js?v=0.12.1-r39-ux2-calendar",
   "./js/task-list.js",
   "./js/plant-record.js?v=0.12.1-r38-sx03-record",
@@ -51,6 +51,9 @@ const FILES=[
   "./js/plant-import.js",
   "./js/plant-import-file.js",
   "./js/plant-import-ui.js",
+  "./js/plant-catalog.js",
+  "./js/plant-catalog-ui.js",
+  "./assets/data/plant-catalog.json",
   "./js/knowledge-entry.js?v=0.11.0-alpha.77-knowledge1",
   "./js/components/knowledge-base.js",
   "./js/repositories/knowledge-repository.js",
@@ -67,13 +70,13 @@ const FILES=[
   "./js/firebase-config.js?v=0.11.0-alpha.42",
   "./js/firebase-auth.js?v=0.11.0-alpha.42",
   "./js/sales-workspace-ui.js?v=0.11.0-alpha.52",
-  "./js/sales-offers-ui.js?v=0.12.1-r44-plant-storage",
+  "./js/sales-offers-ui.js?v=0.12.1-r45-central-catalog",
   "./js/sales-controlling-core.js",
   "./js/field-planning-core.js",
   "./js/field-planning-ui.js",
-  "./js/sales-controlling-ui.js?v=0.12.1-r44-plant-storage",
-  "./js/field-sales-dashboard.js?v=0.12.1-r44-plant-storage",
-  "./js/customer-supply-intelligence.js?v=0.12.1-r44-plant-storage",
+  "./js/sales-controlling-ui.js?v=0.12.1-r45-central-catalog",
+  "./js/field-sales-dashboard.js?v=0.12.1-r45-central-catalog",
+  "./js/customer-supply-intelligence.js?v=0.12.1-r45-central-catalog",
   "./js/supply-forecast-core.js",
   "./js/field-edit-guard.js",
   "./js/customer-supply-ui-guard.js?v=0.11.0-alpha.56",
@@ -145,6 +148,17 @@ self.addEventListener("fetch",event=>{
   const previewPath=new URL("./preview-alpha47/",self.registration.scope).pathname;
   if(requestUrl.pathname.startsWith(previewPath)) return;
 
+  if(requestUrl.href===new URL("./assets/data/plant-catalog.json",self.registration.scope).href){
+    // Only the catalog client may persist a network response after strict validation.
+    event.respondWith(fetch(event.request).then(response=>{
+      if(!response.ok)throw Error("Katalog nicht verfügbar");
+      return response;
+    }).catch(async()=>{
+      const verified=await caches.open("plantai-validated-catalog-v1");
+      return await verified.match(event.request)||await (await caches.open(CACHE)).match(event.request)||new Response("Katalog offline nicht verfügbar",{status:503});
+    }));
+    return;
+  }
   const isNavigation=event.request.mode==="navigate";
   if(isNavigation){
     event.respondWith(

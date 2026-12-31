@@ -1,0 +1,67 @@
+{
+  "schema": "plantai-plant-catalog-v1",
+  "kind": "synthetic",
+  "version": 1,
+  "entries": [
+    {
+      "id": "ka-0877472579cef283c394e2ac",
+      "master": {
+        "name": "Demo Kataloganlage Ost",
+        "type": "municipal",
+        "capacityPE": "50000"
+      },
+      "address": {
+        "street": "",
+        "postalCode": "",
+        "city": "Musterort Ost",
+        "country": "Deutschland",
+        "state": "Brandenburg",
+        "latitude": "",
+        "longitude": ""
+      },
+      "operator": {
+        "name": "Demo Wasserverband Ost"
+      }
+    },
+    {
+      "id": "ka-90be93bb988d6f4a80a44314",
+      "master": {
+        "name": "Demo Kataloganlage Mitte",
+        "type": "industrial",
+        "capacityPE": "12000"
+      },
+      "address": {
+        "street": "",
+        "postalCode": "",
+        "city": "Musterort Mitte",
+        "country": "Deutschland",
+        "state": "Berlin",
+        "latitude": "",
+        "longitude": ""
+      },
+      "operator": {
+        "name": "Demo Industriebetrieb Mitte"
+      }
+    },
+    {
+      "id": "ka-d2127d0fb76d791f6502230f",
+      "master": {
+        "name": "Demo Kataloganlage Nord",
+        "type": "municipal",
+        "capacityPE": "24000"
+      },
+      "address": {
+        "street": "",
+        "postalCode": "",
+        "city": "Musterort Nord",
+        "country": "Deutschland",
+        "state": "Mecklenburg-Vorpommern",
+        "latitude": "",
+        "longitude": ""
+      },
+      "operator": {
+        "name": "Demo Wasserverband Nord"
+      }
+    }
+  ]
+}

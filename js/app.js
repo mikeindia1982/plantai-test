@@ -1,3 +1,5 @@
+import {mountPlantCatalog} from "./plant-catalog-ui.js";
+import {applyCatalogPlan} from "./plant-catalog.js";
 import {parsePlantSnapshot,assertPlantRevision,writePlantSnapshot,PlantStorageError} from "./services/plant-storage.js";
 import {mountPlantImport} from "./plant-import-ui.js";
 import {compactImportedPlant} from "./plant-import.js";
@@ -1988,7 +1990,23 @@ const plantListState={query:"",type:"all",sortKey:"",sortDirection:1};
 
 function showPlantImport(){
   setView("plants");setBreadcrumb("Anlagen importieren");
-  mountPlantImport(appView,{getPlants:()=>plants,commit:commitPlantImport,back:()=>showApplication("plants")});
+  mountPlantImport(appView,{getPlants:()=>plants,commit:commitPlantImport,back:()=>showApplication("plants"),openCatalog:showPlantCatalog,downloadCatalog:downloadJson});
+}
+function catalogDemoMode(){return localStorage.getItem("vta-workspace-mode-v01")==="demo";}
+function showPlantCatalog(){
+  setView("plants");setBreadcrumb("Zentraler Anlagenkatalog");
+  mountPlantCatalog(appView,{getPlants:()=>plants.map(serializeStoredPlant),commit:commitPlantCatalog,back:()=>showApplication("plants"),region:selectedRegion,isDemo:catalogDemoMode});
+}
+function commitPlantCatalog(catalog,rows){
+  if(!catalogDemoMode())throw Error("Testkatalog kann nur im Demo-Modus übernommen werden.");
+  requireWritablePlants();
+  const previous=loadedPlantPayload,now=new Date().toISOString();
+  const next=JSON.stringify(applyCatalogPlan(catalog,plants.map(serializeStoredPlant),rows,now));
+  if(next.length>1800000)throw Error("Der lokale Anlagenbestand wird zu groß. Bitte kleinere Gebiete einzeln übernehmen.");
+  const hydrated=parsePlantSnapshot(next).map(hydrateStoredPlant);
+  writePlantSnapshot(localStorage,{primaryKey:STORAGE_PLANTS,backupKey:STORAGE_BACKUP,expected:previous,payload:next,reserveKey:STORAGE_BACKUP+"-import-reserve"});
+  loadedPlantPayload=next;plants=hydrated;
+  try{renderPlantSelector();}catch(error){console.warn("Katalog gespeichert, Anlagenauswahl nicht aktualisiert",error);}
 }
 function commitPlantImport(records){
   if(!records.length)throw Error("Keine freigegebenen Datensätze.");

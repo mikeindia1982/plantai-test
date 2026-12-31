@@ -1,5 +1,6 @@
 import {cp, mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import path from 'node:path';
+import {validateCatalog} from '../js/plant-catalog.js';
 
 const output=path.resolve(process.env.PLANTAI_BUILD_DIR||'_site');
 const config=await readFile('js/firebase-config.js','utf8');
@@ -12,6 +13,9 @@ if(/<script[^>]+src="js\/firebase-(?:plant-migration|task-sync|task-global-view|
   throw new Error('Test build must not load Firebase write modules.');
 if(!worker.includes("const CACHE_PREFIX='plantai-test-';")||manifest.id!=='./'||manifest.scope!=='./')
   throw new Error('Test PWA identity is not configured.');
+
+const catalog=validateCatalog(JSON.parse(await readFile('assets/data/plant-catalog.json','utf8')));
+if(catalog.entries.some(entry=>!entry.master.name.startsWith('Demo ')))throw new Error('Public test catalog requires synthetic Demo entries.');
 
 await mkdir(output);
 for(const entry of await readdir('.',{withFileTypes:true})){
