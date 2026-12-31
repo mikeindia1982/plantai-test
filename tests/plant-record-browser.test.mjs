@@ -140,6 +140,33 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     }
     await evaluate(`(()=>{const original=${JSON.stringify(originalDashboardData)};for(const [key,value] of [['abwasser-plants-v07',original.plants],['vta-sales-offers-v01',original.offers],['abwasser-commercial-intelligence-v01',original.commercial],['abwasser-customer-status-filter-v01',original.filter]])value===null?localStorage.removeItem(key):localStorage.setItem(key,value)})()`);
     await call('Page.reload',{ignoreCache:false});await sleep(3000);
+    const importFixture=(await readFile(new URL('./fixtures/plant-import-synthetic.xlsx',import.meta.url))).toString('base64');
+    const selectImportFile=async()=>{
+      await evaluate(`document.querySelector('[data-primary-view="plants"]').click();document.querySelector('#importPlantTop').click()`);
+      await evaluate(`(()=>{const input=document.querySelector('#plantImportFile'),transfer=new DataTransfer();transfer.items.add(new File([Uint8Array.from(atob('${importFixture}'),c=>c.charCodeAt(0))],'synthetisch.xlsx'));input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+      for(let i=0;i<30;i++){if(await evaluate(`!!document.querySelector('#preparePlantImport')`))break;await sleep(200)}
+      assert.ok(await evaluate(`!!document.querySelector('#preparePlantImport')`),'XLSX preview: '+await evaluate(`document.querySelector('#plantImportNotice').textContent`));
+      await evaluate(`document.querySelector('#preparePlantImport').click()`);
+    };
+    await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+    await selectImportFile();
+    assert.equal(await evaluate(`document.querySelector('#commitPlantImport').disabled`),true);
+    assert.equal(await evaluate(`document.documentElement.scrollWidth>innerWidth`),false);
+    await evaluate(`document.querySelector('#confirmPlantImport').click();document.querySelector('#commitPlantImport').click()`);
+    const imported=await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.master.name==='Import Testanlage')`);
+    assert.ok(imported,'Import failed');
+    assert.equal(imported.importMeta.storage,'compact');assert.equal(imported.address.state,'Bayern');
+    assert.equal(imported.importMeta.customerStatus,'existing');assert.equal(imported.visits.length,0);
+    await call('Page.reload',{ignoreCache:false});await sleep(2500);
+    await evaluate(`document.querySelector('[data-primary-view="plants"]').click()`);await sleep(250);
+    assert.equal(await evaluate(`document.querySelector('[data-open-plant="${imported.id}"]').closest('tr').dataset.customerStatus`),'existing');
+    await evaluate(`document.querySelector('[data-open-plant="${imported.id}"]').click()`);await sleep(250);
+    assert.equal(await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id==='${imported.id}').importMeta.storage`),'compact');
+    await selectImportFile();
+    assert.equal(await evaluate(`document.querySelector('#commitPlantImport').textContent.trim()`),'0 Anlagen importieren');
+    await evaluate(`localStorage.setItem('abwasser-plants-v07',${JSON.stringify(originalDashboardData.plants)});localStorage.setItem('abwasser-active-plant-v07',${JSON.stringify(bootPlants[0].id)})`);
+    await call('Emulation.setDeviceMetricsOverride',{width:1365,height:800,deviceScaleFactor:1,mobile:false});
+    await call('Page.reload',{ignoreCache:false});await sleep(2500);
     await evaluate(`(()=>{
       const plants=JSON.parse(localStorage.getItem('abwasser-plants-v07'));
       for(const plant of plants){plant.actions=[];plant.visits=[]}

@@ -1,3 +1,5 @@
+import {mountPlantImport} from "./plant-import-ui.js";
+import {compactImportedPlant} from "./plant-import.js";
 import {REGION_FILTER_KEY,plantRegion,regionPlants,regionOptions,validRegionFilter} from "./plant-region.js";
 import {taskEntries,filterTaskEntries} from "./task-list.js";
 import {isAppointmentClosed,appointmentInterval,appointmentConflicts,appointmentDurations,appointmentFormTime,appointmentSchedule,calendarEvent,calendarIcs,outlookComposeUrl} from "./calendar-core.js?v=0.12.1-r39-ux2-calendar";
@@ -801,6 +803,9 @@ async function storeProductFile(key,file){const db=await openProductDb();const r
 async function getProductFile(key){const db=await openProductDb();return new Promise((resolve,reject)=>{const req=db.transaction("files","readonly").objectStore("files").get(key);req.onsuccess=()=>{const value=req.result;db.close();resolve(value?.blob instanceof Blob?value.blob:value instanceof Blob?value:null)};req.onerror=()=>{db.close();reject(req.error)}})}
 async function deleteProductFile(key){const db=await openProductDb();return new Promise((resolve,reject)=>{const tx=db.transaction("files","readwrite");tx.objectStore("files").delete(key);tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}})}
 
+const compactPlantSnapshots=new WeakMap();
+localStorage.removeItem(STORAGE_BACKUP+"-import-reserve");
+let loadedPlantPayload=localStorage.getItem(STORAGE_PLANTS);
 let plants=loadPlants();
 let activePlantId=localStorage.getItem(STORAGE_ACTIVE_PLANT)||plants[0]?.id||"";
 if(activePlantId&&!plants.some(p=>p.id===activePlantId))activePlantId=plants[0]?.id||"";
@@ -826,8 +831,19 @@ const appView=$("#applicationView");
 function loadPlants(){
   try{
     const parsed=JSON.parse(localStorage.getItem(STORAGE_PLANTS)||"[]");
-    return Array.isArray(parsed)?parsed.map(normalizePlant):[];
+    return Array.isArray(parsed)?parsed.map(hydrateStoredPlant):[];
   }catch{return []}
+}
+function hydrateStoredPlant(raw){
+  const plant=normalizePlant(raw);
+  if(raw.importMeta?.storage==="compact")compactPlantSnapshots.set(plant,{raw,baseline:JSON.stringify(plant)});
+  return plant;
+}
+function serializeStoredPlant(plant){
+  const snapshot=compactPlantSnapshots.get(plant);
+  if(snapshot&&JSON.stringify(plant)===snapshot.baseline)return snapshot.raw;
+  if(plant.importMeta?.storage==="compact")return {...plant,importMeta:{...plant.importMeta,storage:"expanded"}};
+  return plant;
 }
 function savePlants({builtInDemoOnly=false,quiet=false,refreshSelector=true}={}){
   try{
@@ -846,10 +862,11 @@ function savePlants({builtInDemoOnly=false,quiet=false,refreshSelector=true}={})
         savedPlants[index]={...savedPlants[index],parameters};
       }
     }
-    const payload=JSON.stringify(savedPlants);
+    const payload=JSON.stringify(builtInDemoOnly?savedPlants:savedPlants.map(serializeStoredPlant));
     if(previous)localStorage.setItem(STORAGE_BACKUP,previous);
     localStorage.setItem(STORAGE_PLANTS,payload);
     if(localStorage.getItem(STORAGE_PLANTS)!==payload)throw new Error("Speicherprüfung fehlgeschlagen");
+    loadedPlantPayload=payload;
     if(activePlantId)localStorage.setItem(STORAGE_ACTIVE_PLANT,activePlantId);
     else localStorage.removeItem(STORAGE_ACTIVE_PLANT);
     if(refreshSelector)renderPlantSelector();
@@ -1733,8 +1750,8 @@ function showGlobalPage(page){
   }else if(page==="backup"){
     appView.innerHTML=`${globalPageHeader("Datensicherheit","Backup","Teilbackups verwalten und experimentelle Archive lokal prüfen.")}<section class="backup-center"><article><h2>Teilbackup exportieren (bisheriges Format)</h2><p>Enthält Profil, Anlagen einschließlich eingebetteter Inhalte, Produktstammdaten und aktive Anlagen-ID. Separate Berechnungsstände, IndexedDB und externe Originaldateien fehlen. Unverschlüsselt; geschützt aufbewahren.</p><button class="button primary" id="globalExportBackup" type="button">Teilbackup exportieren</button></article><article><h2>Bisherigen Teilimport verwalten</h2><p>Bestehende Alt-Funktion: kann Profil-, Anlagen- und Produktdaten ersetzen. Keine vollständige Wiederherstellung; bei Datenverlust nicht ohne kontrollierte Vorab-Sicherung verwenden.</p><label class="button secondary file-label-inline">Teilbackup auswählen (Alt-Import)<input id="globalImportBackup" type="file" accept=".json,application/json"></label></article></section>${backupReviewMarkup()}`;
     mountBackupReview($("#backupArchiveReview"));
-    $("#globalExportBackup").onclick=()=>downloadJson(`abwasser-rechner-sicherung-${new Date().toISOString().slice(0,10)}.json`,{schema:"abwasser-rechner-backup-v1",version:VERSION,exportedAt:new Date().toISOString(),employeeProfile,plants,products,activePlantId});
-    $("#globalImportBackup").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());if(!Array.isArray(data.plants)||!data.employeeProfile)throw new Error("Keine gültige Sicherung im bisherigen Teilbackup-Format");if(!confirm("Vorhandene Profil- und Anlagendaten durch diese Sicherung ersetzen?"))return;plants=data.plants.map(normalizePlant);products=Array.isArray(data.products)?data.products.map(normalizeProduct):products;saveProducts();employeeProfile=normalizeEmployeeProfile(data.employeeProfile);activePlantId=data.activePlantId&&plants.some(x=>x.id===data.activePlantId)?data.activePlantId:plants[0]?.id||"";if(savePlants()&&saveEmployeeProfile()){renderPlantSelector();updateProfileButton();showGlobalPage("backup");}}catch(err){alert(`Import nicht möglich: ${err.message}`)}finally{e.target.value="";}};
+    $("#globalExportBackup").onclick=()=>downloadJson(`abwasser-rechner-sicherung-${new Date().toISOString().slice(0,10)}.json`,{schema:"abwasser-rechner-backup-v1",version:VERSION,exportedAt:new Date().toISOString(),employeeProfile,plants:plants.map(serializeStoredPlant),products,activePlantId});
+    $("#globalImportBackup").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());if(!Array.isArray(data.plants)||!data.employeeProfile)throw new Error("Keine gültige Sicherung im bisherigen Teilbackup-Format");if(!confirm("Vorhandene Profil- und Anlagendaten durch diese Sicherung ersetzen?"))return;plants=data.plants.map(hydrateStoredPlant);products=Array.isArray(data.products)?data.products.map(normalizeProduct):products;saveProducts();employeeProfile=normalizeEmployeeProfile(data.employeeProfile);activePlantId=data.activePlantId&&plants.some(x=>x.id===data.activePlantId)?data.activePlantId:plants[0]?.id||"";if(savePlants()&&saveEmployeeProfile()){renderPlantSelector();updateProfileButton();showGlobalPage("backup");}}catch(err){alert(`Import nicht möglich: ${err.message}`)}finally{e.target.value="";}};
   }else if(page==="system"){
     const visitCount=plants.reduce((n,p)=>n+(p.visits||[]).length,0),actionCount=plants.reduce((n,p)=>n+(p.actions||[]).length,0);
     appView.innerHTML=`${globalPageHeader("Info & System","Abwasser-Rechner","Versions-, Datenschutz- und Systeminformationen.")}<div id="v011Diagnostics" class="system-grid"><article><span>Version</span><strong>${VERSION}</strong><small>IndexedDB-Datenkern · Alpha</small></article><article><span>Datenbestand</span><strong>${plants.length} Anlagen</strong><small>${visitCount} Besuche · ${actionCount} Aufgaben</small></article><article><span>Offline-Modus</span><strong>${navigator.onLine?'Online / offlinefähig':'Offline'}</strong><small>Lokale Speicherung im Browser</small></article><article><span>Datenmodell</span><strong>Schema ${Math.max(0,...plants.map(p=>Number(p.schemaVersion)||0))||'–'}</strong><small>Keine Cloud-Synchronisation</small></article></div><div class="record-grid"><article class="record-card"><h2>Copyright</h2><p><strong>© 2026 Mirco Krause & Sebastian Steinkohl</strong></p><p>Alle Rechte vorbehalten.</p><p>Diese Software wurde für den professionellen Einsatz im technischen Außendienst der Wasser- und Abwassertechnik entwickelt.</p></article><article class="record-card"><h2>Datenschutz</h2><p>Anlagen-, Kontakt- und Profildaten werden lokal im Browser gespeichert. Eine Übertragung an Dritte oder Cloud-Synchronisation findet in dieser Version nicht statt.</p><p>Exporte erfolgen ausschließlich durch eine bewusste Benutzeraktion.</p></article></div><article class="release-notes"><h2>Release Notes 0.9.3</h2><h3>Neu</h3><ul><li>Globale Produktbibliothek mit strukturierten Produktakten</li><li>Kontrollierter PDF-Import für SDS, Factsheets und technische Dokumente</li><li>Lokale PDF-Ablage in IndexedDB mit Prüfmaske</li><li>Asynchrone Importwarteschlange für mehrere PDFs</li><li>Importqualität mit transparenten Erkennungschecks</li></ul><h3>Verbessert</h3><ul><li>Klare Trennung zwischen appweiten Funktionen und der Navigation einer einzelnen Anlage</li><li>Reduzierte Anlagennavigation ohne systemfremde Inhalte</li><li>Vorbereitung für Dokumenten- und Produktbibliothek</li></ul></article>`;
@@ -1945,6 +1962,37 @@ async function renderPlantsMap(){
 let plantListAbort;
 const plantListState={query:"",type:"all",sortKey:"",sortDirection:1};
 
+function showPlantImport(){
+  setView("plants");setBreadcrumb("Anlagen importieren");
+  mountPlantImport(appView,{getPlants:()=>plants,commit:commitPlantImport,back:()=>showApplication("plants")});
+}
+function commitPlantImport(records){
+  if(!records.length)throw Error("Keine freigegebenen Datensätze.");
+  const previous=localStorage.getItem(STORAGE_PLANTS);
+  if(previous!==loadedPlantPayload)throw Error("Der Anlagenbestand wurde in einem anderen Fenster geändert. Bitte neu laden.");
+  const now=new Date().toISOString();
+  const added=records.map(record=>compactImportedPlant(record,makeId(),now));
+  const hydrated=added.map(hydrateStoredPlant);
+  const next=JSON.stringify([...plants.map(serializeStoredPlant),...added]);
+  // Reserve room for the next ordinary save, which also retains a backup.
+  if(next.length>1800000)throw Error("Der lokale Anlagenbestand wird zu groß. Bitte kleinere Gebiete einzeln importieren oder Speicherarchitektur erweitern.");
+  const oldBackup=localStorage.getItem(STORAGE_BACKUP);
+  const reserveKey=STORAGE_BACKUP+"-import-reserve";
+  try{
+    // Reserve room for a later full backup without touching the old primary.
+    localStorage.setItem(STORAGE_BACKUP,previous||"[]");
+    localStorage.setItem(reserveKey," ".repeat(Math.max(0,next.length-(previous||"[]").length)));
+    localStorage.setItem(STORAGE_PLANTS,next);
+  }catch(error){
+    localStorage.removeItem(reserveKey);
+    if(oldBackup===null)localStorage.removeItem(STORAGE_BACKUP);
+    else localStorage.setItem(STORAGE_BACKUP,oldBackup);
+    throw Error("Nicht genügend lokaler Speicher. Es wurden keine Anlagen übernommen.");
+  }finally{localStorage.removeItem(reserveKey);}
+  loadedPlantPayload=next;
+  plants.push(...hydrated);
+  renderPlantSelector();
+}
 function renderPlants(){
   plantListAbort?.abort();
   plantListAbort=new AbortController();
@@ -1952,7 +2000,7 @@ function renderPlants(){
   const portfolioOther=portfolioCounts.total-portfolioCounts.municipal-portfolioCounts.industrial-portfolioCounts.mixed;
   appView.innerHTML=`<section class="page-header sx-portfolio-header">
     <div class="sx-portfolio-title"><p class="eyebrow">Kundenportfolio</p><h1>Anlagen</h1><p class="subtitle">Kunden finden und Anlagenakten öffnen.</p></div>
-    <button class="button primary" id="createPlantTop">+ Neue Anlage</button>
+    <div class="plant-portfolio-actions"><button class="button primary" id="createPlantTop">+ Neue Anlage</button><button class="button secondary" id="importPlantTop">Importieren</button></div>
     <div class="sx-portfolio-metrics" role="group" aria-label="Anlagenbestand nach Typ filtern">${[["all","Anlagen gesamt",portfolioCounts.total],["municipal","Kommunal",portfolioCounts.municipal],["industrial","Industriell",portfolioCounts.industrial],["mixed","Mischanlagen",portfolioCounts.mixed],["other","Sonstige / offen",portfolioOther]].map(([type,label,count])=>`<button type="button" data-plant-type-filter="${type}" aria-pressed="${plantListState.type===type}"><strong>${count}</strong><span>${label}</span></button>`).join("")}</div></section>
   <div class="plants-view-toolbar">${regionSelector()}<div class="plant-list-controls"><label class="plant-list-search"><span class="sr-only">Anlagen, Betreiber und Standort suchen</span><input id="plantListSearch" type="search" placeholder="Anlage, Betreiber, PLZ, Kundennummer …" value="${esc(plantListState.query)}"></label>${plants.length?`<label class="plant-mobile-sort"><span class="sr-only">Sortieren nach</span><select id="plantMobileSort"><option value="">Sortieren</option>${[["name","Anlage"],["operator","Betreiber"],["capacity","Ausbaugröße"],["visit","Letzter Besuch"]].map(([key,label])=>`<option value="${key}:asc">${label} aufsteigend</option><option value="${key}:desc">${label} absteigend</option>`).join("")}</select></label>`:""}</div>
     <div class="plants-view-toggle"><button type="button" id="plantsListViewButton" class="active" aria-pressed="true"><svg aria-hidden="true"><use href="#icon-list"/></svg> Liste</button><button type="button" id="plantsMapViewButton" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-map"/></svg> Karte</button></div></div>
@@ -1972,6 +2020,7 @@ function renderPlants(){
   $("#plantsListViewButton").onclick=showPlantsListView;
   $("#plantsMapViewButton").onclick=()=>{$(".plant-grid").classList.add("hidden");$(".plant-list-controls").hidden=true;$("#plantsMapPanel").classList.remove("hidden");$("#plantsMapViewButton").classList.add("active");$("#plantsMapViewButton").setAttribute("aria-pressed","true");$("#plantsListViewButton").classList.remove("active");$("#plantsListViewButton").setAttribute("aria-pressed","false");renderPlantsMap()};
   $("#createPlantTop").onclick=()=>showPlantForm();
+  $("#importPlantTop").onclick=showPlantImport;
   bindRegionFilter(()=>{
     updateRegionMetrics();
     window.AbwasserCommercialIntelligence?.applyPlantFilter();
@@ -4304,7 +4353,12 @@ function renderPlantOverviewPage(plant){
     <details class="plant-overview-detail" id="plantLocationImagery"><summary>Standortkarte & Satellitenbild</summary></details></section>
     <details class="plant-overview-detail"><summary>Besuchsplanung & Rhythmus</summary>${rhythmMarkup(plant)}</details>
     ${technicalSnapshot?`<details class="plant-overview-detail"><summary>Ausbau & Belastung</summary>${technicalSnapshot}</details>`:""}
-    <details class="plant-overview-detail"><summary>Weitere Kontaktdaten</summary>${renderPlantMasterDataSummary(plant)}</details>`;
+    <details class="plant-overview-detail"><summary>Weitere Kontaktdaten</summary>${renderPlantMasterDataSummary(plant)}</details>${renderImportSource(plant)}`;
+}
+function renderImportSource(plant){
+  const m=plant.importMeta;if(!m)return "";
+  const rows=[["Datei",m.file],["Tabellenblatt",m.sheet],["Zeile",m.row],["Kundenname (Quelle)",m.customerName],["Betreuer (Quelle)",m.representative],["Letzte Bestellung (Quelle)",m.lastOrderDate||m.lastOrderOriginal],["Externe Anlagen-ID",m.externalId],["Bundesland (Quelle)",m.sourceState],["Bundesland (GPS)",m.gpsState]].filter(([,value])=>value);
+  return `<details class="plant-overview-detail"><summary>Importierte Quelldaten</summary><dl>${rows.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl><p class="form-note">Historische Quelldaten, keine bestätigten Bestellungen.</p></details>`;
 }
 function renderR30TechnicalSnapshot(plant){
   const num=v=>{const s=String(v??"").trim().replace(",",".");return /^\d+(?:\.\d+)?$/.test(s)?Number(s):NaN;};
@@ -4941,8 +4995,8 @@ function showProfile(){
   <article class="qr-profile-card"><p class="eyebrow">Digitale Visitenkarte</p><h2>Kontakt-QR-Code</h2><div class="qr-code">${qrSvg(employeeVCard())}</div><p>Der QR-Code enthält eine vCard und kann mit der Smartphone-Kamera gescannt werden.</p><button class="button secondary" id="downloadVCard">Kontaktdatei herunterladen</button></article></section>
   <section class="profile-dashboard-grid"><article class="cockpit-panel"><div class="panel-title"><div><p class="eyebrow">Arbeitsübersicht</p><h2>Mein Dashboard</h2></div></div><div class="cockpit-metrics"><div><strong>${plants.length}</strong><span>Anlagen lokal</span></div><div><strong>${upcomingVisits(99).length}</strong><span>Kommende Termine</span></div><div><strong>${plants.reduce((n,x)=>n+(x.visits||[]).filter(v=>v.status!=="done"&&v.status!=="cancelled").length,0)}</strong><span>Offene Besuche</span></div></div></article>
   <article class="cockpit-panel"><div class="panel-title"><div><p class="eyebrow">Datenschutz & Offline</p><h2>Lokales Teilbackup</h2></div></div><p>Das bisherige JSON-Format enthält Profil, Anlagen und Produktstammdaten, jedoch nicht alle Berechnungen, IndexedDB und Originaldateien. Es ist unverschlüsselt.</p><div class="profile-backup-actions"><button class="button secondary" id="exportFullBackup">Teilbackup exportieren</button><label class="button secondary file-label-inline">Teilbackup auswählen (Alt-Import)<input id="importFullBackup" type="file" accept=".json,application/json"></label></div><p class="muted-small">Der bisherige Teilimport kann vorhandene Daten nach Bestätigung ersetzen. Er ist keine vollständige Wiederherstellung. Die lesende Archivprüfung befindet sich unter Datensicherung.</p></article></section>`;
-  $("#editEmployeeProfile").onclick=showProfileForm;$("#downloadVCard").onclick=downloadVCard;$("#exportFullBackup").onclick=()=>downloadJson(`abwasser-rechner-sicherung-${new Date().toISOString().slice(0,10)}.json`,{schema:"abwasser-rechner-backup-v1",version:VERSION,exportedAt:new Date().toISOString(),employeeProfile,plants,products,activePlantId});
-  $("#importFullBackup").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());if(!Array.isArray(data.plants)||!data.employeeProfile)throw new Error("Keine gültige Sicherung im bisherigen Teilbackup-Format");if(!confirm("Vorhandene Profil- und Anlagendaten durch diese Sicherung ersetzen?"))return;plants=data.plants.map(normalizePlant);products=Array.isArray(data.products)?data.products.map(normalizeProduct):products;saveProducts();employeeProfile=normalizeEmployeeProfile(data.employeeProfile);activePlantId=data.activePlantId&&plants.some(x=>x.id===data.activePlantId)?data.activePlantId:plants[0]?.id||"";if(savePlants()&&saveEmployeeProfile())showProfile();}catch(err){alert(`Import nicht möglich: ${err.message}`)}finally{e.target.value="";}};
+  $("#editEmployeeProfile").onclick=showProfileForm;$("#downloadVCard").onclick=downloadVCard;$("#exportFullBackup").onclick=()=>downloadJson(`abwasser-rechner-sicherung-${new Date().toISOString().slice(0,10)}.json`,{schema:"abwasser-rechner-backup-v1",version:VERSION,exportedAt:new Date().toISOString(),employeeProfile,plants:plants.map(serializeStoredPlant),products,activePlantId});
+  $("#importFullBackup").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());if(!Array.isArray(data.plants)||!data.employeeProfile)throw new Error("Keine gültige Sicherung im bisherigen Teilbackup-Format");if(!confirm("Vorhandene Profil- und Anlagendaten durch diese Sicherung ersetzen?"))return;plants=data.plants.map(hydrateStoredPlant);products=Array.isArray(data.products)?data.products.map(normalizeProduct):products;saveProducts();employeeProfile=normalizeEmployeeProfile(data.employeeProfile);activePlantId=data.activePlantId&&plants.some(x=>x.id===data.activePlantId)?data.activePlantId:plants[0]?.id||"";if(savePlants()&&saveEmployeeProfile())showProfile();}catch(err){alert(`Import nicht möglich: ${err.message}`)}finally{e.target.value="";}};
 }
 function showProfileForm(){
   setView("profileForm");setBreadcrumb("Mitarbeiterprofil › Bearbeiten");const p=employeeProfile;

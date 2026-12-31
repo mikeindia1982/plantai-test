@@ -9,10 +9,10 @@ export function plantListType(type){
   return Object.hasOwn(typeLabels,type)?type:"other";
 }
 
-export function plantSearchText({master={},operator={},address={}}){
+export function plantSearchText({master={},operator={},address={},importMeta={}}){
   return [
     master.name,master.internalNumber,master.industry,
-    operator.name,operator.customerNumber,
+    operator.name,operator.customerNumber,importMeta.customerName,importMeta.representative,
     address.street,address.city,address.postalCode,address.state,
     typeLabels[plantListType(master.type)]
   ].filter(Boolean).join(" ").toLowerCase();
