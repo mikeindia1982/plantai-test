@@ -32,7 +32,7 @@ async function isolatedBrowser(run){
       return r.result.value;
     };
     await navigate();
-    await run(evaluate,navigate);
+    await run(evaluate,navigate,send,url);
   }finally{try{if(context)await call('Target.disposeBrowserContext',{browserContextId:context});}finally{ws.close();}}
 }
 test('real IndexedDB stages 1427 legacy plants, isolates demo, survives reload and rejects stale writes',{skip:!endpoint,timeout:120000},async()=>{
@@ -74,5 +74,48 @@ test('real IndexedDB stages 5000 and 10000 independent synthetic plant rows',{sk
       return [(await repo.readWorkspace('production')).rows.length,(await repo.readWorkspace('demo')).rows.length];
     })()`);
     assert.deepEqual(counts,[10000,5000]);
+  });
+});
+test('R44 demo overview reads 10000 scoped IndexedDB summaries, filters and paginates without legacy writes',{skip:!endpoint,timeout:120000},async()=>{
+  await isolatedBrowser(async(evaluate,navigate,send,url)=>{
+    const setup=await evaluate(`(async()=>{
+      const {createPlantRepository}=await import('../../js/repositories/plant-repository.js');
+      const repo=createPlantRepository();
+      const demo=Array.from({length:10000},(_,i)=>({id:'s'+i,master:{name:'Demo Datenbankanlage '+i,type:i%2?'industrial':'municipal',capacityPE:String(i*100),notes:'Notiz bleibt in Akte'},address:{state:i%2?'Brandenburg':'Bayern',city:'Musterort'},operator:{name:'Verband '+i,customerNumber:'K-'+i},importMeta:{customerStatus:i%2?'target':'existing'},visits:[]}));
+      await repo.stageWorkspaces([{scope:'demo',sourceDigest:'b'.repeat(64),plants:demo},{scope:'production',sourceDigest:'a'.repeat(64),plants:[{id:'p1',master:{name:'Nur persönlicher Bestand'}}]}]);
+      const overview=await repo.readOverview('demo');
+      localStorage.setItem('vta-workspace-mode-v01','demo');
+      localStorage.setItem('vta-demo-workspace-version-v01','3');
+      localStorage.setItem('abwasser-plants-v07',JSON.stringify([{id:'legacy',master:{name:'Altbestand Demo'},address:{state:'Bayern'}}]));
+      localStorage.setItem('plantai-bundesland-filter-v1','all');
+      return {count:overview.rows.length,projection:!('plant' in overview.rows[0]),readonly:overview.marker.state==='staged'};
+    })()`);
+    assert.deepEqual(setup,{count:10000,projection:true,readonly:true});
+    await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+    await send('Page.navigate',{url:url.href});
+    const until=async expression=>{for(let i=0;i<120;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,150));}throw Error('Missing UI: '+expression);};
+    await until("!!document.querySelector('[data-primary-view=plants]') && !!document.querySelector('#activePlantSelect option')");
+    await evaluate("document.querySelector('[data-primary-view=plants]').click()");
+    await until("!!document.querySelector('#r44OverviewOpen')");
+    const legacy=await evaluate("JSON.stringify(['abwasser-plants-v07','abwasser-plants-backup-v087','abwasser-active-plant-v07'].map(k=>localStorage.getItem(k)))");
+    await evaluate("document.querySelector('#r44OverviewOpen').click()");
+    await until("!!document.querySelector('#r44OverviewCount')");
+    assert.equal(await evaluate("document.querySelectorAll('[data-r44-plant-row]').length"),50);
+    assert.match(await evaluate("document.querySelector('#r44OverviewCount').textContent"),/10\.000 von 10\.000/);
+    assert.equal(await evaluate("document.documentElement.scrollWidth>innerWidth"),false);
+    assert.equal(await evaluate("document.querySelector('#r44OverviewRoot').textContent.includes('Nur persönlicher Bestand')"),false);
+    await evaluate("(()=>{const e=document.querySelector('#r44OverviewRegion');e.value='12';e.dispatchEvent(new Event('change'))})()");
+    assert.match(await evaluate("document.querySelector('#r44OverviewCount').textContent"),/5\.000 von 10\.000/);
+    await evaluate("(()=>{const e=document.querySelector('#r44OverviewSearch');e.value='K-9999';e.dispatchEvent(new Event('input'))})()");
+    assert.match(await evaluate("document.querySelector('#r44OverviewCount').textContent"),/1 von 10\.000/);
+    assert.match(await evaluate("document.querySelector('[data-r44-plant-row]').textContent"),/Demo Datenbankanlage 9999/);
+    await evaluate("document.querySelector('#r44OverviewReset').click();document.querySelector('#r44OverviewNext').click()");
+    assert.equal(await evaluate("document.querySelectorAll('[data-r44-plant-row]').length"),50);
+    assert.match(await evaluate("document.querySelector('#r44OverviewResults').textContent"),/51–100/);
+    assert.equal(await evaluate("JSON.stringify(['abwasser-plants-v07','abwasser-plants-backup-v087','abwasser-active-plant-v07'].map(k=>localStorage.getItem(k)))"),legacy);
+    await evaluate("document.querySelector('#r44OverviewBack').click()");
+    await until("!!document.querySelector('#r44OverviewOpen')");
+    assert.equal(await evaluate("document.querySelector('#r44OverviewRoot')===null"),true);
+    assert.equal(await evaluate(`(async()=>{const {createPlantRepository}=await import('./js/repositories/plant-repository.js');const overview=await createPlantRepository().readOverview('demo');return overview.marker.state==='staged'&&overview.rows.length===10000})()`),true);
   });
 });

@@ -1,4 +1,5 @@
 import {openDatabase,STORES} from "../db/database.js";
+import {plantOverviewRow} from "../plant-overview.js";
 
 // R44.1 — candidate only. No app startup or localStorage side effects.
 export const PLANT_ROW_SCHEMA="plantai-plant-record-v1";
@@ -78,6 +79,29 @@ export function createPlantRepository({open=openDatabase,keyRange=globalThis.IDB
             const checked=rows.map(row=>validateRow(scope,row)).sort((a,b)=>a.ordinal-b.ordinal);
             if(new Set(checked.map(row=>row.ordinal)).size!==checked.length||checked.some(row=>row.ordinal>=marker.nextOrdinal)||marker.state==="staged"&&checked.length!==marker.originalCount)throw error("corrupt","Anlagen-Reihenfolge oder Anzahl ist ungültig.");
             done({marker,rows:checked});
+          });
+        });
+      });
+    },
+    // A single scoped cursor scans records without retaining full plant objects.
+    // The result contains only small list projections; the UI paginates them.
+    async readOverview(scope){
+      const id=plantWorkspaceKey(scope),range=rangeFor(scope,keyRange);
+      return transact("readonly",(s,guard,done)=>{
+        s.settings.get(id).onsuccess=guard(marker=>{
+          if(marker)validateMarker(scope,marker);
+          const rows=[],ordinals=new Set(),now=Date.now();
+          s.plants.openCursor(range).onsuccess=guard(cursor=>{
+            if(!cursor){
+              if(!marker){done(null);return;}
+              if(marker.state==="staged"&&rows.length!==marker.originalCount)throw error("corrupt","Anlagenanzahl stimmt nicht.");
+              done({marker,rows});return;
+            }
+            if(!marker)throw error("corrupt","Anlagendaten ohne Arbeitsbereichsmarker.");
+            const row=validateRow(scope,cursor.value);
+            if(ordinals.has(row.ordinal)||row.ordinal>=marker.nextOrdinal)throw error("corrupt","Anlagen-Reihenfolge ist ungültig.");
+            ordinals.add(row.ordinal);rows.push(plantOverviewRow(row,now));
+            cursor.continue();
           });
         });
       });

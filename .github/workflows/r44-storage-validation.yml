@@ -30,4 +30,4 @@ jobs:
           done
           curl -fsS http://127.0.0.1:5501/ >/dev/null
           curl -fsS http://127.0.0.1:9224/json/version >/dev/null
-          VTA_TEST_CDP=http://127.0.0.1:9224 VTA_TEST_URL=http://127.0.0.1:5501/ node --test --test-concurrency=1 tests/plant-repository.test.mjs tests/plant-repository-browser.test.mjs tests/plant-storage.test.mjs
+          VTA_TEST_CDP=http://127.0.0.1:9224 VTA_TEST_URL=http://127.0.0.1:5501/ node --test --test-concurrency=1 tests/plant-repository.test.mjs tests/plant-repository-browser.test.mjs tests/plant-storage.test.mjs tests/plant-overview.test.mjs tests/app-icon.test.mjs tests/clean-edition.test.mjs

@@ -1210,3 +1210,14 @@ input:is([type="date"],[type="time"],[type="datetime-local"])::-webkit-date-and-
 .plant-import-rows article{padding:10px 0;border-bottom:1px solid var(--line);display:grid;gap:4px;overflow-wrap:anywhere}
 .plant-import-rows small,.plant-import-rows p{font-size:.85rem}
 .plant-import-pagination{display:flex;justify-content:space-between;align-items:center;gap:8px}
+
+/* R44 candidate: same table language, but read-only status is not an action menu. */
+#r44OverviewRoot .plant-table td{overflow-wrap:anywhere}
+#r44OverviewRoot .form-grid>*{min-width:0}
+#r44OverviewRoot .form-grid select,#r44OverviewRoot .form-grid input{max-width:100%;min-width:0;width:100%}
+@media(max-width:700px){
+  #r44OverviewRoot .plant-table tr{padding:10px 0}
+  #r44OverviewRoot .plant-table td:last-child{position:static;display:flex}
+  #r44OverviewRoot .plant-table td:last-child::before{display:block}
+  #r44OverviewRoot .plant-import-pagination{flex-wrap:wrap}
+}
