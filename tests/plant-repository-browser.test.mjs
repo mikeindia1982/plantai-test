@@ -74,6 +74,22 @@ test('real IndexedDB stages 5000 and 10000 independent synthetic plant rows',{sk
       return [(await repo.readWorkspace('production')).rows.length,(await repo.readWorkspace('demo')).rows.length];
     })()`);
     assert.deepEqual(counts,[10000,5000]);
+    const single=await evaluate(`(async()=>{
+      const {createPlantRepository}=await import('../../js/repositories/plant-repository.js');
+      const {STORES,putOne}=await import('../../js/db/database.js');
+      const repo=createPlantRepository(),initial=await repo.readWorkspace('production');
+      await putOne(STORES.settings,{...initial.marker,state:'active'}); // synthetic context only
+      const a=await repo.readOne('production','s0'),b=await repo.readOne('production','s9999');
+      const updated={...a.row.plant,master:{name:'Demo geändert'}};
+      const [first]=await repo.saveChanges('production',[{plant:updated,expectedRevision:1}]);
+      const [noop]=await repo.saveChanges('production',[{plant:updated,expectedRevision:2}]);
+      let conflict=false;
+      try{await repo.saveChanges('production',[{plant:{...b.row.plant,master:{name:'Nicht übernehmen'}},expectedRevision:1},{plant:updated,expectedRevision:1}]);}catch(e){conflict=e.code==='conflict'}
+      const after=await repo.readWorkspace('production');
+      return {first:first.changed,revision:first.row.revision,noop:noop.changed,conflict,unchanged:after.rows.filter((row,i)=>JSON.stringify(row)===JSON.stringify(initial.rows[i])).length,demo:(await repo.readOverview('demo')).rows.length};
+    })()`);
+    assert.deepEqual(single,{first:true,revision:2,noop:false,conflict:true,unchanged:9999,demo:5000});
+
   });
 });
 test('R44 demo overview reads 10000 scoped IndexedDB summaries, filters and paginates without legacy writes',{skip:!endpoint,timeout:120000},async()=>{
@@ -117,5 +133,44 @@ test('R44 demo overview reads 10000 scoped IndexedDB summaries, filters and pagi
     await until("!!document.querySelector('#r44OverviewOpen')");
     assert.equal(await evaluate("document.querySelector('#r44OverviewRoot')===null"),true);
     assert.equal(await evaluate(`(async()=>{const {createPlantRepository}=await import('./js/repositories/plant-repository.js');const overview=await createPlantRepository().readOverview('demo');return overview.marker.state==='staged'&&overview.rows.length===10000})()`),true);
+  });
+});
+test('R44 write-test editor commits one fictional plant, leaves legacy and demo untouched and retains stale draft',{skip:!endpoint,timeout:120000},async()=>{
+  await isolatedBrowser(async(evaluate,navigate,send,url)=>{
+    await evaluate(`(async()=>{
+      const {createPlantRepository}=await import('../../js/repositories/plant-repository.js');
+      await createPlantRepository().stageWorkspaces([{scope:'demo',sourceDigest:'b'.repeat(64),plants:[{id:'d1',master:{name:'Demo unberührt'}}]},{scope:'production',sourceDigest:'a'.repeat(64),plants:[{id:'p1',master:{name:'Persönlich unberührt'}}]}]);
+      localStorage.setItem('vta-workspace-mode-v01','demo');localStorage.setItem('vta-demo-workspace-version-v01','3');
+      localStorage.setItem('abwasser-plants-v07',JSON.stringify([{id:'legacy',master:{name:'Altbestand Demo'},address:{state:'Bayern'}}]));
+    })()`);
+    await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+    await send('Page.navigate',{url:url.href});
+    const until=async expression=>{for(let i=0;i<120;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,150));}throw Error('Missing UI: '+expression);};
+    await until("!!document.querySelector('[data-primary-view=plants]') && !!document.querySelector('#activePlantSelect option')");
+    await evaluate("document.querySelector('[data-primary-view=plants]').click()");
+    await until("!!document.querySelector('#r44OverviewOpen')");
+    const legacy=await evaluate("JSON.stringify(['abwasser-plants-v07','abwasser-plants-backup-v087','abwasser-active-plant-v07'].map(k=>localStorage.getItem(k)))");
+    await evaluate("document.querySelector('#r44OverviewOpen').click()");
+    await until("!!document.querySelector('#r44OverviewWriteTest')");
+    await evaluate("document.querySelector('#r44OverviewWriteTest').click()");
+    await until("!!document.querySelector('#r44WriteForm')&& !document.querySelector('#r44WriteSelect').disabled");
+    const before=await evaluate(`(async()=>{const {createPlantRepository}=await import('./js/repositories/plant-repository.js');const r=createPlantRepository();return {test:await r.readWorkspace('storage-test'),demo:await r.readWorkspace('demo'),production:await r.readWorkspace('production')}})()`);
+    const id=await evaluate("document.querySelector('#r44WriteSelect').value");
+    assert.equal(await evaluate("document.documentElement.scrollWidth>innerWidth"),false);
+    await evaluate(`(()=>{const form=document.querySelector('#r44WriteForm');form.elements.name.value='Demo Einzelakte geändert';form.elements.capacityPE.value='18000';form.dispatchEvent(new Event('input',{bubbles:true}));form.requestSubmit()})()`);
+    await until("document.querySelector('#r44WriteResult')?.textContent.includes('Genau eine Anlagenakte gespeichert')");
+    const after=await evaluate(`(async()=>{const {createPlantRepository}=await import('./js/repositories/plant-repository.js');const r=createPlantRepository();return {test:await r.readWorkspace('storage-test'),demo:await r.readWorkspace('demo'),production:await r.readWorkspace('production')}})()`);
+    assert.deepEqual(after.demo,before.demo);assert.deepEqual(after.production,before.production);
+    const old=before.test.rows.find(row=>row.plantId===id),changed=after.test.rows.find(row=>row.plantId===id);
+    assert.deepEqual(after.test.rows.filter(row=>row.plantId!==id),before.test.rows.filter(row=>row.plantId!==id));
+    assert.deepEqual(changed.plant.visits,old.plant.visits);assert.deepEqual(changed.plant.actions,old.plant.actions);assert.equal(changed.plant.master.notes,old.plant.master.notes);
+    assert.equal(changed.revision,2);assert.equal(changed.plant.master.capacityPE,'18000');
+    await evaluate("document.querySelector('#r44WriteForm').requestSubmit()");
+    await until("document.querySelector('#r44WriteResult')?.textContent.includes('kein Schreibzugriff')");
+    assert.equal(await evaluate(`(async()=>{const {createPlantRepository}=await import('./js/repositories/plant-repository.js');return (await createPlantRepository().readOne('storage-test',${JSON.stringify(id)})).row.revision})()`),2);
+    await evaluate(`(async()=>{const {createPlantRepository}=await import('./js/repositories/plant-repository.js');const r=createPlantRepository(),e=await r.readOne('storage-test',${JSON.stringify(id)});await r.save('storage-test',{...e.row.plant,master:{...e.row.plant.master,name:'Andere Revision'}},2);const f=document.querySelector('#r44WriteForm');f.elements.name.value='Mein Entwurf';f.dispatchEvent(new Event('input',{bubbles:true}));f.requestSubmit()})()`);
+    await until("document.querySelector('#r44WriteResult')?.textContent.includes('zwischenzeitlich')");
+    assert.equal(await evaluate("document.querySelector('#r44WriteForm').elements.name.value"),'Mein Entwurf');
+    assert.equal(await evaluate("JSON.stringify(['abwasser-plants-v07','abwasser-plants-backup-v087','abwasser-active-plant-v07'].map(k=>localStorage.getItem(k)))"),legacy);
   });
 });

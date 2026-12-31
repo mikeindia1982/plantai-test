@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPlantRepository,plantKey,plantWorkspaceKey,makePlantRow,PLANT_MARKER_SCHEMA} from '../js/repositories/plant-repository.js';
+import {createPlantRepository,plantKey,plantWorkspaceKey,makePlantRow,PLANT_MARKER_SCHEMA,STORAGE_TEST_SCOPE} from '../js/repositories/plant-repository.js';
+import {openPlantMasterEditor,commitPlantMasterEditor,editPlantMaster,plantMasterFields} from '../js/services/plant-write-session.js';
 import {inspectLegacyPlants,stageLegacyPlants,LEGACY_PLANT_KEYS as K} from '../js/services/plant-migration.js';
 
 // Transaction model for Node logic checks only; native IDB is separately
@@ -112,4 +113,61 @@ test('synthetic scale 1427, 5000 and 10000 records; Node model, not iPhone quota
     assert.equal(result.counts[0].count,n);
     assert.equal(writes.filter(([store])=>store==='plants').length,n);
   }
+});
+test('isolated write test seeds only synthetic records and refuses migration into test scope',async()=>{
+  const {repository,writes}=memoryDB();
+  await repository.stageWorkspaces([{scope:'production',sourceDigest:digest,plants:[plant('p')]},{scope:'demo',sourceDigest:digest,plants:[plant('d')]}]);
+  const before=await repository.readWorkspace('demo');
+  assert.equal(await repository.initializeWriteTest(),true);
+  const rows=await repository.readWorkspace(STORAGE_TEST_SCOPE);
+  assert.equal(rows.marker.state,'active');assert.equal(rows.rows.length,3);
+  assert.ok(rows.rows.every(r=>r.plantId.startsWith('r44-synthetic-')));
+  assert.deepEqual(await repository.readWorkspace('demo'),before);
+  const n=writes.length;
+  assert.equal(await repository.initializeWriteTest(),false);assert.equal(writes.length,n);
+  await assert.rejects(repository.stageWorkspaces([{scope:STORAGE_TEST_SCOPE,sourceDigest:digest,plants:[plant('a')]}]),{code:'stage'});
+});
+test('editor persists one record, preserves unedited fields, rejects stale revision and writes nothing for no-op',async()=>{
+  const {repository,writes}=memoryDB();
+  await repository.initializeWriteTest();
+  const id='r44-synthetic-nord',base=await openPlantMasterEditor({repository,scope:STORAGE_TEST_SCOPE,plantId:id});
+  const old=structuredClone(base.base),count=writes.length;
+  const draft={...base.fields,name:'Fiktiv geändert',capacityPE:'18000'};
+  const applied=await commitPlantMasterEditor({repository,session:base,fields:draft,now:'2027-01-01T00:00:00Z'});
+  assert.equal(applied.changed,true);assert.equal(applied.session.revision,2);
+  assert.deepEqual(writes.slice(count),[['plants',plantKey(STORAGE_TEST_SCOPE,id)]]);
+  const changed=applied.session.base;
+  assert.equal(changed.master.name,draft.name);assert.equal(changed.master.capacityPE,'18000');
+  for(const field of ['visits','actions','contacts','address','operator','parameters'])assert.deepEqual(changed[field],old[field]);
+  assert.equal(changed.master.notes,old.master.notes);
+  const n=writes.length;
+  assert.equal((await commitPlantMasterEditor({repository,session:applied.session,fields:applied.session.fields})).changed,false);
+  assert.equal(writes.length,n);
+  await assert.rejects(commitPlantMasterEditor({repository,session:base,fields:draft}),{code:'conflict'});
+  await assert.rejects(commitPlantMasterEditor({repository,session:applied.session,fields:{...draft,capacityPE:'-1'}}),{code:'validation'});
+  assert.equal(writes.length,n);
+});
+test('legacy representations and unknown master fields survive unchanged edits',()=>{
+  const base={id:'a',master:{name:'A',type:'legacy',capacityPE:'unbekannt',notes:'Original',custom:3},operator:{name:'B',customerNumber:'C'},updatedAt:'original'};
+  const fields=plantMasterFields(base);
+  assert.deepEqual(editPlantMaster(base,fields),base);
+  const changed=editPlantMaster(base,{...fields,name:'Neu'},'now');
+  assert.deepEqual(changed.master,{...base.master,name:'Neu'});
+  assert.deepEqual(changed.operator,base.operator);
+});
+test('batch revision conflict or write failure rolls all target changes back; duplicate ID rejected',async()=>{
+  const {repository,writes,failOn}=memoryDB();await repository.initializeWriteTest();
+  const scope=STORAGE_TEST_SCOPE,rows=(await repository.readWorkspace(scope)).rows;
+  const a=rows[0],b=rows[1],changedA={...a.plant,master:{...a.plant.master,name:'A neu'}},changedB={...b.plant,master:{...b.plant.master,name:'B neu'}};
+  const n=writes.length;
+  await assert.rejects(repository.saveChanges(scope,[{plant:changedA,expectedRevision:1},{plant:changedB,expectedRevision:2}]),{code:'conflict'});
+  await assert.rejects(repository.saveChanges(scope,[{plant:changedA,expectedRevision:1},{plant:changedA,expectedRevision:1}]),{code:'changes'});
+  failOn(b.id);
+  await assert.rejects(repository.saveChanges(scope,[{plant:changedA,expectedRevision:1},{plant:changedB,expectedRevision:1}]),/quota/);
+  assert.deepEqual((await repository.readWorkspace(scope)).rows,rows);
+  assert.equal(writes.length,n);
+  failOn(null);
+  const result=await repository.saveChanges(scope,[{plant:changedA,expectedRevision:1},{plant:changedB,expectedRevision:1}]);
+  assert.equal(result.length,2);assert.ok(result.every(r=>r.changed&&r.row.revision===2));
+  assert.deepEqual(writes.slice(n),[['plants',a.id],['plants',b.id]]);
 });

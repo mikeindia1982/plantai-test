@@ -6,15 +6,16 @@ const options=(items,selected)=>items.map(([v,l])=>option(v,l,selected)).join(""
 const typeLabels=new Map(OVERVIEW_TYPES),statusLabels=new Map(OVERVIEW_STATUSES);
 const number=new Intl.NumberFormat("de-DE");
 const date=new Intl.DateTimeFormat("de-DE");
-export function mountPlantOverviewPreview(root,{repository,scope,region="all",isCurrent,back}){
+export function mountPlantOverviewPreview(root,{repository,scope,region="all",isCurrent,back,openWriteTest}){
   let rows=[],generation=0;
   const state={region:validRegionFilter(region),type:"all",status:"all",query:"",sortKey:"name",sortDirection:1,page:0};
   root.innerHTML=`<section class="page-header"><div><h1>Anlagenübersicht – Datenbankvorschau</h1><p class="subtitle">Schreibgeschützte Vorschau aus IndexedDB. Keine Änderung der bestehenden Anlagenakten.</p></div><button id="r44OverviewBack" class="button secondary" type="button">Zur Anlagenliste</button></section>
-  <section class="plant-import-panel"><button id="r44OverviewRefresh" class="button secondary" type="button">Datenbank lesen</button><p id="r44OverviewNotice" role="status">Anlagen werden geladen …</p></section><div id="r44OverviewFilters"></div><div id="r44OverviewResults"></div>`;
+  <section class="plant-import-panel"><button id="r44OverviewRefresh" class="button secondary" type="button">Datenbank lesen</button> ${openWriteTest?'<button id="r44OverviewWriteTest" class="button secondary" type="button">Schreibtest mit fiktiven Anlagen</button>':""}<p id="r44OverviewNotice" role="status">Anlagen werden geladen …</p></section><div id="r44OverviewFilters"></div><div id="r44OverviewResults"></div>`;
   const find=id=>root.querySelector("#"+id),notice=find("r44OverviewNotice"),refresh=find("r44OverviewRefresh"),filters=find("r44OverviewFilters"),results=find("r44OverviewResults");
   const current=()=>root.isConnected&&isCurrent();
   find("r44OverviewBack").onclick=()=>{generation++;back();};
   refresh.onclick=load;
+  const writeTest=find("r44OverviewWriteTest");if(writeTest)writeTest.onclick=()=>{if(current()){generation++;openWriteTest();}};
   async function load(){
     const token=++generation;refresh.disabled=true;notice.textContent="Anlagen werden geladen …";filters.replaceChildren();results.replaceChildren();rows=[];
     try{

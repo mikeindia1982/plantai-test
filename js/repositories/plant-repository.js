@@ -4,7 +4,9 @@ import {plantOverviewRow} from "../plant-overview.js";
 // R44.1 — candidate only. No app startup or localStorage side effects.
 export const PLANT_ROW_SCHEMA="plantai-plant-record-v1";
 export const PLANT_MARKER_SCHEMA="plantai-plant-workspace-v1";
-const scopes=new Set(["production","demo"]);
+export const STORAGE_TEST_SCOPE="storage-test";
+const legacyScopes=new Set(["production","demo"]);
+const scopes=new Set([...legacyScopes,STORAGE_TEST_SCOPE]);
 const prefix="plantai:plant:v1:";
 const markerPrefix="plantai:plant-workspace:v1:";
 export class PlantRepositoryError extends Error{
@@ -22,6 +24,12 @@ export function plantKey(scope,id){
 }
 export const plantWorkspaceKey=scope=>markerPrefix+assertPlantScope(scope);
 const rangeFor=(scope,range)=>range.bound(prefix+assertPlantScope(scope)+":",prefix+scope+":\uffff");
+const TEST_DIGEST="f".repeat(64);
+const TEST_IDS=["r44-synthetic-nord","r44-synthetic-ost","r44-synthetic-sued"];
+function syntheticPlants(){
+  return TEST_IDS.map((id,i)=>({id,master:{name:["Demo Schreibtest Nord","Demo Schreibtest Ost","Demo Schreibtest Süd"][i],type:"municipal",capacityPE:String((i+1)*5000),notes:"Fiktive Notiz bleibt erhalten."},address:{city:["Musterort Nord","Musterort Ost","Musterort Süd"][i],state:["Mecklenburg-Vorpommern","Brandenburg","Bayern"][i],country:"Deutschland"},operator:{name:"Demo Wasserverband",customerNumber:"DEMO-"+i},visits:[{id:id+"-visit",notes:"Fiktiver Besuch"}],actions:[{id:id+"-task",title:"Fiktive Aufgabe"}],contacts:[],parameters:{},updatedAt:"2026-12-31T00:00:00Z"}));
+}
+
 function checkJson(value,seen=new WeakSet()){
   if(value===null||typeof value==="string"||typeof value==="boolean"||typeof value==="number"&&Number.isFinite(value))return;
   if(typeof value!=="object"||seen.has(value))throw error("record","Anlagenakte enthält nicht unterstützte JSON-Daten.");
@@ -112,6 +120,7 @@ export function createPlantRepository({open=openDatabase,keyRange=globalThis.IDB
       if(!Array.isArray(workspaces)||!workspaces.length||new Set(workspaces.map(w=>w.scope)).size!==workspaces.length)throw error("stage","Ungültiger Migrationsumfang.");
       const batches=workspaces.map(w=>{
         const scope=assertPlantScope(w.scope);
+        if(!legacyScopes.has(scope))throw error("stage","Testbereich darf keine Legacy-Quelldaten aufnehmen.");
         if(!Array.isArray(w.plants)||typeof w.sourceDigest!=="string"||!(/^[a-f0-9]{64}$/).test(w.sourceDigest))throw error("stage","Ungültige Migrationsquelle.");
         const rows=w.plants.map((p,i)=>makePlantRow(scope,p,1,i));
         if(new Set(rows.map(r=>r.id)).size!==rows.length)throw error("stage","Doppelte Anlagen-ID.");
@@ -139,25 +148,82 @@ export function createPlantRepository({open=openDatabase,keyRange=globalThis.IDB
         inspect(0);
       });
     },
-    // Staged workspaces are intentionally read-only. Activation is a
-    // separate, not implemented cutover step.
-    async save(scope,plant,expectedRevision){
-      const preliminary=makePlantRow(scope,plant);
-      if(expectedRevision!==null&&(!Number.isSafeInteger(expectedRevision)||expectedRevision<1))throw error("revision","Erwartete Revision fehlt.");
+    // Explicit, isolated seed; no legacy or demo data is copied into it.
+    // Called only by the gated write-test UI. Reopening never overwrites rows.
+    async initializeWriteTest(){
+      const scope=STORAGE_TEST_SCOPE;
+      const rows=syntheticPlants().map((p,i)=>makePlantRow(scope,p,1,i));
+      const marker={id:plantWorkspaceKey(scope),schema:PLANT_MARKER_SCHEMA,workspace:scope,state:"active",sourceDigest:TEST_DIGEST,originalCount:rows.length,nextOrdinal:rows.length};
       return transact("readwrite",(s,guard,done)=>{
-        s.settings.get(plantWorkspaceKey(scope)).onsuccess=guard(marker=>{
-          if(!marker||validateMarker(scope,marker).state!=="active")throw error("inactive","Anlagen-Arbeitsbereich ist nicht zur Bearbeitung freigegeben.");
-          s.plants.get(preliminary.id).onsuccess=guard(old=>{
-            if(old)validateRow(scope,old);
-            if((old?.revision??null)!==expectedRevision)throw error("conflict","Anlagenakte wurde zwischenzeitlich geändert.");
-            if(old&&old.revision>=Number.MAX_SAFE_INTEGER||!old&&marker.nextOrdinal>=Number.MAX_SAFE_INTEGER)throw error("revision","Anlagenrevision ist ausgeschöpft.");
-            const next=makePlantRow(scope,preliminary.plant,old?old.revision+1:1,old?old.ordinal:marker.nextOrdinal);
-            if(old)s.plants.put(next);
-            else{s.plants.add(next);s.settings.put({...marker,nextOrdinal:marker.nextOrdinal+1});}
-            done(next);
+        s.settings.get(marker.id).onsuccess=guard(existing=>{
+          if(existing){
+            if(validateMarker(scope,existing).sourceDigest!==TEST_DIGEST||existing.state!=="active")throw error("exists","Unbekannter Testbereich. Keine Überschreibung.");
+            done(false);return;
+          }
+          s.plants.count(rangeFor(scope,keyRange)).onsuccess=guard(count=>{
+            if(count)throw error("exists","Testdaten ohne Marker vorhanden. Keine Überschreibung.");
+            for(const row of rows)s.plants.add(row);
+            s.settings.add(marker);done(true);
           });
         });
       });
+    },
+    // One scoped lookup, including metadata and revision, with no writes.
+    async readOne(scope,plantId){
+      const id=plantKey(scope,plantId);
+      return transact("readonly",(s,guard,done)=>{
+        s.settings.get(plantWorkspaceKey(scope)).onsuccess=guard(marker=>{
+          if(marker)validateMarker(scope,marker);
+          s.plants.get(id).onsuccess=guard(row=>{
+            if(!marker&&row)throw error("corrupt","Anlagendaten ohne Arbeitsbereichsmarker.");
+            if(!marker||!row){done(null);return;}
+            validateRow(scope,row);
+            if(row.ordinal>=marker.nextOrdinal)throw error("corrupt","Anlagen-Reihenfolge ungültig.");
+            done({state:marker.state,row});
+          });
+        });
+      });
+    },
+    // Atomic change set, scoped to explicit IDs only. All revisions are
+    // checked in the same readwrite transaction before any writes occur.
+    // No implicit deletion, bulk mirror, or staged-workspace activation.
+    async saveChanges(scope,changes){
+      assertPlantScope(scope);
+      if(!Array.isArray(changes)||changes.length<1||changes.length>1000)throw error("changes","Ungültiger Anlagen-Änderungsumfang.");
+      const prepared=changes.map(change=>{
+        if(!change||!Object.hasOwn(change,"expectedRevision"))throw error("revision","Erwartete Revision fehlt.");
+        const {plant,expectedRevision}=change;
+        if(expectedRevision!==null&&(!Number.isSafeInteger(expectedRevision)||expectedRevision<1))throw error("revision","Erwartete Revision fehlt.");
+        return {preliminary:makePlantRow(scope,plant),expectedRevision};
+      });
+      if(new Set(prepared.map(c=>c.preliminary.id)).size!==prepared.length)throw error("changes","Anlage mehrfach im Änderungssatz.");
+      return transact("readwrite",(s,guard,done)=>{
+        s.settings.get(plantWorkspaceKey(scope)).onsuccess=guard(marker=>{
+          if(!marker||validateMarker(scope,marker).state!=="active")throw error("inactive","Anlagen-Arbeitsbereich ist nicht zur Bearbeitung freigegeben.");
+          const pending=[];let ordinal=marker.nextOrdinal;
+          const inspect=i=>{
+            if(i===prepared.length){
+              for(const item of pending)if(item.changed){if(item.isNew)s.plants.add(item.row);else s.plants.put(item.row);}
+              if(ordinal!==marker.nextOrdinal)s.settings.put({...marker,nextOrdinal:ordinal});
+              done(pending.map(({row,changed})=>({row,changed})));return;
+            }
+            const {preliminary,expectedRevision}=prepared[i];
+            s.plants.get(preliminary.id).onsuccess=guard(old=>{
+              if(old){validateRow(scope,old);if(old.ordinal>=marker.nextOrdinal)throw error("corrupt","Anlagen-Reihenfolge ungültig.");}
+              if((old?.revision??null)!==expectedRevision)throw error("conflict","Anlagenakte wurde zwischenzeitlich geändert. Bitte Entwurf prüfen.");
+              if(old&&JSON.stringify(old.plant)===JSON.stringify(preliminary.plant)){pending.push({row:old,changed:false,isNew:false});inspect(i+1);return;}
+              if(old&&old.revision>=Number.MAX_SAFE_INTEGER||!old&&ordinal>=Number.MAX_SAFE_INTEGER)throw error("revision","Anlagenrevision ist ausgeschöpft.");
+              const row=makePlantRow(scope,preliminary.plant,old?old.revision+1:1,old?old.ordinal:ordinal++);
+              pending.push({row,changed:true,isNew:!old});inspect(i+1);
+            });
+          };
+          inspect(0);
+        });
+      });
+    },
+    async save(scope,plant,expectedRevision){
+      const [result]=await this.saveChanges(scope,[{plant,expectedRevision}]);
+      return result.row;
     }
   };
 }

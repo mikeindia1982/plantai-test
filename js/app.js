@@ -1,3 +1,4 @@
+import {mountPlantWriteTest} from "./plant-write-test-ui.js";
 import {createPlantRepository} from "./repositories/plant-repository.js";
 import {mountPlantOverviewPreview} from "./plant-overview-ui.js";
 import {parsePlantSnapshot,assertPlantRevision,writePlantSnapshot,PlantStorageError} from "./services/plant-storage.js";
@@ -2013,7 +2014,13 @@ function showR44PlantOverview(){
   if(!r44DemoOverviewAllowed())return;
   plantListAbort?.abort();setView("plants");setBreadcrumb("IndexedDB-Datenbankvorschau");
   appView.innerHTML='<div id="r44OverviewRoot"></div>';
-  mountPlantOverviewPreview($("#r44OverviewRoot"),{repository:createPlantRepository(),scope:"demo",region:selectedRegion,isCurrent:()=>r44DemoOverviewAllowed()&&state.view==="plants",back:()=>showApplication("plants")});
+  mountPlantOverviewPreview($("#r44OverviewRoot"),{repository:createPlantRepository(),scope:"demo",region:selectedRegion,isCurrent:()=>r44DemoOverviewAllowed()&&state.view==="plants",back:()=>showApplication("plants"),openWriteTest:showR44PlantWriteTest});
+}
+function showR44PlantWriteTest(){
+  if(!r44DemoOverviewAllowed())return;
+  plantListAbort?.abort();setView("plants");setBreadcrumb("IndexedDB-Schreibtest");
+  appView.innerHTML='<div id="r44WriteTestRoot"></div>';
+  mountPlantWriteTest($("#r44WriteTestRoot"),{repository:createPlantRepository(),isCurrent:()=>r44DemoOverviewAllowed()&&state.view==="plants",back:showR44PlantOverview});
 }
 function renderPlants(){
   if(plantStorageReadError){
