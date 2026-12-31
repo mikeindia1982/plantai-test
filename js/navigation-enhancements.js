@@ -248,6 +248,7 @@
     ['documents','Dokumente','▤','[data-global-view="documents"]'],
     ['products','Produkte','◇','[data-global-view="products"]'],
     ['knowledge','Wissen','◇','[data-knowledge-view="knowledge"]'],
+    ['academy','Academy','◇','[data-global-view="academy"]'],
     ['tenders','Ausschreibungen','⚑','[data-global-view="tenders"]'],
     ['visit-active','Besuch starten / fortsetzen','○',''],
     ['calculators','Rechner','∑','[data-primary-view="calculators"]'],
@@ -285,7 +286,7 @@
     sheet.setAttribute('role','dialog');
     sheet.setAttribute('aria-modal','true');
     sheet.setAttribute('aria-label','Weitere Bereiche');
-    const icons={documents:'folder',products:'box',knowledge:'book',tenders:'document',appointments:'calendar','visit-active':'calendar',calculators:'calculator',profile:'user',backup:'database','export-plant':'database','import-plant':'database',favorites:'calculator',settings:'settings',system:'document'};
+    const icons={documents:'folder',products:'box',knowledge:'book',academy:'book',tenders:'document',appointments:'calendar','visit-active':'calendar',calculators:'calculator',profile:'user',backup:'database','export-plant':'database','import-plant':'database',favorites:'calculator',settings:'settings',system:'document'};
     sheet.innerHTML=`<div class="vta-more-handle" aria-hidden="true"></div><div class="vta-more-heading"><div><span>VTA Copilot</span><h2>Weitere Bereiche</h2></div><button type="button" class="vta-more-close" aria-label="Schließen">×</button></div><div class="vta-more-grid">${MORE_ITEMS.map(([id,label])=>`<button type="button" data-vta-more="${id}"><span><svg aria-hidden="true"><use href="#icon-${icons[id]}"/></svg></span><strong>${label}</strong></button>`).join('')}</div>`;
 
     appLayout.append(backdrop,sheet,navigation);
