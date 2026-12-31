@@ -96,7 +96,9 @@ test('SX-01.2 personal workday cockpit uses live counts and groups daily work',a
   assert.match(app,/nextAppointment=upcoming\[0\]/);
   assert.match(app,/todayVisits=visitsToday\.length/);
   assert.match(app,/class="r30-workday"/);
-  assert.match(app,/class="r30-sales-workspace"/);
+  const salesClasses=app.match(/<section id="dashboard-sales" class="([^"]+)"/)?.[1]?.split(/\s+/)||[];
+  assert.ok(salesClasses.includes('r30-sales-workspace'),'Sales workspace class missing');
+  assert.ok(salesClasses.includes('dashboard-section-list'),'Existing dashboard section class missing');
   assert.match(css,/#dashboard \.r30-home-hero/);
   assert.match(css,/#dashboard \.r30-workday/);
   assert.match(css,/@media\(max-width:600px\)/);
