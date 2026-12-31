@@ -46,7 +46,7 @@ import {
   };
   const readPlants=()=>{
     try{
-      const value=JSON.parse(localStorage.getItem(PLANTS_KEY)||'[]');
+      const value=(window.PlantAIPlantView?window.PlantAIPlantView.read():JSON.parse(localStorage.getItem(PLANTS_KEY)||'[]'));
       return Array.isArray(value)?value:[];
     }catch{return []}
   };

@@ -6,7 +6,7 @@ import {inspectLegacyPlants,stageLegacyPlants,LEGACY_PLANT_KEYS as K} from '../j
 
 // Transaction model for Node logic checks only; native IDB is separately
 // covered by the isolated Chromium test. No browser-quota claims here.
-function memoryDB(){
+function memoryDB(options={}){
   const data={plants:new Map(),settings:new Map()},writes=[];
   let failAt=null;
   const keyRange={bound:(lower,upper)=>({lower,upper})};
@@ -18,7 +18,7 @@ function memoryDB(){
       const req=fn=>{const r={};queue.push([r,fn]);return r;};
       const items=range=>[...map].filter(([key])=>key>=range.lower&&key<=range.upper).map(([,value])=>structuredClone(value));
       const write=(op,row)=>req(()=>{if(mode!=='readwrite')throw Error('readonly');if(failAt===row.id)throw Error('synthetic quota');if(op==='add'&&map.has(row.id))throw Error('duplicate');map.set(row.id,structuredClone(row));changes.push([name,row.id]);return row.id;});
-      return {get:id=>req(()=>structuredClone(map.get(id))),getAll:range=>req(()=>items(range)),count:range=>req(()=>items(range).length),add:row=>write('add',row),put:row=>write('put',row)};
+      return {get:id=>req(()=>structuredClone(map.get(id))),getAll:range=>req(()=>items(range)),count:range=>req(()=>items(range).length),add:row=>write('add',row),put:row=>write('put',row),delete:id=>req(()=>{if(mode!=='readwrite')throw Error('readonly');if(failAt===id)throw Error('synthetic quota');map.delete(id);changes.push([name,id]);})};
     }};
     queueMicrotask(()=>{
       try{
@@ -28,7 +28,7 @@ function memoryDB(){
     });
     return tx;
   }};
-  return {data,writes,repository:createPlantRepository({open:async()=>db,keyRange}),failOn:id=>{failAt=id;}};
+  return {data,writes,repository:createPlantRepository({open:async()=>db,keyRange,...options}),failOn:id=>{failAt=id;}};
 }
 const plant=(id='a',i=0)=>({id,master:{name:'Fiktive Anlage '+i,notes:'lokal'},address:{state:'Brandenburg'},contacts:[{name:'Fiktiv'}],visits:[{id:'v',notes:'Original'}],actions:[{id:'t'}],parameters:{pOut:'0.3'},unknownLegacy:{nested:[1,null,true]}});
 const fakeStorage=entries=>{const map=new Map(Object.entries(entries));return {getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v),map};};
@@ -216,4 +216,46 @@ test('indexed operations use expected revision, preserve failed drafts and isola
   failOn(plantKey(STORAGE_TEST_SCOPE,id));
   await assert.rejects(commitPlantOperation({repository,session:res.session,operation:{kind:'task.toggle',id:'new'}}));
   assert.deepEqual((await repository.readOne(STORAGE_TEST_SCOPE,id)).row.plant,res.session.base);
+});
+
+test('runtime writes only changed hydrated record, explicit delete and conflict gates',async()=>{
+  const {createPlantRuntime}=await import('../js/services/plant-runtime.js');
+  const {repository,writes}=memoryDB();await repository.initializeWriteTest();
+  const {rows}=await repository.readWorkspace(STORAGE_TEST_SCOPE);
+  const records=rows.map(r=>({...r.plant,viewDefault:true}));
+  const runtime=createPlantRuntime({repository,scope:STORAGE_TEST_SCOPE,rows,viewRecords:records});
+  const count=writes.length;
+  assert.deepEqual(await runtime.commit(records),{changed:0});assert.equal(writes.length,count);
+  records[1].master.name='Geändert';
+  assert.deepEqual(await runtime.commit(records),{changed:1});assert.equal(writes.length,count+1);
+  assert.deepEqual((await repository.readWorkspace(STORAGE_TEST_SCOPE)).rows[0],rows[0]);
+  await assert.rejects(runtime.commit(records.slice(1)),{code:'delete'});
+  assert.deepEqual(await runtime.commit(records.slice(1),{allowDelete:true}),{changed:1});
+  assert.equal(await repository.readOne(STORAGE_TEST_SCOPE,rows[0].plantId),null);
+});
+
+test('verified activation only in explicit test mode, atomic mismatch and archive round trip',async()=>{
+  const {repository}=memoryDB({isolatedTestActivation:true});
+  const workspaces=[{scope:'production',sourceDigest:'a'.repeat(64),plants:[plant('personal')]},{scope:'demo',sourceDigest:'b'.repeat(64),plants:[plant('demo')]}];
+  await repository.stageWorkspaces(workspaces);
+  const corrupt=structuredClone(workspaces);corrupt[1].plants[0].master.name='different';
+  await assert.rejects(repository.activateVerifiedWorkspaces(corrupt),{code:'stage'});
+  assert.equal((await repository.readWorkspace('production')).marker.state,'staged');
+  await repository.activateVerifiedWorkspaces(workspaces);
+  assert.equal((await repository.readWorkspace('production')).marker.state,'active');
+  await repository.initializeWriteTest();
+  const {exportPlantTestArchive,restorePlantTestArchive}=await import('../js/services/plant-archive.js');
+  const {RECOVERY_TEST_SCOPE}=await import('../js/repositories/plant-repository.js');
+  const {rows}=await repository.readWorkspace(STORAGE_TEST_SCOPE);
+  const row=rows[0],updated=structuredClone(row.plant);
+  updated.visits[0].photos=[{id:'p',dataUrl:'data:image/png;base64,AAECAw=='}];
+  await repository.save(STORAGE_TEST_SCOPE,updated,row.revision);
+  const archive=await exportPlantTestArchive(repository);
+  await assert.rejects(restorePlantTestArchive(repository,archive.replace('Fiktiver Besuch','Verändert')),/Prüfsumme/);
+  assert.equal(await restorePlantTestArchive(repository,archive),rows.length);
+  const restored=await repository.readWorkspace(RECOVERY_TEST_SCOPE);
+  assert.deepEqual(restored.rows.map(r=>[r.plant,r.revision,r.ordinal]),(await repository.readWorkspace(STORAGE_TEST_SCOPE)).rows.map(r=>[r.plant,r.revision,r.ordinal]));
+  await assert.rejects(restorePlantTestArchive(repository,archive),{code:'exists'});
+  const disabled=memoryDB().repository;
+  await assert.rejects(disabled.activateVerifiedWorkspaces(workspaces),{code:'inactive'});
 });

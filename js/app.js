@@ -1,6 +1,7 @@
-import {commitLegacyPlantOperation} from "./services/plant-operations.js";
+import {createPlantRuntime} from "./services/plant-runtime.js";
+import {commitPlantOperationAsync} from "./services/plant-operations.js";
 import {mountPlantWriteTest} from "./plant-write-test-ui.js";
-import {createPlantRepository} from "./repositories/plant-repository.js";
+import {createPlantRepository,STORAGE_TEST_SCOPE} from "./repositories/plant-repository.js";
 import {mountPlantOverviewPreview} from "./plant-overview-ui.js";
 import {parsePlantSnapshot,assertPlantRevision,writePlantSnapshot,PlantStorageError} from "./services/plant-storage.js";
 import {mountPlantImport} from "./plant-import-ui.js";
@@ -459,14 +460,14 @@ function ensureBuiltInDemoPlant(){
       changed=true;
     }
     if(changed){
-      savePlants({builtInDemoOnly:true});
+      saveLegacyPlants({builtInDemoOnly:true});
     }
     return;
   }
   const demoPlant=createBuiltInDemoPlant();
   plants.push(demoPlant);
   if(!activePlantId||!plants.some(p=>p.id===activePlantId))activePlantId=demoPlant.id;
-  savePlants({builtInDemoOnly:true});
+  saveLegacyPlants({builtInDemoOnly:true});
 }
 
 
@@ -809,13 +810,25 @@ async function getProductFile(key){const db=await openProductDb();return new Pro
 async function deleteProductFile(key){const db=await openProductDb();return new Promise((resolve,reject)=>{const tx=db.transaction("files","readwrite");tx.objectStore("files").delete(key);tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}})}
 
 const compactPlantSnapshots=new WeakMap();
-localStorage.removeItem(STORAGE_BACKUP+"-import-reserve");
-let loadedPlantPayload=localStorage.getItem(STORAGE_PLANTS);
+const r44RuntimeTest=document.documentElement.dataset.r44StorageTest==="true";
+let plantRuntime=null,plantCommittedView=[];
+if(r44RuntimeTest){
+  for(const name of ["click","submit","change","input"])document.addEventListener(name,event=>{
+    if(!plantRuntime?.busy)return;
+    // Keep typed draft events available to the visit autosave queue.
+    if(event.type==="input"&&event.target.closest?.(".visit-workspace"))return;
+    if(event.type==="change"&&event.target.matches?.(".visit-workspace input:not([data-check]):not([type=file]),.visit-workspace textarea,.visit-workspace select"))return;
+    event.preventDefault();event.stopImmediatePropagation();
+  },true);
+  window.addEventListener("beforeunload",event=>{if(plantRuntime?.busy){event.preventDefault();event.returnValue="";}});
+}
+if(!r44RuntimeTest)localStorage.removeItem(STORAGE_BACKUP+"-import-reserve");
+let loadedPlantPayload=r44RuntimeTest?null:localStorage.getItem(STORAGE_PLANTS);
 let plantStorageReadError=null;
 let plants=loadPlants();
 let activePlantId=localStorage.getItem(STORAGE_ACTIVE_PLANT)||plants[0]?.id||"";
 if(activePlantId&&!plants.some(p=>p.id===activePlantId))activePlantId=plants[0]?.id||"";
-if(!plantStorageReadError)ensureBuiltInDemoPlant();
+if(!r44RuntimeTest&&!plantStorageReadError)ensureBuiltInDemoPlant();
 
 const state={
   view:"dashboard",category:null,query:"",selected:null,favoritesOnly:false,
@@ -844,6 +857,7 @@ function loadPlants(){
 }
 function requireWritablePlants(){
   if(plantStorageReadError)throw plantStorageReadError;
+  if(r44RuntimeTest){if(!plantRuntime)throw Error("Testdatenbank ist nicht bereit.");return;}
   assertPlantRevision(localStorage,STORAGE_PLANTS,loadedPlantPayload);
 }
 function hydrateStoredPlant(raw){
@@ -857,7 +871,8 @@ function serializeStoredPlant(plant){
   if(plant.importMeta?.storage==="compact")return {...plant,importMeta:{...plant.importMeta,storage:"expanded"}};
   return plant;
 }
-function savePlants({builtInDemoOnly=false,quiet=false,refreshSelector=true}={}){
+function saveLegacyPlants({builtInDemoOnly=false,quiet=false,refreshSelector=true}={}){
+  if(r44RuntimeTest){if(!quiet)alert("Legacy-Schreibpfad ist im IndexedDB-Testbereich gesperrt.");return false;}
   try{
     requireWritablePlants();
     const previous=loadedPlantPayload;
@@ -892,6 +907,23 @@ function savePlants({builtInDemoOnly=false,quiet=false,refreshSelector=true}={})
     console.warn("Anlagenauswahl konnte nicht aktualisiert werden",error);
     if(!quiet)alert("Die Anlagenakten wurden gespeichert. Die aktuelle Anlagenauswahl konnte nicht aktualisiert werden.");
   }
+  return true;
+}
+async function savePlants(options={}){
+  if(!r44RuntimeTest)return saveLegacyPlants(options);
+  try{
+    requireWritablePlants();
+    await plantRuntime.commit(plants.map(serializeStoredPlant),{allowDelete:options.allowDelete===true});
+    plantCommittedView=structuredClone(plants);
+  }catch(error){
+    if(!options.quiet)alert(error.message||"Anlagenakte konnte nicht gespeichert werden. Entwurf prüfen.");
+    return false;
+  }
+  try{
+    if(activePlantId)localStorage.setItem(STORAGE_ACTIVE_PLANT,activePlantId);
+    if(options.refreshSelector!==false)renderPlantSelector();
+    window.dispatchEvent(new CustomEvent("plantai:plants-committed"));
+  }catch(error){console.warn("Auswahl konnte nicht aktualisiert werden",error);}
   return true;
 }
 function activePlant(){return plants.find(p=>p.id===activePlantId)||null}
@@ -953,11 +985,12 @@ function openMailClient(mailData){
   window.location.assign(href);
 }
 function addCommunicationEntry(plant,{type,title,recipient="",subject="",note="",reviewPending=true}){
+  if(r44RuntimeTest)return false;
   const before=plant.communications;
   const entry=normalizeCommunication({id:makeId(),type,title,recipient,subject,note,reviewPending,
     createdAt:new Date().toISOString(),employee:employeeDisplayName()});
   plant.communications=[...(before||[]),entry];
-  if(!savePlants({refreshSelector:false})){plant.communications=before;return false;}
+  if(!saveLegacyPlants({refreshSelector:false})){plant.communications=before;return false;}
   refreshActivityBadge();
   return true;
 }
@@ -972,7 +1005,7 @@ function bindCommunicationLinks(plant){
     link.dataset.communicationBound="true";
     link.addEventListener("click",event=>{
       const number=decodeContact((link.getAttribute("href")||"").replace(/^tel:/i,""));
-      if(!addCommunicationEntry(plant,{type:"phone",title:"Anruf gestartet",recipient:number,note:link.textContent.trim()}))event.preventDefault();
+      event.preventDefault();if(addCommunicationEntry(plant,{type:"phone",title:"Anruf gestartet",recipient:number,note:link.textContent.trim()}))window.location.href=link.href;
     });
   });
   appView.querySelectorAll('a[href^="mailto:"]:not([data-mail-action]):not([data-directory-mail])').forEach(link=>{
@@ -981,7 +1014,7 @@ function bindCommunicationLinks(plant){
     link.addEventListener("click",event=>{
       const href=link.getAttribute("href")||"";
       const recipient=decodeContact(href.replace(/^mailto:/i,"").split("?")[0]);
-      if(!addCommunicationEntry(plant,{type:"mail",title:"E-Mail geöffnet",recipient,note:link.textContent.trim()}))event.preventDefault();
+      event.preventDefault();if(addCommunicationEntry(plant,{type:"mail",title:"E-Mail geöffnet",recipient,note:link.textContent.trim()}))window.location.href=href;
     });
   });
 }
@@ -1675,7 +1708,7 @@ function showContactDirectory(){
     list.querySelectorAll('[data-directory-call],[data-directory-mail]').forEach(link=>link.addEventListener("click",e=>{
       const row=contacts[Number(link.dataset.directoryCall??link.dataset.directoryMail)];if(!row)return;
       const phone=link.hasAttribute("data-directory-call"),recipient=link.getAttribute("href").slice(phone?4:7);
-      if(!addCommunicationEntry(row.plant,{type:phone?"phone":"mail",title:phone?"Anruf gestartet":"E-Mail geöffnet",recipient:decodeContact(recipient),note:row.c.name||""}))e.preventDefault();
+      e.preventDefault();if(addCommunicationEntry(row.plant,{type:phone?"phone":"mail",title:phone?"Anruf gestartet":"E-Mail geöffnet",recipient:decodeContact(recipient),note:row.c.name||""}))window.location.href=link.href;
     }));
     list.querySelectorAll('[data-directory-plant]').forEach(b=>b.onclick=()=>{try{localStorage.setItem(STORAGE_ACTIVE_PLANT,b.dataset.directoryPlant);activePlantId=b.dataset.directoryPlant;renderPlantSelector();showPlantDashboard("overview");}catch{alert("Anlage konnte nicht geöffnet werden.");}});
   };
@@ -1764,10 +1797,10 @@ function showGlobalPage(page){
   if(page==="activity"){
     appView.innerHTML=`${globalPageHeader("Arbeitsplatz","Kommunikation","Gesprächs- und Versandbestätigung")}${regionSelector()}<div id="fieldActivityReview"></div>`;
     bindRegionFilter(()=>showGlobalPage("activity"));
-    mountActivityReview($("#fieldActivityReview"),{plants:scopedPlants(),save:()=>savePlants(),makeId,onChange:()=>showGlobalPage("activity")});
+    mountActivityReview($("#fieldActivityReview"),{plants:scopedPlants(),save:async ()=>await savePlants(),makeId,onChange:()=>showGlobalPage("activity")});
   }else if(page==="tour"){
     appView.innerHTML=`${globalPageHeader("Arbeitsplatz","Tourenplanung","Besuchsvorschläge für deinen Außendienst")}${regionSelector()}<p class="form-note">Bundesland gilt für neue Vorschläge. Bestehende Termine werden bundesweit berücksichtigt.</p><div id="fieldRoutePlanner"></div>`;
-    const refreshScope=mountRoutePlanner($("#fieldRoutePlanner"),{plants,candidatePlantIds:()=>scopedPlants().map(p=>p.id),save:()=>savePlants(),makeVisit:normalizeVisit,refresh:()=>showGlobalPage("appointments")});
+    const refreshScope=mountRoutePlanner($("#fieldRoutePlanner"),{plants,candidatePlantIds:()=>scopedPlants().map(p=>p.id),save:async ()=>await savePlants(),makeVisit:normalizeVisit,refresh:()=>showGlobalPage("appointments")});
     bindRegionFilter(refreshScope);
   }else if(page==="contacts"){
     showContactDirectory();
@@ -1779,7 +1812,7 @@ function showGlobalPage(page){
     appView.innerHTML=`${globalPageHeader("Datensicherheit","Backup","Teilbackups verwalten und experimentelle Archive lokal prüfen.")}<section class="backup-center"><article><h2>Teilbackup exportieren (bisheriges Format)</h2><p>Enthält Profil, Anlagen einschließlich eingebetteter Inhalte, Produktstammdaten und aktive Anlagen-ID. Separate Berechnungsstände, IndexedDB und externe Originaldateien fehlen. Unverschlüsselt; geschützt aufbewahren.</p><button class="button primary" id="globalExportBackup" type="button">Teilbackup exportieren</button></article><article><h2>Bisherigen Teilimport verwalten</h2><p>Bestehende Alt-Funktion: kann Profil-, Anlagen- und Produktdaten ersetzen. Keine vollständige Wiederherstellung; bei Datenverlust nicht ohne kontrollierte Vorab-Sicherung verwenden.</p><label class="button secondary file-label-inline">Teilbackup auswählen (Alt-Import)<input id="globalImportBackup" type="file" accept=".json,application/json"></label></article></section>${backupReviewMarkup()}`;
     mountBackupReview($("#backupArchiveReview"));
     $("#globalExportBackup").onclick=()=>downloadJson(`abwasser-rechner-sicherung-${new Date().toISOString().slice(0,10)}.json`,{schema:"abwasser-rechner-backup-v1",version:VERSION,exportedAt:new Date().toISOString(),employeeProfile,plants:plants.map(serializeStoredPlant),products,activePlantId});
-    $("#globalImportBackup").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());if(!Array.isArray(data.plants)||!data.employeeProfile)throw new Error("Keine gültige Sicherung im bisherigen Teilbackup-Format");if(!confirm("Vorhandene Profil- und Anlagendaten durch diese Sicherung ersetzen?"))return;requireWritablePlants();parsePlantSnapshot(JSON.stringify(data.plants));plants=data.plants.map(hydrateStoredPlant);products=Array.isArray(data.products)?data.products.map(normalizeProduct):products;saveProducts();employeeProfile=normalizeEmployeeProfile(data.employeeProfile);activePlantId=data.activePlantId&&plants.some(x=>x.id===data.activePlantId)?data.activePlantId:plants[0]?.id||"";if(savePlants()&&saveEmployeeProfile()){renderPlantSelector();updateProfileButton();showGlobalPage("backup");}}catch(err){alert(`Import nicht möglich: ${err.message}`)}finally{e.target.value="";}};
+    $("#globalImportBackup").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());if(!Array.isArray(data.plants)||!data.employeeProfile)throw new Error("Keine gültige Sicherung im bisherigen Teilbackup-Format");if(!confirm("Vorhandene Profil- und Anlagendaten durch diese Sicherung ersetzen?"))return;if(r44RuntimeTest)throw Error("Teilbackup ist im IndexedDB-Testbereich nicht als Restore freigegeben.");requireWritablePlants();parsePlantSnapshot(JSON.stringify(data.plants));plants=data.plants.map(hydrateStoredPlant);products=Array.isArray(data.products)?data.products.map(normalizeProduct):products;saveProducts();employeeProfile=normalizeEmployeeProfile(data.employeeProfile);activePlantId=data.activePlantId&&plants.some(x=>x.id===data.activePlantId)?data.activePlantId:plants[0]?.id||"";if(await savePlants()&&saveEmployeeProfile()){renderPlantSelector();updateProfileButton();showGlobalPage("backup");}}catch(err){alert(`Import nicht möglich: ${err.message}`)}finally{e.target.value="";}};
   }else if(page==="system"){
     const visitCount=plants.reduce((n,p)=>n+(p.visits||[]).length,0),actionCount=plants.reduce((n,p)=>n+(p.actions||[]).length,0);
     appView.innerHTML=`${globalPageHeader("Info & System","Abwasser-Rechner","Versions-, Datenschutz- und Systeminformationen.")}<div id="v011Diagnostics" class="system-grid"><article><span>Version</span><strong>${VERSION}</strong><small>IndexedDB-Datenkern · Alpha</small></article><article><span>Datenbestand</span><strong>${plants.length} Anlagen</strong><small>${visitCount} Besuche · ${actionCount} Aufgaben</small></article><article><span>Offline-Modus</span><strong>${navigator.onLine?'Online / offlinefähig':'Offline'}</strong><small>Lokale Speicherung im Browser</small></article><article><span>Datenmodell</span><strong>Schema ${Math.max(0,...plants.map(p=>Number(p.schemaVersion)||0))||'–'}</strong><small>Keine Cloud-Synchronisation</small></article></div><div class="record-grid"><article class="record-card"><h2>Copyright</h2><p><strong>© 2026 Mirco Krause & Sebastian Steinkohl</strong></p><p>Alle Rechte vorbehalten.</p><p>Diese Software wurde für den professionellen Einsatz im technischen Außendienst der Wasser- und Abwassertechnik entwickelt.</p></article><article class="record-card"><h2>Datenschutz</h2><p>Anlagen-, Kontakt- und Profildaten werden lokal im Browser gespeichert. Eine Übertragung an Dritte oder Cloud-Synchronisation findet in dieser Version nicht statt.</p><p>Exporte erfolgen ausschließlich durch eine bewusste Benutzeraktion.</p></article></div><article class="release-notes"><h2>Release Notes 0.9.3</h2><h3>Neu</h3><ul><li>Globale Produktbibliothek mit strukturierten Produktakten</li><li>Kontrollierter PDF-Import für SDS, Factsheets und technische Dokumente</li><li>Lokale PDF-Ablage in IndexedDB mit Prüfmaske</li><li>Asynchrone Importwarteschlange für mehrere PDFs</li><li>Importqualität mit transparenten Erkennungschecks</li></ul><h3>Verbessert</h3><ul><li>Klare Trennung zwischen appweiten Funktionen und der Navigation einer einzelnen Anlage</li><li>Reduzierte Anlagennavigation ohne systemfremde Inhalte</li><li>Vorbereitung für Dokumenten- und Produktbibliothek</li></ul></article>`;
@@ -1994,13 +2027,18 @@ function showPlantImport(){
   setView("plants");setBreadcrumb("Anlagen importieren");
   mountPlantImport(appView,{getPlants:()=>plants,commit:commitPlantImport,back:()=>showApplication("plants")});
 }
-function commitPlantImport(records){
+async function commitPlantImport(records){
   if(!records.length)throw Error("Keine freigegebenen Datensätze.");
   requireWritablePlants();
   const previous=loadedPlantPayload;
   const now=new Date().toISOString();
   const added=records.map(record=>compactImportedPlant(record,makeId(),now));
   const hydrated=added.map(hydrateStoredPlant);
+  if(r44RuntimeTest){
+    const previousPlants=plants;plants=[...plants,...hydrated];
+    if(!await savePlants()){plants=previousPlants;throw Error("Import nicht gespeichert.");}
+    return;
+  }
   const next=JSON.stringify([...plants.map(serializeStoredPlant),...added]);
   // Reserve room for the next ordinary save, which also retains a backup.
   if(next.length>1800000)throw Error("Der lokale Anlagenbestand wird zu groß. Bitte kleinere Gebiete einzeln importieren oder Speicherarchitektur erweitern.");
@@ -2010,7 +2048,7 @@ function commitPlantImport(records){
   try{renderPlantSelector();}catch(error){console.warn("Import gespeichert, Anlagenauswahl nicht aktualisiert",error);}
 }
 // Only an explicitly entered demo workspace can open the candidate.
-function r44DemoOverviewAllowed(){try{return document.body.dataset.cloudMode==="disabled"&&localStorage.getItem("vta-workspace-mode-v01")==="demo";}catch{return false;}}
+function r44DemoOverviewAllowed(){try{return !r44RuntimeTest&&document.body.dataset.cloudMode==="disabled"&&localStorage.getItem("vta-workspace-mode-v01")==="demo";}catch{return false;}}
 function showR44PlantOverview(){
   if(!r44DemoOverviewAllowed())return;
   plantListAbort?.abort();setView("plants");setBreadcrumb("IndexedDB-Datenbankvorschau");
@@ -2117,7 +2155,7 @@ function renderPlants(){
   });
   $$("[data-open-plant]").forEach(b=>b.onclick=()=>{if(selectPlantForNavigation(b.dataset.openPlant))showPlantDashboard("overview")});
   $$("[data-edit-plant]").forEach(b=>b.onclick=()=>showPlantForm(b.dataset.editPlant));
-  $$("[data-delete-plant]").forEach(b=>b.onclick=()=>{
+  $$("[data-delete-plant]").forEach(b=>b.onclick=async ()=>{
     if(b.dataset.deletePlant===BUILT_IN_DEMO_PLANT_ID){
       alert("Die VTA Testanlage ist fest im Code hinterlegt und kann nicht gelöscht werden.");
       return;
@@ -2127,7 +2165,7 @@ function renderPlants(){
       const previousPlants=plants,previousActive=activePlantId;
       plants=plants.filter(x=>x.id!==b.dataset.deletePlant);
       if(activePlantId===b.dataset.deletePlant)activePlantId=plants[0]?.id||"";
-      if(savePlants())renderPlants();
+      if(await savePlants({allowDelete:true}))renderPlants();
       else{plants=previousPlants;activePlantId=previousActive;}
     }
   });
@@ -2775,7 +2813,7 @@ function showPlantForm(id=null,section=null){
     alert(`Bitte das Feld „${label}“ prüfen. Dezimalwerte können mit Punkt oder Komma eingegeben werden.`);
     event.target.focus();
   },true);
-  plantForm.onsubmit=e=>{
+  plantForm.onsubmit=async e=>{
     e.preventDefault();
     syncDosingSystemsFromForm();
     const fd=new FormData(e.currentTarget);
@@ -2810,9 +2848,9 @@ function showPlantForm(id=null,section=null){
     );
     const currentCoordinates=formatCoordinateKey(latitude,longitude);
     const shouldLookup=(!section||section==="address")&&Boolean(currentCoordinates)&&currentCoordinates!==previousCoordinates;
-    if(shouldLookup){
+    if(shouldLookup&&!r44RuntimeTest){
       result.operatorLookup={...result.operatorLookup,coordinates:currentCoordinates,status:"pending",provider:"osm-nominatim",checkedAt:"",found:false,error:""};
-      performOperatorLookup().then(lookup=>{
+      performOperatorLookup().then(async lookup=>{
         if(!plants.includes(result))return;
         if(lookup?.lookupStatus==="AUTO"){
           result.operator={
@@ -2838,7 +2876,7 @@ function showPlantForm(id=null,section=null){
           result.operatorLookup={...result.operatorLookup,status:"not-found",checkedAt:new Date().toISOString(),found:false,error:""};
         }
         result.updatedAt=new Date().toISOString();
-        savePlants();
+        await savePlants();
       }).catch(error=>{
         result.operator.lookupStatus="NOT_FOUND";
         result.operatorLookup={...result.operatorLookup,status:"error",checkedAt:new Date().toISOString(),found:false,error:String(error?.message||error)};
@@ -2880,7 +2918,7 @@ function showPlantForm(id=null,section=null){
     const previousPlants=plants,previousActive=activePlantId;
     plants=existing?plants.map(x=>x.id===result.id?result:x):[...plants,result];
     activePlantId=result.id;
-    if(savePlants()){plantFormGuard.dirty=false;showPlantDashboard(existing?undefined:"overview");}
+    if(await savePlants()){plantFormGuard.dirty=false;showPlantDashboard(existing?undefined:"overview");}
     else{plants=previousPlants;activePlantId=previousActive;}
   };
 }
@@ -3106,7 +3144,7 @@ function bindAppointmentActions(){
     const visit=plant&&(plant.visits||[]).find(v=>v.id===card.dataset.visitId);
     if(!plant||!visit)return;
     card.querySelectorAll('[data-appt-action]').forEach(button=>{
-      button.onclick=()=>{
+      button.onclick=async ()=>{
         const action=button.dataset.apptAction;
         const closed=isAppointmentClosed(visit);
         if(closed&&action!=="open")return;
@@ -3139,7 +3177,7 @@ function bindAppointmentActions(){
         }else if(action==="complete"){
           const wasDone=visit.status==="done";
           if(!wasDone&&!closed&&visit.modeStatus!=="active"){
-            if(!commitLegacyPlantOperation(plant,{kind:"visit.complete",id:visit.id},savePlants))return;
+            if(!await commitPlantOperationAsync(plant,{kind:"visit.complete",id:visit.id},savePlants))return;
             renderAppointmentsPage();
             showCompletionFollowUpDialog({plant,sourceType:"visit",source:plant.visits.find(x=>x.id===visit.id)});
           }
@@ -3592,10 +3630,10 @@ function showCompletionFollowUpDialog({plant,sourceType,source,onClose}){
         <span>${esc(option.description)}</span>
       </button>`).join("");
     dialog.querySelectorAll("[data-outcome-select]").forEach(button=>{
-      button.onclick=()=>{
+      button.onclick=async ()=>{
         source.completionOutcome=button.dataset.outcomeSelect;
         plant.updatedAt=new Date().toISOString();
-        if(!savePlants())return;
+        if(!await savePlants())return;
         renderOutcomeOptions();
         renderFollowUpSuggestions();
       };
@@ -3615,7 +3653,7 @@ function showCompletionFollowUpDialog({plant,sourceType,source,onClose}){
         <button type="button" class="button ${s.recommended?"primary":"secondary"}" data-followup-select="${s.id}">Auswählen</button>
       </article>`).join("")}</div>`;
     body.querySelectorAll("[data-followup-select]").forEach((btn,i)=>{
-      btn.onclick=()=>{
+      btn.onclick=async ()=>{
         const suggestion=suggestions[i];
         if(!suggestion)return;
         if(suggestion.actionType==="task"){
@@ -3630,7 +3668,7 @@ function showCompletionFollowUpDialog({plant,sourceType,source,onClose}){
             followUpSourceId:source?.id||"",
             taskType:suggestion.taskType||"general"
           });
-          savePlants();
+          await savePlants();
           close();
         }else if(suggestion.actionType==="appointment"){
           close();
@@ -3655,7 +3693,7 @@ function showCompletionFollowUpDialog({plant,sourceType,source,onClose}){
   };
   renderOutcomeOptions();
   renderFollowUpSuggestions();
-  dialog.querySelector("[data-followup-custom-submit]").onclick=()=>{
+  dialog.querySelector("[data-followup-custom-submit]").onclick=async ()=>{
     const titleInput=dialog.querySelector("[data-followup-custom-title]");
     const dueInput=dialog.querySelector("[data-followup-custom-due]");
     const title=String(titleInput.value||"").trim();
@@ -3676,7 +3714,7 @@ function showCompletionFollowUpDialog({plant,sourceType,source,onClose}){
       taskType:"general",
       contactName:sourceType==="visit"?(source?.contact||""):""
     }];
-    savePlants();
+    await savePlants();
     close();
   };
   dialog.showModal();
@@ -3779,7 +3817,7 @@ function showVisitForm(visitId=null,prefill=null){
     visitForm.elements.namedItem(key).addEventListener("change",updateConflicts);
   }
   updateConflicts();
-  $("#visitForm").onsubmit=e=>{
+  $("#visitForm").onsubmit=async e=>{
     e.preventDefault();
     const fd=new FormData(e.currentTarget);
     const saved=normalizeVisit(existing?{...existing,id:visit.id}:{id:visit.id});
@@ -3793,7 +3831,7 @@ function showVisitForm(visitId=null,prefill=null){
     if(conflicts.length&&!confirm("Der Termin überschneidet sich mit bestehenden Terminen. Trotzdem speichern?"))return;
     if(saved.status==="done"&&!saved.completedAt)saved.completedAt=new Date().toISOString();
     if(saved.status!=="done")saved.completedAt="";
-    if(!commitLegacyPlantOperation(plant,{kind:existing?"visit.update":"visit.create",entry:saved},savePlants))return;
+    if(!await commitPlantOperationAsync(plant,{kind:existing?"visit.update":"visit.create",entry:saved},savePlants))return;
     visitFormGuard.clean();
     if(fromCalendar){appointmentCalendarWeekStart=startOfCalendarWeek(start);appointmentCalendarSelectedDay=calendarDateKey(start);}
     returnToSource();
@@ -3851,18 +3889,24 @@ window.addEventListener("popstate",event=>{
   event.stopImmediatePropagation();
   history.pushState(currentHistoryNavigationState(),"");
 },true);
-function showVisitMode(visitId=null){
+async function showVisitMode(visitId=null){
   const plant=activePlant();if(!plant)return;
   const now=new Date(),localValue=d=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
   let visit=visitId?(plant.visits||[]).find(v=>v.id===visitId):activeFieldVisit(plant);
   if(!visit){
     visit=normalizeVisit({title:`Besuch ${plant.master.name||"Kläranlage"}`,start:localValue(now),end:localValue(new Date(now.getTime()+60*60*1000)),contact:plant.contacts?.[0]?.name||"",status:"planned",modeStatus:"active",startedAt:new Date().toISOString()});
-    plant.visits=[...(plant.visits||[]),visit];plant.updatedAt=new Date().toISOString();if(!savePlants())return;
+    if(!await commitPlantOperationAsync(plant,{kind:"visit.create",entry:visit},savePlants))return;
   }else{
     visit=normalizeVisit(visit);if(visit.modeStatus==="not-started"){visit.modeStatus="active";visit.startedAt=visit.startedAt||new Date().toISOString();}
-    plant.visits=plant.visits.map(v=>v.id===visit.id?visit:v);savePlants();
+    if(!await commitPlantOperationAsync(plant,{kind:"visit.update",entry:visit},savePlants))return;
   }
-  const persist=(options={})=>{plant.visits=plant.visits.map(v=>v.id===visit.id?visit:v);plant.updatedAt=new Date().toISOString();return savePlants(options);};
+  const persist=async(options={})=>{
+    const before=plant.visits,updated=plant.updatedAt;
+    plant.visits=before.map(v=>v.id===visit.id?structuredClone(visit):v);
+    plant.updatedAt=new Date().toISOString();
+    if(await savePlants(options))return true;
+    plant.visits=before;plant.updatedAt=updated;return false;
+  };
   const render=()=>{
     const done=VISIT_CHECKLIST.filter(([key])=>visit.checklist[key]).length;
     setView("plantDashboard");setBreadcrumb(`Anlagen › ${plant.master.name||"Unbenannte Anlage"} › Besuch`);
@@ -3896,10 +3940,13 @@ function showVisitMode(visitId=null){
     enableDecimalInputs(appView);
     const workspace=appView.querySelector(".visit-workspace");
     const status=appView.querySelector("#visitDraftStatus");
-    let failed=false;
+    let failed=false,pending=false,queued=false;
     updateTrialResults(workspace,visit.trials);
-    const saveDraft=()=>{
+    const saveDraft=async()=>{
       if(!workspace.isConnected)return true;
+      if(pending){queued=true;return false;}
+      status.textContent="Wird gespeichert …";
+      pending=true;
       for(const key of ["flow","pOut","nh4Out","cakeTs","polymer","custom"]){const el=workspace.querySelector(`[name="vm.${key}"]`);if(el)visit.measurements[key]=el.value;}
       for(const key of ["initialSituation","workPerformed","chemistryChanges","settingChanges","result","recommendation","nextSteps"]){const el=workspace.querySelector(`[name="vr.${key}"]`);if(el)visit[key]=el.value;}
       for(const key of ["beforeProduct","afterProduct","beforeDose","afterDose","beforeCost","afterCost","beforeQuality","afterQuality"]){const el=workspace.querySelector(`[name="vc.${key}"]`);if(el)visit.comparison[key]=el.value;}
@@ -3908,7 +3955,9 @@ function showVisitMode(visitId=null){
       visit.trials=readVisitTrials(workspace,visit.trials);
       updateTrialResults(workspace,visit.trials);
       visit.summary=workspace.querySelector("#visitSummary")?.value??visit.summary;visit.notes=visit.summary;
-      failed=!persist({quiet:true,refreshSelector:false});
+      failed=!await persist({quiet:true,refreshSelector:false});
+      pending=false;
+      if(queued){queued=false;return saveDraft();}
       status.textContent=failed?"Nicht gespeichert – bitte freien Speicher prüfen. Eingaben bleiben bis zum erfolgreichen Speichern geöffnet.":"Lokal gespeichert";
       status.classList.toggle("warning",failed);
       return !failed;
@@ -3916,18 +3965,18 @@ function showVisitMode(visitId=null){
     const isDraftField=el=>el?.matches?.("[name^=\x27vm.\x27],[name^=\x27vr.\x27],[name^=\x27vc.\x27],[name^=\x27vw.\x27],[name^=\x27vt.\x27],#visitSummary");
     workspace.addEventListener("input",event=>{if(isDraftField(event.target))saveDraft();});
     workspace.addEventListener("change",event=>{if(isDraftField(event.target))saveDraft();});
-    visitDraftGuard=()=>!workspace.isConnected||!failed||saveDraft();
-    $("#leaveVisit").onclick=()=>showPlantDashboard("overview");
-    $("#finishVisit").onclick=()=>{const wasDone=visit.status==="done";visit.modeStatus=visit.modeStatus==="completed"?"active":"completed";visit.status=visit.modeStatus==="completed"?"done":"planned";visit.completedAt=visit.modeStatus==="completed"?new Date().toISOString():"";if(!persist())return;render();if(visit.status==="done"&&!wasDone)showCompletionFollowUpDialog({plant,sourceType:"visit",source:visit});};
-    $$('[data-check]').forEach(el=>el.onchange=()=>{visit.checklist[el.dataset.check]=el.checked;persist();render();});
-    $("#saveMeasurements").onclick=()=>{for(const key of ["flow","pOut","nh4Out","cakeTs","polymer","custom"]){const el=appView.querySelector(`[name="vm.${key}"]`);visit.measurements[key]=el?.value||"";}visit.checklist.measurements=true;if(persist())render();};
-    $("#saveVisitReport").onclick=()=>{for(const key of ["initialSituation","workPerformed","chemistryChanges","settingChanges","result","recommendation","nextSteps"]){visit[key]=appView.querySelector(`[name="vr.${key}"]`)?.value.trim()||"";}if(persist())alert("Besuchsbericht gespeichert.");};
-    $("#saveVisitComparison").onclick=()=>{for(const key of ["beforeProduct","afterProduct","beforeDose","afterDose","beforeCost","afterCost","beforeQuality","afterQuality"]){visit.comparison[key]=appView.querySelector(`[name="vc.${key}"]`)?.value.trim()||"";}if(persist())alert("Vorher-/Nachher-Vergleich gespeichert.");};
-    $("#findingForm").onsubmit=e=>{e.preventDefault();const fd=new FormData(e.currentTarget),text=String(fd.get("text")||"").trim();if(!text)return;const severity=fd.get("severity")||"info";visit.findings.unshift({id:makeId(),severity,text,createdAt:new Date().toISOString(),resolved:false});if(severity==="task"){visit.checklist.tasks=true;plant.actions=[...(plant.actions||[]),{id:makeId(),title:text,status:"open",priority:"normal",dueDate:"",component:"Besuch",sourceVisitId:visit.id,createdAt:new Date().toISOString(),completedAt:"",autoGenerated:false,followUpType:"",followUpSourceId:"",taskType:"general",contactName:visit.contact||""}];}if(persist())render();};
-    $$('[data-remove-finding]').forEach(b=>b.onclick=()=>{visit.findings=visit.findings.filter(f=>f.id!==b.dataset.removeFinding);if(persist())render();});
-    $("#saveVisitSummary").onclick=()=>{visit.summary=$("#visitSummary").value.trim();visit.notes=visit.summary;if(persist())alert("Besuchsnotiz gespeichert.");};
-    $("#visitPhotoInput").onchange=async e=>{const files=[...e.target.files].slice(0,Math.max(0,6-visit.photos.length));for(const file of files){if(file.size>1500000){alert(`${file.name}: Foto ist größer als 1,5 MB und wurde nicht gespeichert.`);continue;}const dataUrl=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});visit.photos.push({id:makeId(),name:file.name,createdAt:new Date().toISOString(),dataUrl});}if(files.length)visit.checklist.photos=true;if(persist())render();};
-    $$('[data-remove-photo]').forEach(b=>b.onclick=()=>{visit.photos=visit.photos.filter(ph=>ph.id!==b.dataset.removePhoto);if(!visit.photos.length)visit.checklist.photos=false;if(persist())render();});
+    visitDraftGuard=()=>!workspace.isConnected||(!pending&&!failed);
+    $("#leaveVisit").onclick=async()=>{if(await saveDraft())showPlantDashboard("overview");};
+    $("#finishVisit").onclick=async ()=>{if(pending)return;const wasDone=visit.status==="done";visit.modeStatus=visit.modeStatus==="completed"?"active":"completed";visit.status=visit.modeStatus==="completed"?"done":"planned";visit.completedAt=visit.modeStatus==="completed"?new Date().toISOString():"";if(!await persist())return;render();if(visit.status==="done"&&!wasDone)showCompletionFollowUpDialog({plant,sourceType:"visit",source:plant.visits.find(x=>x.id===visit.id)});};
+    $$('[data-check]').forEach(el=>el.onchange=async ()=>{if(pending)return;visit.checklist[el.dataset.check]=el.checked;if(await persist())render();});
+    $("#saveMeasurements").onclick=async ()=>{for(const key of ["flow","pOut","nh4Out","cakeTs","polymer","custom"]){const el=appView.querySelector(`[name="vm.${key}"]`);visit.measurements[key]=el?.value||"";}visit.checklist.measurements=true;if(await persist())render();};
+    $("#saveVisitReport").onclick=async ()=>{for(const key of ["initialSituation","workPerformed","chemistryChanges","settingChanges","result","recommendation","nextSteps"]){visit[key]=appView.querySelector(`[name="vr.${key}"]`)?.value.trim()||"";}if(await persist())alert("Besuchsbericht gespeichert.");};
+    $("#saveVisitComparison").onclick=async ()=>{for(const key of ["beforeProduct","afterProduct","beforeDose","afterDose","beforeCost","afterCost","beforeQuality","afterQuality"]){visit.comparison[key]=appView.querySelector(`[name="vc.${key}"]`)?.value.trim()||"";}if(await persist())alert("Vorher-/Nachher-Vergleich gespeichert.");};
+    $("#findingForm").onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.currentTarget),text=String(fd.get("text")||"").trim();if(!text)return;const severity=fd.get("severity")||"info";visit.findings.unshift({id:makeId(),severity,text,createdAt:new Date().toISOString(),resolved:false});if(severity==="task"){visit.checklist.tasks=true;plant.actions=[...(plant.actions||[]),{id:makeId(),title:text,status:"open",priority:"normal",dueDate:"",component:"Besuch",sourceVisitId:visit.id,createdAt:new Date().toISOString(),completedAt:"",autoGenerated:false,followUpType:"",followUpSourceId:"",taskType:"general",contactName:visit.contact||""}];}if(await persist())render();};
+    $$('[data-remove-finding]').forEach(b=>b.onclick=async ()=>{visit.findings=visit.findings.filter(f=>f.id!==b.dataset.removeFinding);if(await persist())render();});
+    $("#saveVisitSummary").onclick=async ()=>{visit.summary=$("#visitSummary").value.trim();visit.notes=visit.summary;if(await persist())alert("Besuchsnotiz gespeichert.");};
+    $("#visitPhotoInput").onchange=async e=>{const files=[...e.target.files].slice(0,Math.max(0,6-visit.photos.length));for(const file of files){if(file.size>1500000){alert(`${file.name}: Foto ist größer als 1,5 MB und wurde nicht gespeichert.`);continue;}const dataUrl=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});visit.photos.push({id:makeId(),name:file.name,createdAt:new Date().toISOString(),dataUrl});}if(files.length)visit.checklist.photos=true;if(await persist())render();};
+    $$('[data-remove-photo]').forEach(b=>b.onclick=async ()=>{visit.photos=visit.photos.filter(ph=>ph.id!==b.dataset.removePhoto);if(!visit.photos.length)visit.checklist.photos=false;if(await persist())render();});
   };
   render();
 }
@@ -3939,7 +3988,7 @@ function showDewateringForm(){
   appView.innerHTML=`<form id="dewateringForm" class="record-form"><section class="page-header"><div><p class="eyebrow">Technikakte</p><h1>Schlammentwässerung</h1><p class="subtitle">${esc(plant.master.name||"")}</p></div></section><section class="form-section"><div class="toggle-panel">${checkboxField("enabled","Schlammentwässerung vorhanden",d.enabled)}</div><div class="form-grid" id="standaloneDewateringFields">${selectField("status","Betriebsstatus",d.status,[["active","In Betrieb"],["inactive","Außer Betrieb"],["reserve","Reserve"],["planned","Geplant"]])}${selectField("process","Verfahren",d.process,[["screw-press","Schneckenpresse"],["belt-press","Siebbandpresse"],["filter-press","Kammerfilterpresse"],["centrifuge","Zentrifuge"],["mobile","Mobile Entwässerung"],["dryingBed","Trockenbeet"],["other","Sonstiges"]])}${field("manufacturer","Hersteller",d.manufacturer)}${field("model","Typ / Modell",d.model)}${field("year","Baujahr",d.year,"number")}${field("unitCount","Anzahl Aggregate",d.unitCount,"number")}${selectField("operationMode","Betriebsweise",d.operationMode,[["continuous","Kontinuierlich"],["batch","Chargenweise"],["mobile","Mobil / extern"]])}${field("throughputM3h","Schlammvolumenstrom [m³/h]",d.throughputM3h,"number")}${field("inletTsPercent","Trockenrückstand Zulauf (TR) [%]",d.inletTsPercent,"number")}${field("outletTsPercent","Trockenrückstand entwässerter Schlamm (TRentw) [%]",d.outletTsPercent,"number")}${field("polymerKgPerTds","Flockungsmittel [kg WS/Mg TS]",d.polymerKgPerTds,"number")}${field("operatingHours","Betriebsstunden [h/a]",d.operatingHours,"number")}${field("sludgeQuantity","Schlammmenge",d.sludgeQuantity)}${field("filtrateRouting","Filtrat-/Zentratführung",d.filtrateRouting)}<div class="span-2 check-grid">${checkboxField("polymerStation","Flockungsmittelstation",d.polymerStation)}${checkboxField("feedPump","Beschickungspumpe",d.feedPump)}${checkboxField("conveyor","Fördertechnik",d.conveyor)}${checkboxField("container","Schlammcontainer",d.container)}</div><label class="field-label span-2">Bemerkungen<textarea name="notes">${esc(d.notes)}</textarea></label></div></section><div class="sticky-form-actions"><button type="button" class="button secondary" id="cancelTechnical">Abbrechen</button><button type="submit" class="button primary">Speichern</button></div></form>`;
   guardPlantForm($("#dewateringForm"));
   enableDecimalInputs(appView);$("#cancelTechnical").onclick=showPlantDashboard;
-  $("#dewateringForm").onsubmit=e=>{e.preventDefault();const form=e.currentTarget,fd=new FormData(form),out=dewateringDefaults(plant.sludgeDewatering||{});for(const k of Object.keys(out)){if(!form.elements.namedItem(k))continue;out[k]=typeof out[k]==="boolean"?fd.has(k):(fd.get(k)||"");}plant.sludgeDewatering=out;plant.updatedAt=new Date().toISOString();if(savePlants()){plantFormGuard.dirty=false;showPlantDashboard();}};
+  $("#dewateringForm").onsubmit=async e=>{e.preventDefault();const form=e.currentTarget,fd=new FormData(form),out=dewateringDefaults(plant.sludgeDewatering||{});for(const k of Object.keys(out)){if(!form.elements.namedItem(k))continue;out[k]=typeof out[k]==="boolean"?fd.has(k):(fd.get(k)||"");}const before=plant.sludgeDewatering,updated=plant.updatedAt;plant.sludgeDewatering=out;plant.updatedAt=new Date().toISOString();if(await savePlants()){plantFormGuard.dirty=false;showPlantDashboard();}else{plant.sludgeDewatering=before;plant.updatedAt=updated;}};
 }
 function showDosingForm(){
   const plant=activePlant();if(!plant)return showPlantForm();let items=(plant.dosingSystems||[]).map(dosingDefaults);
@@ -3949,7 +3998,7 @@ function showDosingForm(){
   guardPlantForm(form);
   const sync=()=>{items=items.map((cur,i)=>{const out=dosingDefaults(cur);for(const k of Object.keys(out)){if(k==="id")continue;const el=form.elements.namedItem(`d.${i}.${k}`);if(el)out[k]=typeof out[k]==="boolean"?el.checked:el.value;}return out;});};
   const render=()=>{editor.innerHTML=items.length?items.map((d,i)=>`<section class="form-section"><div class="section-heading"><h2>${esc(d.name||`Dosierstation ${i+1}`)}</h2><button type="button" class="danger-link" data-remove-dose="${i}">Entfernen</button></div><div class="form-grid">${field(`d.${i}.name`,`Bezeichnung`,d.name)}${selectField(`d.${i}.purpose`,`Verwendungszweck`,d.purpose,[["polymer","Polymer"],["precipitant","Fällmittel"],["carbon","Kohlenstoffquelle"],["neutralization","Neutralisationsmittel"],["defoamer","Entschäumer"],["other","Sonstiges"]])}${selectField(`d.${i}.status`,`Betriebsstatus`,d.status,[["active","In Betrieb"],["inactive","Außer Betrieb"],["reserve","Reserve"],["planned","Geplant"]])}${field(`d.${i}.location`,`Einbauort`,d.location)}${field(`d.${i}.stationManufacturer`,`Hersteller`,d.stationManufacturer)}${field(`d.${i}.stationModel`,`Typ`,d.stationModel)}${field(`d.${i}.stationYear`,`Baujahr`,d.stationYear,"number")}${selectField(`d.${i}.pumpType`,`Pumpenart`,d.pumpType,[["diaphragm","Membrandosierpumpe"],["hose","Schlauchpumpe"],["progressive-cavity","Exzenterschneckenpumpe"],["piston","Kolbenpumpe"],["other","Sonstige"]])}${field(`d.${i}.pumpCount`,`Anzahl Pumpen`,d.pumpCount,"number")}${field(`d.${i}.capacityLh`,`Förderleistung [l/h]`,d.capacityLh,"number")}${field(`d.${i}.maxPressureBar`,`Maximaldruck [bar]`,d.maxPressureBar,"number")}${selectField(`d.${i}.controlMode`,`Betriebsweise`,d.controlMode,[["constant","Konstant"],["flow-proportional","Durchflussproportional"],["measured-value","Messwertgeführt"],["manual","Manuell"]])}${field(`d.${i}.productName`,`Produktname`,d.productName)}${field(`d.${i}.activeIngredient`,`Wirkstoff`,d.activeIngredient)}${field(`d.${i}.concentrationPercent`,`Konzentration [%]`,d.concentrationPercent,"number")}${field(`d.${i}.consumption`,`Verbrauch`,d.consumption)}<div class="span-2 check-grid">${checkboxField(`d.${i}.standbyPump`,`Reservepumpe`,d.standbyPump)}${checkboxField(`d.${i}.automaticChangeover`,`Automatische Umschaltung`,d.automaticChangeover)}${checkboxField(`d.${i}.flowMeter`,`Durchflussmesser`,d.flowMeter)}${checkboxField(`d.${i}.dryRunProtection`,`Trockenlaufschutz`,d.dryRunProtection)}${checkboxField(`d.${i}.plcConnected`,`SPS-Anbindung`,d.plcConnected)}${checkboxField(`d.${i}.remoteAlarm`,`Fern-/Störmeldung`,d.remoteAlarm)}</div><label class="field-label span-2">Bemerkungen<textarea name="d.${i}.notes">${esc(d.notes)}</textarea></label></div></section>`).join(""):`<div class="empty-panel"><p>Noch keine Dosierstation angelegt.</p></div>`;editor.querySelectorAll('[data-remove-dose]').forEach(b=>b.onclick=()=>{sync();items.splice(Number(b.dataset.removeDose),1);render();});enableDecimalInputs(editor);};
-  render();$("#addStandaloneDosing").onclick=()=>{sync();items.push(dosingDefaults({name:`Dosierstation ${items.length+1}`}));render();};$("#cancelTechnical").onclick=showPlantDashboard;form.onsubmit=e=>{e.preventDefault();sync();plant.dosingSystems=items;plant.updatedAt=new Date().toISOString();if(savePlants()){plantFormGuard.dirty=false;showPlantDashboard();}};
+  render();$("#addStandaloneDosing").onclick=()=>{sync();items.push(dosingDefaults({name:`Dosierstation ${items.length+1}`}));render();};$("#cancelTechnical").onclick=showPlantDashboard;form.onsubmit=async e=>{e.preventDefault();sync();const before=plant.dosingSystems,updated=plant.updatedAt;plant.dosingSystems=items;plant.updatedAt=new Date().toISOString();if(await savePlants()){plantFormGuard.dirty=false;showPlantDashboard();}else{plant.dosingSystems=before;plant.updatedAt=updated;}};
 }
 function showTankForm(){
   const plant=activePlant();if(!plant)return showPlantForm();let items=(plant.tankSystems||[]).map(tankDefaults);
@@ -3959,7 +4008,7 @@ function showTankForm(){
   guardPlantForm(form);
   const sync=()=>{items=items.map((cur,i)=>{const out=tankDefaults(cur);for(const k of Object.keys(out)){if(k==="id")continue;const el=form.elements.namedItem(`t.${i}.${k}`);if(el)out[k]=typeof out[k]==="boolean"?el.checked:el.value;}return out;});};
   const render=()=>{editor.innerHTML=items.length?items.map((t,i)=>`<section class="form-section"><div class="section-heading"><h2>${esc(t.name||`Tankanlage ${i+1}`)}</h2><button type="button" class="danger-link" data-remove-tank="${i}">Entfernen</button></div><div class="form-grid">${field(`t.${i}.name`,`Bezeichnung`,t.name)}${selectField(`t.${i}.status`,`Betriebsstatus`,t.status,[["active","In Betrieb"],["inactive","Außer Betrieb"],["reserve","Reserve"],["planned","Geplant"]])}${field(`t.${i}.location`,`Standort`,t.location)}${selectField(`t.${i}.type`,`Tankart`,t.type,[["storage-tank","Lagertank"],["day-tank","Tagestank"],["ibc","IBC"],["double-wall","Doppelwandtank"],["other","Sonstiges"]])}${field(`t.${i}.manufacturer`,`Hersteller`,t.manufacturer)}${field(`t.${i}.model`,`Typ`,t.model)}${field(`t.${i}.year`,`Baujahr`,t.year,"number")}${field(`t.${i}.volume`,`Volumen [l]`,t.volume,"number")}${field(`t.${i}.material`,`Material`,t.material)}${field(`t.${i}.medium`,`Medium / Produkt`,t.medium)}${field(`t.${i}.lastInspection`,`Letzte Prüfung`,t.lastInspection,"date")}${field(`t.${i}.nextInspection`,`Nächste Prüfung`,t.nextInspection,"date")}<div class="span-2 check-grid">${checkboxField(`t.${i}.doubleWalled`,`Doppelwandig`,t.doubleWalled)}${checkboxField(`t.${i}.bundPresent`,`Auffangwanne`,t.bundPresent)}${checkboxField(`t.${i}.levelMonitoring`,`Füllstandsüberwachung`,t.levelMonitoring)}${checkboxField(`t.${i}.leakageMonitoring`,`Leckageüberwachung`,t.leakageMonitoring)}</div><label class="field-label span-2">Bemerkungen<textarea name="t.${i}.notes">${esc(t.notes)}</textarea></label></div></section>`).join(""):`<div class="empty-panel"><p>Noch keine Tankanlage angelegt.</p></div>`;editor.querySelectorAll('[data-remove-tank]').forEach(b=>b.onclick=()=>{sync();items.splice(Number(b.dataset.removeTank),1);render();});enableDecimalInputs(editor);};
-  render();$("#addTank").onclick=()=>{sync();items.push(tankDefaults({name:`Tankanlage ${items.length+1}`}));render();};$("#cancelTechnical").onclick=showPlantDashboard;form.onsubmit=e=>{e.preventDefault();sync();plant.tankSystems=items;plant.updatedAt=new Date().toISOString();if(savePlants()){plantFormGuard.dirty=false;showPlantDashboard();}};
+  render();$("#addTank").onclick=()=>{sync();items.push(tankDefaults({name:`Tankanlage ${items.length+1}`}));render();};$("#cancelTechnical").onclick=showPlantDashboard;form.onsubmit=async e=>{e.preventDefault();sync();const before=plant.tankSystems,updated=plant.updatedAt;plant.tankSystems=items;plant.updatedAt=new Date().toISOString();if(await savePlants()){plantFormGuard.dirty=false;showPlantDashboard();}else{plant.tankSystems=before;plant.updatedAt=updated;}};
 }
 
 function plantDiagnostics(plant){
@@ -4135,11 +4184,11 @@ function renderGlobalTasksPage(){
   form.elements.plantId.onchange=setContacts;
   $("#newGlobalTask").onclick=()=>toggleEditor(form.hidden);
   $("#cancelGlobalTask").onclick=()=>{form.reset();setContacts();toggleEditor(false);};
-  form.onsubmit=e=>{
+  form.onsubmit=async e=>{
     e.preventDefault();
     const fd=new FormData(form),plant=available.find(p=>p.id===fd.get("plantId")),title=String(fd.get("title")||"").trim();
     if(!plant||!title)return;
-    if(!commitLegacyPlantOperation(plant,{kind:"task.create",entry:{...Object.fromEntries(fd),id:makeId(),title}},savePlants))return;
+    if(!await commitPlantOperationAsync(plant,{kind:"task.create",entry:{...Object.fromEntries(fd),id:makeId(),title}},savePlants))return;
     globalTaskFilter="open";globalTaskQuery="";renderGlobalTasksPage();
   };
   const render=()=>{
@@ -4151,12 +4200,12 @@ function renderGlobalTasksPage(){
     }).join(""):`<div class="empty-panel"><p>${globalTaskQuery?"Keine passenden Aufgaben.":globalTaskFilter==="done"?"Keine erledigten Aufgaben.":"Keine Aufgaben in dieser Ansicht."}</p></div>`;
     bindTaskActions();
     $$('[data-global-open-plant]').forEach(b=>b.onclick=()=>{if(selectPlantForNavigation(b.dataset.globalOpenPlant))showPlantDashboard("tasks");});
-    $$('[data-toggle-action]').forEach(b=>b.onclick=()=>{
+    $$('[data-toggle-action]').forEach(b=>b.onclick=async ()=>{
       const card=b.closest('[data-plant-id]'),p=plants.find(x=>x.id===card?.dataset.plantId);
       const a=p&&(p.actions||[]).find(x=>x.id===b.dataset.toggleAction);
       if(!p||!a)return;
       const wasDone=a.status==="done";
-      if(!commitLegacyPlantOperation(p,{kind:"task.toggle",id:a.id},savePlants))return;
+      if(!await commitPlantOperationAsync(p,{kind:"task.toggle",id:a.id},savePlants))return;
       renderGlobalTasksPage();
       if(!wasDone)showCompletionFollowUpDialog({plant:p,sourceType:"task",source:p.actions.find(x=>x.id===a.id)});
     });
@@ -4517,10 +4566,10 @@ function requestDraft(plant,record=null){
   productRequestDirty=false;
   productRequestState={...requestModule.normalizeRequestRecord(record||{type:"offer"}),plantId:plant.id,search:"",productTypeFilter:"",selectedProductId:"",packageSize:"",quantity:1};
 }
-function persistRequest(plant,record){
+async function persistRequest(plant,record){
   const before=plant.productRequests||[];
   plant.productRequests=[record,...before.filter(item=>item.id!==record.id)];
-  if(!savePlants()){plant.productRequests=before;return false;}
+  if(!await savePlants()){plant.productRequests=before;return false;}
   return true;
 }
 function requestHistoryMarkup(plant){
@@ -4567,7 +4616,7 @@ function bindProductRequestForm(plant){
   for(const [name,key] of [["requestMassArgument","massArgument"],["requestCostArgument","costArgument"]])form.querySelector(`[name="${name}"]`)?.addEventListener("change",event=>{productRequestState[key]=event.target.checked;form.querySelector("#requestArgumentPreview").textContent=requestModule.eligibleArgument(productRequestState,savedMolarComparison(plant))||"Kein ausgewähltes passendes Potenzial.";});
   form.querySelector("[name=requestFollowUp]")?.addEventListener("change",event=>{productRequestState.followUpDate=event.target.value;});
   document.querySelector("#saveRequestRecipients").onclick=()=>{const before=employeeProfile;const offer=String(document.querySelector("#requestModalContent [name=offerRequestEmail]")?.value||"").trim(),order=String(document.querySelector("#requestModalContent [name=orderRequestEmail]")?.value||"").trim();if([offer,order].some(value=>value&&!requestModule.validRequestEmail(value))){alert("Bitte gültige interne E-Mail-Adressen eingeben.");return;}employeeProfile={...employeeProfile,offerRequestEmail:offer,orderRequestEmail:order};if(!saveEmployeeProfile()){employeeProfile=before;return;}updateModal();};
-  form.querySelector("#saveRequestDraft").onclick=()=>{const now=new Date().toISOString();const r=requestModule.normalizeRequestRecord({...productRequestState,status:"draft",createdAt:productRequestState.createdAt||now,updatedAt:now,employee:productRequestState.employee||employeeDisplayName()});if(persistRequest(plant,r)){closeProductRequestModal();showPlantDashboard("sales");}};
+  form.querySelector("#saveRequestDraft").onclick=async ()=>{const now=new Date().toISOString();const r=requestModule.normalizeRequestRecord({...productRequestState,status:"draft",createdAt:productRequestState.createdAt||now,updatedAt:now,employee:productRequestState.employee||employeeDisplayName()});if(await persistRequest(plant,r)){closeProductRequestModal();showPlantDashboard("sales");}};
   form.querySelector("[name=requestUrgency]")?.addEventListener("change",event=>{productRequestState.urgency=event.target.value;});
   form.querySelector("[name=requestDesiredDate]")?.addEventListener("change",event=>{productRequestState.desiredDate=event.target.value;});
   form.querySelector("[name=requestSearch]")?.addEventListener("input",event=>{productRequestState.search=event.target.value;updateModal();});
@@ -4590,13 +4639,13 @@ function bindProductRequestForm(plant){
     productRequestState.quantity=1;productRequestState.packageSize="";
     updateModal();
   });
-  form.addEventListener("submit",event=>{event.preventDefault();
-    if(localStorage.getItem("vta-workspace-mode-v01")==="demo"){alert("Im Demo-Modus werden keine Mailvorlagen geöffnet.");return;}
+  form.addEventListener("submit",async event=>{event.preventDefault();
+    if(r44RuntimeTest||localStorage.getItem("vta-workspace-mode-v01")==="demo"){alert("Im Demo-Modus werden keine Mailvorlagen geöffnet.");return;}
     const result=requestModule.prepareRequest(productRequestState,{plant,profile:employeeProfile,comparison:savedMolarComparison(plant),employee:employeeDisplayName()});
     if(result.errors.length){alert(result.errors.join("\n"));return;}
     const r=result.record,mail=r.snapshot.mail;
     if(mailtoHref(mail).length>12000){alert("Die Mailvorlage ist zu lang. Bitte Positionen auf mehrere Anfragen aufteilen.");return;}
-    if(!persistRequest(plant,r))return;
+    if(!await persistRequest(plant,r))return;
     closeProductRequestModal();
     showPlantDashboard("sales");
     openMailClient(mail);
@@ -4652,10 +4701,10 @@ function bindProductRequestActions(plant){
   const find=id=>(plant.productRequests||[]).find(r=>r.id===id);
   $$("[data-request-edit]").forEach(b=>b.onclick=()=>{const r=find(b.dataset.requestEdit);if(r?.status==="draft")openProductRequestModal(plant,r);});
   $$("[data-request-reopen]").forEach(b=>b.onclick=()=>{const r=find(b.dataset.requestReopen);if(localStorage.getItem("vta-workspace-mode-v01")==="demo")return alert("Keine Mailvorlage im Demo-Modus.");if(r?.status==="prepared"&&requestModule.validRequestEmail(r.snapshot?.mail?.to))openMailClient(r.snapshot.mail);});
-  const transition=(id,status)=>{const r=find(id);if(!r)return;const next=requestModule.transitionRequest(r,status,{employee:employeeDisplayName()});if(next&&persistRequest(plant,next))showPlantDashboard("sales");};
+  const transition=async (id,status)=>{const r=find(id);if(!r)return;const next=requestModule.transitionRequest(r,status,{employee:employeeDisplayName()});if(next&&await persistRequest(plant,next))showPlantDashboard("sales");};
   $$("[data-request-confirm]").forEach(b=>b.onclick=()=>{if(confirm("Wurde diese interne Anfrage tatsächlich versendet?"))transition(b.dataset.requestConfirm,"requested");});
   $$("[data-request-cancel]").forEach(b=>b.onclick=()=>{if(confirm("Anfrage lokal als zurückgezogen kennzeichnen? Bereits gesendete E-Mails werden dadurch nicht widerrufen."))transition(b.dataset.requestCancel,"cancelled");});
-  $$("[data-request-followup]").forEach(b=>b.onclick=()=>{const r=find(b.dataset.requestFollowup);if(r?.status!=="requested"||!r.followUpDate)return;const exists=(plant.actions||[]).some(a=>a.followUpType==="internal-request"&&a.followUpSourceId===r.id);if(exists){alert("Eine Wiedervorlage ist bereits vorhanden.");return;}const before=plant.actions;plant.actions=[...(before||[]),{id:makeId(),title:"Interne Anfrage nachfassen: "+r.positions.map(p=>p.productName).join(", "),status:"open",priority:"normal",dueDate:r.followUpDate,component:"Vertrieb",createdAt:new Date().toISOString(),taskType:"commercial",followUpType:"internal-request",followUpSourceId:r.id,autoGenerated:false}];if(savePlants())showPlantDashboard("tasks");else plant.actions=before;});
+  $$("[data-request-followup]").forEach(b=>b.onclick=async ()=>{const r=find(b.dataset.requestFollowup);if(r?.status!=="requested"||!r.followUpDate)return;const exists=(plant.actions||[]).some(a=>a.followUpType==="internal-request"&&a.followUpSourceId===r.id);if(exists){alert("Eine Wiedervorlage ist bereits vorhanden.");return;}const before=plant.actions;plant.actions=[...(before||[]),{id:makeId(),title:"Interne Anfrage nachfassen: "+r.positions.map(p=>p.productName).join(", "),status:"open",priority:"normal",dueDate:r.followUpDate,component:"Vertrieb",createdAt:new Date().toISOString(),taskType:"commercial",followUpType:"internal-request",followUpSourceId:r.id,autoGenerated:false}];if(await savePlants())showPlantDashboard("tasks");else plant.actions=before;});
 }
 function salesStageLabel(stage){
   return SALES_FUNNEL_STAGES.find(([id])=>id===stage)?.[1]||stage;
@@ -4808,45 +4857,45 @@ function renderSalesFunnelSection(plant){
 function bindSalesFunnelActions(plant){
   const pipeline=normalizeSalesPipeline(plant.salesPipeline||{},plant.salesFunnel||{});
   const getActiveOpportunity=()=>pipeline.opportunities.find(item=>item.id===pipeline.activeOpportunityId)||pipeline.opportunities[0];
-  const persist=()=>{
+  const persist=async ()=>{
     plant.salesPipeline=pipeline;
     const active=getActiveOpportunity();
     // Legacy mirror keeps backward compatibility for previously stored single-funnel consumers.
     plant.salesFunnel=normalizeSalesFunnel(active||{});
     plant.updatedAt=new Date().toISOString();
-    return savePlants();
+    return await savePlants();
   };
-  $$('[data-sales-opp]').forEach(button=>button.addEventListener('click',()=>{
+  $$('[data-sales-opp]').forEach(button=>button.addEventListener('click',async ()=>{
     const id=button.dataset.salesOpp;
     if(!id||id===pipeline.activeOpportunityId) return;
     pipeline.activeOpportunityId=id;
-    if(persist())showPlantDashboard("sales");
+    if(await persist())showPlantDashboard("sales");
   }));
-  $("#addSalesOpportunity")?.addEventListener("click",()=>{
+  $("#addSalesOpportunity")?.addEventListener("click",async ()=>{
     const nextIndex=pipeline.opportunities.length+1;
     const created=normalizeSalesOpportunity({title:`Chance ${nextIndex}`});
     pipeline.opportunities=[...pipeline.opportunities,created];
     pipeline.activeOpportunityId=created.id;
-    if(persist())showPlantDashboard("sales");
+    if(await persist())showPlantDashboard("sales");
   });
-  $("#duplicateSalesOpportunity")?.addEventListener("click",()=>{
+  $("#duplicateSalesOpportunity")?.addEventListener("click",async ()=>{
     const active=getActiveOpportunity();
     if(!active) return;
     const duplicate=normalizeSalesOpportunity({...active,id:makeId(),title:`${active.title} (Kopie)`,history:[]});
     pipeline.opportunities=[...pipeline.opportunities,duplicate];
     pipeline.activeOpportunityId=duplicate.id;
-    if(persist())showPlantDashboard("sales");
+    if(await persist())showPlantDashboard("sales");
   });
-  $("#deleteSalesOpportunity")?.addEventListener("click",()=>{
+  $("#deleteSalesOpportunity")?.addEventListener("click",async ()=>{
     if(pipeline.opportunities.length<=1){alert("Mindestens eine Chance muss erhalten bleiben.");return;}
     const active=getActiveOpportunity();
     if(!active) return;
     if(!confirm(`Chance „${active.title}“ wirklich löschen?`)) return;
     pipeline.opportunities=pipeline.opportunities.filter(item=>item.id!==active.id);
     pipeline.activeOpportunityId=pipeline.opportunities[0]?.id||"";
-    if(persist())showPlantDashboard("sales");
+    if(await persist())showPlantDashboard("sales");
   });
-  $$('[data-funnel-stage]').forEach(button=>button.addEventListener('click',()=>{
+  $$('[data-funnel-stage]').forEach(button=>button.addEventListener('click',async ()=>{
     const active=getActiveOpportunity();
     if(!active) return;
     const nextStage=button.dataset.funnelStage;
@@ -4854,20 +4903,20 @@ function bindSalesFunnelActions(plant){
     active.history=[...(active.history||[]),{stage:nextStage,changedAt:new Date().toISOString(),note:`Wechsel von ${salesStageLabel(active.stage)} zu ${salesStageLabel(nextStage)}`}].slice(-20);
     active.stage=nextStage;
     active.updatedAt=new Date().toISOString();
-    if(persist())showPlantDashboard("sales");
+    if(await persist())showPlantDashboard("sales");
   }));
-  $("#applySuggestedStage")?.addEventListener("click",event=>{
+  $("#applySuggestedStage")?.addEventListener("click",async event=>{
     const stage=event.currentTarget.dataset.suggestedStage;
     const active=getActiveOpportunity();
     if(!stage||!active||stage===active.stage) return;
     active.history=[...(active.history||[]),{stage,changedAt:new Date().toISOString(),note:`Vorschlag übernommen: ${salesStageLabel(stage)}`}].slice(-20);
     active.stage=stage;
     active.updatedAt=new Date().toISOString();
-    if(persist())showPlantDashboard("sales");
+    if(await persist())showPlantDashboard("sales");
   });
   const form=$("#salesFunnelForm");
   if(!form) return;
-  form.addEventListener("submit",event=>{
+  form.addEventListener("submit",async event=>{
     event.preventDefault();
     const active=getActiveOpportunity();
     if(!active) return;
@@ -4881,7 +4930,7 @@ function bindSalesFunnelActions(plant){
     active.targetCloseDate=String(fd.get("salesFunnelTargetClose")||"").trim();
     active.notes=String(fd.get("salesFunnelNotes")||"").trim();
     active.updatedAt=new Date().toISOString();
-    if(persist())showPlantDashboard("sales");
+    if(await persist())showPlantDashboard("sales");
   });
 }
 function renderPlantVisitsPage(plant){return `${renderVisits(plant)}${renderPlantTimeline(plant)}`;}
@@ -4923,8 +4972,7 @@ function renderPlantPage(plant,page){
 }
 function showPlantDashboard(page){
   const plant=activePlant();if(!plant)return showPlantForm();
-  const createdTankFollowUps=ensureTankOfferFollowUps(plant);
-  if(createdTankFollowUps) savePlants();
+  if(!r44RuntimeTest){const createdTankFollowUps=ensureTankOfferFollowUps(plant);if(createdTankFollowUps)saveLegacyPlants();}
   const valid=new Set(plantPages.map(([id])=>id));
   const storedPage=localStorage.getItem(STORAGE_PLANT_PAGE);
   page=valid.has(page)?page:(valid.has(storedPage)?storedPage:"overview");
@@ -4953,14 +5001,14 @@ function showPlantDashboard(page){
   $("#editParameters")?.addEventListener("click",()=>showPlantForm(plant.id));
   $("#addVisit")?.addEventListener("click",()=>showVisitForm());
   $("#startVisitMain")?.addEventListener("click",()=>showVisitMode());
-  $("#quickActionForm")?.addEventListener("submit",e=>{e.preventDefault();const fd=new FormData(e.currentTarget),title=String(fd.get("title")||"").trim();if(!title)return;if(commitLegacyPlantOperation(plant,{kind:"task.create",entry:{...Object.fromEntries(fd),id:makeId(),title}},savePlants))showPlantDashboard("tasks");});
-  $$(`[data-toggle-action]`).forEach(b=>b.onclick=()=>{const a=(plant.actions||[]).find(x=>x.id===b.dataset.toggleAction);if(!a)return;const wasDone=a.status==="done";if(!commitLegacyPlantOperation(plant,{kind:"task.toggle",id:a.id},savePlants))return;showPlantDashboard("tasks");if(!wasDone)showCompletionFollowUpDialog({plant,sourceType:"task",source:plant.actions.find(x=>x.id===a.id)});});
-  $$(`[data-delete-action]`).forEach(b=>b.onclick=()=>{if(!confirm("Aufgabe wirklich löschen?"))return;if(commitLegacyPlantOperation(plant,{kind:"task.delete",id:b.dataset.deleteAction},savePlants))showPlantDashboard("tasks");});
+  $("#quickActionForm")?.addEventListener("submit",async e=>{e.preventDefault();const fd=new FormData(e.currentTarget),title=String(fd.get("title")||"").trim();if(!title)return;if(await commitPlantOperationAsync(plant,{kind:"task.create",entry:{...Object.fromEntries(fd),id:makeId(),title}},savePlants))showPlantDashboard("tasks");});
+  $$(`[data-toggle-action]`).forEach(b=>b.onclick=async ()=>{const a=(plant.actions||[]).find(x=>x.id===b.dataset.toggleAction);if(!a)return;const wasDone=a.status==="done";if(!await commitPlantOperationAsync(plant,{kind:"task.toggle",id:a.id},savePlants))return;showPlantDashboard("tasks");if(!wasDone)showCompletionFollowUpDialog({plant,sourceType:"task",source:plant.actions.find(x=>x.id===a.id)});});
+  $$(`[data-delete-action]`).forEach(b=>b.onclick=async ()=>{if(!confirm("Aufgabe wirklich löschen?"))return;if(await commitPlantOperationAsync(plant,{kind:"task.delete",id:b.dataset.deleteAction},savePlants))showPlantDashboard("tasks");});
   bindTaskActions();
   $$('[data-open-visit]').forEach(b=>b.onclick=()=>showVisitMode(b.dataset.openVisit));$$('[data-edit-visit]').forEach(b=>b.onclick=()=>showVisitForm(b.dataset.editVisit));
   $$('[data-ics-visit]').forEach(b=>b.onclick=()=>{const v=(plant.visits||[]).find(x=>x.id===b.dataset.icsVisit);if(v)exportVisitIcs(plant,v)});
-  $$('[data-delete-visit]').forEach(b=>b.onclick=()=>{const v=(plant.visits||[]).find(x=>x.id===b.dataset.deleteVisit);if(v&&confirm(`Termin „${v.title||"Besuch"}“ wirklich löschen?`)&&commitLegacyPlantOperation(plant,{kind:"visit.delete",id:v.id},savePlants))showPlantDashboard("visits");});
-  if(page==="overview"){bindCommercialMailActions(plant);bindRhythm(appView,plant,{save:()=>savePlants(),onChange:()=>showPlantDashboard("overview"),openTour:()=>showGlobalPage("tour")});}
+  $$('[data-delete-visit]').forEach(b=>b.onclick=async ()=>{const v=(plant.visits||[]).find(x=>x.id===b.dataset.deleteVisit);if(v&&confirm(`Termin „${v.title||"Besuch"}“ wirklich löschen?`)&&await commitPlantOperationAsync(plant,{kind:"visit.delete",id:v.id},savePlants))showPlantDashboard("visits");});
+  if(page==="overview"){bindCommercialMailActions(plant);bindRhythm(appView,plant,{save:async ()=>await savePlants(),onChange:()=>showPlantDashboard("overview"),openTour:()=>showGlobalPage("tour")});}
   if(page==="sales"){bindSalesFunnelActions(plant);bindProductRequestActions(plant);} 
   bindCommunicationLinks(plant);
   bindDashboardActions();
@@ -4982,14 +5030,14 @@ function showLimits(){
     `}
   </article>`).join("")}<div class="sticky-form-actions"><button type="button" class="button secondary" id="resetLimits">Standardwerte</button><button class="button primary" type="submit">Grenzen speichern</button></div></form>`;
   enableDecimalInputs(appView);
-  $("#resetLimits").onclick=()=>{plant.limits=structuredClone(defaultLimits);savePlants();showLimits()};
-  $("#limitsForm").onsubmit=e=>{
+  $("#resetLimits").onclick=async ()=>{plant.limits=structuredClone(defaultLimits);await savePlants();showLimits()};
+  $("#limitsForm").onsubmit=async e=>{
     e.preventDefault();const fd=new FormData(e.currentTarget);
     limits.forEach((l,i)=>{
       const props=l.direction==="range"?["greenMin","greenMax","warningMin","warningMax"]:["target","warning","legal"];
       props.forEach(prop=>{const v=fd.get(`limit.${i}.${prop}`);l[prop]=v===""?null:Number(v)});
     });
-    plant.limits=limits;plant.updatedAt=new Date().toISOString();savePlants();showTraffic();
+    plant.limits=limits;plant.updatedAt=new Date().toISOString();await savePlants();showTraffic();
   };
 }
 function showTraffic(){
@@ -5018,7 +5066,7 @@ function showProfile(){
   <section class="profile-dashboard-grid"><article class="cockpit-panel"><div class="panel-title"><div><p class="eyebrow">Arbeitsübersicht</p><h2>Mein Dashboard</h2></div></div><div class="cockpit-metrics"><div><strong>${plants.length}</strong><span>Anlagen lokal</span></div><div><strong>${upcomingVisits(99).length}</strong><span>Kommende Termine</span></div><div><strong>${plants.reduce((n,x)=>n+(x.visits||[]).filter(v=>v.status!=="done"&&v.status!=="cancelled").length,0)}</strong><span>Offene Besuche</span></div></div></article>
   <article class="cockpit-panel"><div class="panel-title"><div><p class="eyebrow">Datenschutz & Offline</p><h2>Lokales Teilbackup</h2></div></div><p>Das bisherige JSON-Format enthält Profil, Anlagen und Produktstammdaten, jedoch nicht alle Berechnungen, IndexedDB und Originaldateien. Es ist unverschlüsselt.</p><div class="profile-backup-actions"><button class="button secondary" id="exportFullBackup">Teilbackup exportieren</button><label class="button secondary file-label-inline">Teilbackup auswählen (Alt-Import)<input id="importFullBackup" type="file" accept=".json,application/json"></label></div><p class="muted-small">Der bisherige Teilimport kann vorhandene Daten nach Bestätigung ersetzen. Er ist keine vollständige Wiederherstellung. Die lesende Archivprüfung befindet sich unter Datensicherung.</p></article></section>`;
   $("#editEmployeeProfile").onclick=showProfileForm;$("#downloadVCard").onclick=downloadVCard;$("#exportFullBackup").onclick=()=>downloadJson(`abwasser-rechner-sicherung-${new Date().toISOString().slice(0,10)}.json`,{schema:"abwasser-rechner-backup-v1",version:VERSION,exportedAt:new Date().toISOString(),employeeProfile,plants:plants.map(serializeStoredPlant),products,activePlantId});
-  $("#importFullBackup").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());if(!Array.isArray(data.plants)||!data.employeeProfile)throw new Error("Keine gültige Sicherung im bisherigen Teilbackup-Format");if(!confirm("Vorhandene Profil- und Anlagendaten durch diese Sicherung ersetzen?"))return;requireWritablePlants();parsePlantSnapshot(JSON.stringify(data.plants));plants=data.plants.map(hydrateStoredPlant);products=Array.isArray(data.products)?data.products.map(normalizeProduct):products;saveProducts();employeeProfile=normalizeEmployeeProfile(data.employeeProfile);activePlantId=data.activePlantId&&plants.some(x=>x.id===data.activePlantId)?data.activePlantId:plants[0]?.id||"";if(savePlants()&&saveEmployeeProfile())showProfile();}catch(err){alert(`Import nicht möglich: ${err.message}`)}finally{e.target.value="";}};
+  $("#importFullBackup").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text());if(!Array.isArray(data.plants)||!data.employeeProfile)throw new Error("Keine gültige Sicherung im bisherigen Teilbackup-Format");if(!confirm("Vorhandene Profil- und Anlagendaten durch diese Sicherung ersetzen?"))return;if(r44RuntimeTest)throw Error("Teilbackup ist im IndexedDB-Testbereich nicht als Restore freigegeben.");requireWritablePlants();parsePlantSnapshot(JSON.stringify(data.plants));plants=data.plants.map(hydrateStoredPlant);products=Array.isArray(data.products)?data.products.map(normalizeProduct):products;saveProducts();employeeProfile=normalizeEmployeeProfile(data.employeeProfile);activePlantId=data.activePlantId&&plants.some(x=>x.id===data.activePlantId)?data.activePlantId:plants[0]?.id||"";if(await savePlants()&&saveEmployeeProfile())showProfile();}catch(err){alert(`Import nicht möglich: ${err.message}`)}finally{e.target.value="";}};
 }
 function showProfileForm(){
   setView("profileForm");setBreadcrumb("Mitarbeiterprofil › Bearbeiten");const p=employeeProfile;
@@ -5068,7 +5116,7 @@ $("#importPlantInput").onchange=async e=>{
     imported.limits=imported.limits||structuredClone(defaultLimits);imported.contacts=imported.contacts||[];imported.parameters=imported.parameters||{};imported.access=imported.access||{};imported.visits=imported.visits||[];
     const previousPlants=plants,previousActive=activePlantId;
     plants=[...plants,imported];activePlantId=imported.id;
-    if(savePlants())showPlantDashboard();
+    if(await savePlants())showPlantDashboard();
     else{plants=previousPlants;activePlantId=previousActive;}
   }catch(err){alert(`Import nicht möglich: ${err.message}`)}
   e.target.value="";
@@ -5081,6 +5129,23 @@ if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.ser
 window.addEventListener("popstate",event=>restoreNavigationFromHistory(event.state));
 
 async function bootstrap(){
+  if(r44RuntimeTest){
+    try{
+      const repository=createPlantRepository();
+      await repository.initializeWriteTest();
+      const snapshot=await repository.readWorkspace(STORAGE_TEST_SCOPE);
+      plants=snapshot.rows.map(row=>hydrateStoredPlant(row.plant));
+      plantRuntime=createPlantRuntime({repository,scope:STORAGE_TEST_SCOPE,rows:snapshot.rows,viewRecords:plants.map(serializeStoredPlant)});
+      activePlantId=plants.some(p=>p.id===activePlantId)?activePlantId:plants[0]?.id||"";
+      plantCommittedView=structuredClone(plants);
+      window.PlantAIPlantView={ready:true,read:()=>structuredClone(plantCommittedView)};
+      const testNotice=document.createElement("p");testNotice.className="info-box";testNotice.textContent="Isolierter IndexedDB-Test – ausschließlich fiktive Anlagen.";document.querySelector(".topbar")?.insertAdjacentElement("afterend",testNotice);
+    }catch(error){
+      plantStorageReadError=error;
+      alert("IndexedDB-Testdaten konnten nicht geöffnet werden. Keine Legacy-Daten werden verwendet.");
+      return;
+    }
+  }
   try{
     const migration=await documentRepository.migrateLegacy(normalizeDocument);
     await loadDocumentsFromDatabase();

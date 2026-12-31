@@ -10,7 +10,7 @@
       nav.append(count);
     }
     try {
-      const plants = JSON.parse(localStorage.getItem(STORAGE_PLANTS) || "[]");
+      const plants = (window.PlantAIPlantView?window.PlantAIPlantView.read():JSON.parse(localStorage.getItem(STORAGE_PLANTS)||"[]"));
       if (!Array.isArray(plants)) throw new Error("Ungültiger Anlagenbestand");
       const total = plants.reduce((sum, plant) => sum + (Array.isArray(plant?.actions) ? plant.actions.filter(action => action?.status !== "done").length : 0), 0);
       count.textContent = String(total);

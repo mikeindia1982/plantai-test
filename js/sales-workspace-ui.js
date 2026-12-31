@@ -13,7 +13,7 @@ const isDemo=()=>localStorage.getItem(MODE_KEY)==='demo';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const stageLabel=s=>STAGES.find(([id])=>id===s)?.[1]||'Kontakt / Bedarf';
 function readJson(key,fallback){try{const v=JSON.parse(localStorage.getItem(key)||'null');return v??fallback}catch{return fallback}}
-function plants(){const v=readJson(PLANTS_KEY,[]);return Array.isArray(v)?v:[]}
+function plants(){const v=(window.PlantAIPlantView?window.PlantAIPlantView.read():readJson(PLANTS_KEY,[]));return Array.isArray(v)?v:[]}
 function activePlant(){const id=localStorage.getItem(ACTIVE_PLANT_KEY)||'';return plants().find(p=>p?.id===id)||null}
 function state(plant){
   const pipeline=plant?.salesPipeline&&typeof plant.salesPipeline==='object'?plant.salesPipeline:{};

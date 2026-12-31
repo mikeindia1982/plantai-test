@@ -54,7 +54,7 @@
   }
 
   function safePlants(){
-    const value=safeJson(PLANTS_KEY,[]);
+    const value=(window.PlantAIPlantView?window.PlantAIPlantView.read():safeJson(PLANTS_KEY,[]));
     return Array.isArray(value)?value.filter(item=>item&&typeof item==='object'):[];
   }
 

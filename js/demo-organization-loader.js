@@ -1,5 +1,6 @@
 (()=>{
   'use strict';
+  if(document.documentElement.dataset.r44StorageTest==="true")return;
 
   const MODE_KEY='vta-workspace-mode-v01';
   const PROFILE_KEY='abwasser-employee-profile-v087';

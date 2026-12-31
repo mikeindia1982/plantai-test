@@ -129,7 +129,7 @@ function periodData(id){return PERIODS[id]||PERIODS.ytd}
 function defaultFilters(){return {period:'ytd',region:'all',employee:'all',segment:'all'}}
 function filters(){const stored=readJson(FILTER_KEY,defaultFilters());return {...defaultFilters(),...(stored||{})}}
 function saveFilters(value){writeJson(FILTER_KEY,value)}
-function plants(){const value=readJson(PLANTS_KEY,[]);return Array.isArray(value)?value:[]}
+function plants(){const value=(window.PlantAIPlantView?window.PlantAIPlantView.read():readJson(PLANTS_KEY,[]));return Array.isArray(value)?value:[]}
 function offerList(){const value=readJson('vta-sales-offers-v01',[]);return Array.isArray(value)?value:[]}
 
 function deriveScope(current){

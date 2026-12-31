@@ -75,12 +75,12 @@ export function contractSection(plant,products,profile){
 export function bindContractSection(root,plant,products,profile,{save,onChange,makeId}){
   if(!root)return;
   const form=root.querySelector('[data-contract-form]'),guard=registerFieldEditor(form);form.querySelector('[data-contract-cancel]').onclick=()=>{if(discardFieldEdits(form))form.closest('details').open=false;};
-  const persist=list=>{const before=plant.salesContracts;plant.salesContracts=list;if(!save()){plant.salesContracts=before;return false;}guard.clean();onChange();return true;};
-  root.querySelector('[data-contract-form]').onsubmit=e=>{
+  const persist=async list=>{const before=plant.salesContracts;plant.salesContracts=list;if(!await save()){plant.salesContracts=before;return false;}guard.clean();onChange();return true;};
+  root.querySelector('[data-contract-form]').onsubmit=async e=>{
     e.preventDefault();const data=Object.fromEntries(new FormData(e.target)),product=products.find(p=>p.id===data.productId&&p.productType==='chemical'&&p.isActive!==false),employee=employeeKey(profile);
     const c=normalizeContract({...data,id:makeId(),plantId:plant.id,productName:product?.name||'',employeeId:employee.id,employeeName:employee.name,updatedAt:new Date().toISOString()});
     if(!validContract(c)){root.querySelector('[data-contract-message]').textContent='Bitte Produkt, Zeitraum und positive Menge angeben.';return;}
-    if(!persist([...(plant.salesContracts||[]),c]))root.querySelector('[data-contract-message]').textContent='Speicherung fehlgeschlagen.';
+    if(!await persist([...(plant.salesContracts||[]),c]))root.querySelector('[data-contract-message]').textContent='Speicherung fehlgeschlagen.';
   };
-  root.querySelectorAll('[data-close-contract]').forEach(b=>b.onclick=()=>{if(confirm('Vertrag beenden? Bestätigte Abrufe bleiben erhalten.'))persist((plant.salesContracts||[]).map(c=>c.id===b.dataset.closeContract?{...c,status:'closed',updatedAt:new Date().toISOString()}:c));});
+  root.querySelectorAll('[data-close-contract]').forEach(b=>b.onclick=async ()=>{if(confirm('Vertrag beenden? Bestätigte Abrufe bleiben erhalten.'))await persist((plant.salesContracts||[]).map(c=>c.id===b.dataset.closeContract?{...c,status:'closed',updatedAt:new Date().toISOString()}:c));});
 }

@@ -5,8 +5,9 @@ import {plantOverviewRow} from "../plant-overview.js";
 export const PLANT_ROW_SCHEMA="plantai-plant-record-v1";
 export const PLANT_MARKER_SCHEMA="plantai-plant-workspace-v1";
 export const STORAGE_TEST_SCOPE="storage-test";
+export const RECOVERY_TEST_SCOPE="storage-recovery-test";
 const legacyScopes=new Set(["production","demo"]);
-const scopes=new Set([...legacyScopes,STORAGE_TEST_SCOPE]);
+const scopes=new Set([...legacyScopes,STORAGE_TEST_SCOPE,RECOVERY_TEST_SCOPE]);
 const prefix="plantai:plant:v1:";
 const markerPrefix="plantai:plant-workspace:v1:";
 export class PlantRepositoryError extends Error{
@@ -72,7 +73,7 @@ function runTransaction(db,names,mode,body){
   });
 }
 
-export function createPlantRepository({open=openDatabase,keyRange=globalThis.IDBKeyRange}={}){
+export function createPlantRepository({open=openDatabase,keyRange=globalThis.IDBKeyRange,isolatedTestActivation=false}={}){
   const stores=[STORES.plants,STORES.settings];
   const transact=async(mode,body)=>runTransaction(await open(),stores,mode,body);
   return {
@@ -148,6 +149,53 @@ export function createPlantRepository({open=openDatabase,keyRange=globalThis.IDB
         inspect(0);
       });
     },
+    // Deliberately opt-in test capability. The app never enables this option.
+    // Verify the exact staged contents in the same transaction that activates.
+    async activateVerifiedWorkspaces(workspaces){
+      if(!isolatedTestActivation)throw error("inactive","Aktivierung ist im normalen App-Betrieb gesperrt.");
+      if(!Array.isArray(workspaces)||!workspaces.length||new Set(workspaces.map(w=>w.scope)).size!==workspaces.length||workspaces.some(w=>!legacyScopes.has(w.scope)))throw error("stage","Ungültiger Aktivierungsumfang.");
+      const batches=structuredClone(workspaces);
+      return transact("readwrite",(s,guard,done)=>{
+        const markers=[];
+        const inspect=i=>{
+          if(i===batches.length){
+            for(const marker of markers)s.settings.put({...marker,state:"active"});
+            done(true);return;
+          }
+          const w=batches[i];
+          s.settings.get(plantWorkspaceKey(w.scope)).onsuccess=guard(marker=>{
+            if(!marker||validateMarker(w.scope,marker).state!=="staged"||marker.sourceDigest!==w.sourceDigest||marker.originalCount!==w.plants.length)throw error("stage","Staging stimmt nicht mit der freigegebenen Quelle überein.");
+            s.plants.getAll(rangeFor(w.scope,keyRange)).onsuccess=guard(rows=>{
+              const sorted=rows.map(r=>validateRow(w.scope,r)).sort((a,b)=>a.ordinal-b.ordinal);
+              if(sorted.length!==w.plants.length||sorted.some((r,i)=>r.revision!==1||r.ordinal!==i||JSON.stringify(r.plant)!==JSON.stringify(w.plants[i])))throw error("stage","Staging-Inhalt wurde verändert.");
+              markers.push(marker);inspect(i+1);
+            });
+          });
+        };
+        inspect(0);
+      });
+    },
+    // Restore only into an empty, isolated recovery namespace. No replacement.
+    async restoreTestArchive({marker,rows}){
+      if(!isolatedTestActivation)throw error("inactive","Restore ist im normalen App-Betrieb gesperrt.");
+      const source=STORAGE_TEST_SCOPE,scope=RECOVERY_TEST_SCOPE;
+      validateMarker(source,marker);
+      if(marker.state!=="active"||!Array.isArray(rows))throw error("record","Ungültiges Testarchiv.");
+      const validated=rows.map(r=>validateRow(source,r));
+      if(new Set(validated.map(r=>r.id)).size!==rows.length||new Set(validated.map(r=>r.ordinal)).size!==rows.length||validated.some(r=>r.ordinal>=marker.nextOrdinal))throw error("record","Doppelte oder ungültige Wiederherstellungsdaten.");
+      const restored=validated.map(r=>makePlantRow(scope,r.plant,r.revision,r.ordinal));
+      const target={...marker,id:plantWorkspaceKey(scope),workspace:scope};
+      return transact("readwrite",(s,guard,done)=>{
+        s.settings.get(target.id).onsuccess=guard(existing=>{
+          if(existing)throw error("exists","Wiederherstellungsbereich ist nicht leer.");
+          s.plants.count(rangeFor(scope,keyRange)).onsuccess=guard(count=>{
+            if(count)throw error("exists","Wiederherstellungsbereich ist nicht leer.");
+            for(const row of restored)s.plants.add(row);
+            s.settings.add(target);done(restored.length);
+          });
+        });
+      });
+    },
     // Explicit, isolated seed; no legacy or demo data is copied into it.
     // Called only by the gated write-test UI. Reopening never overwrites rows.
     async initializeWriteTest(){
@@ -186,7 +234,7 @@ export function createPlantRepository({open=openDatabase,keyRange=globalThis.IDB
     },
     // Atomic change set, scoped to explicit IDs only. All revisions are
     // checked in the same readwrite transaction before any writes occur.
-    // No implicit deletion, bulk mirror, or staged-workspace activation.
+    // Deletion is explicit and revision-checked; no bulk mirror or activation.
     async saveChanges(scope,changes){
       assertPlantScope(scope);
       if(!Array.isArray(changes)||changes.length<1||changes.length>1000)throw error("changes","Ungültiger Anlagen-Änderungsumfang.");
@@ -194,6 +242,10 @@ export function createPlantRepository({open=openDatabase,keyRange=globalThis.IDB
         if(!change||!Object.hasOwn(change,"expectedRevision"))throw error("revision","Erwartete Revision fehlt.");
         const {plant,expectedRevision}=change;
         if(expectedRevision!==null&&(!Number.isSafeInteger(expectedRevision)||expectedRevision<1))throw error("revision","Erwartete Revision fehlt.");
+        if(change.delete===true){
+          if(expectedRevision===null||plant!==undefined)throw error("revision","Löschung benötigt eine bestehende Revision.");
+          return {preliminary:{id:plantKey(scope,change.plantId)},expectedRevision,deleting:true};
+        }
         return {preliminary:makePlantRow(scope,plant),expectedRevision};
       });
       if(new Set(prepared.map(c=>c.preliminary.id)).size!==prepared.length)throw error("changes","Anlage mehrfach im Änderungssatz.");
@@ -203,14 +255,15 @@ export function createPlantRepository({open=openDatabase,keyRange=globalThis.IDB
           const pending=[];let ordinal=marker.nextOrdinal;
           const inspect=i=>{
             if(i===prepared.length){
-              for(const item of pending)if(item.changed){if(item.isNew)s.plants.add(item.row);else s.plants.put(item.row);}
+              for(const item of pending)if(item.changed){if(item.deleting)s.plants.delete(item.row.id);else if(item.isNew)s.plants.add(item.row);else s.plants.put(item.row);}
               if(ordinal!==marker.nextOrdinal)s.settings.put({...marker,nextOrdinal:ordinal});
-              done(pending.map(({row,changed})=>({row,changed})));return;
+              done(pending.map(({row,changed,deleting})=>({row,changed,...(deleting?{deleted:true}:{})})));return;
             }
-            const {preliminary,expectedRevision}=prepared[i];
+            const {preliminary,expectedRevision,deleting}=prepared[i];
             s.plants.get(preliminary.id).onsuccess=guard(old=>{
               if(old){validateRow(scope,old);if(old.ordinal>=marker.nextOrdinal)throw error("corrupt","Anlagen-Reihenfolge ungültig.");}
               if((old?.revision??null)!==expectedRevision)throw error("conflict","Anlagenakte wurde zwischenzeitlich geändert. Bitte Entwurf prüfen.");
+              if(deleting){pending.push({row:old,changed:true,deleting:true});inspect(i+1);return;}
               if(old&&JSON.stringify(old.plant)===JSON.stringify(preliminary.plant)){pending.push({row:old,changed:false,isNew:false});inspect(i+1);return;}
               if(old&&old.revision>=Number.MAX_SAFE_INTEGER||!old&&ordinal>=Number.MAX_SAFE_INTEGER)throw error("revision","Anlagenrevision ist ausgeschöpft.");
               const row=makePlantRow(scope,preliminary.plant,old?old.revision+1:1,old?old.ordinal:ordinal++);

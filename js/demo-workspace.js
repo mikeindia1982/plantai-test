@@ -1,5 +1,6 @@
 (()=>{
   'use strict';
+  if(document.documentElement.dataset.r44StorageTest==="true")return;
 
   const MODE_KEY='vta-workspace-mode-v01';
   const PROD_SNAPSHOT_KEY='vta-production-workspace-snapshot-v01';

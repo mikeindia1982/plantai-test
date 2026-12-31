@@ -11,7 +11,7 @@
   }
   function activePlant(){
     const id=localStorage.getItem(STORAGE_ACTIVE_PLANT)||'';
-    const plants=readJson(localStorage,STORAGE_PLANTS,[]);
+    const plants=(window.PlantAIPlantView?window.PlantAIPlantView.read():readJson(localStorage,STORAGE_PLANTS,[]));
     return Array.isArray(plants)?plants.find(plant=>plant?.id===id)||null:null;
   }
   function reportExists(plantId,visitId){

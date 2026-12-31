@@ -50,15 +50,16 @@ export function mountPlantImport(root,{getPlants,commit,back}){
     find("importNext").onclick=()=>{page++;renderPreview();};
     preview.querySelectorAll("[data-review]").forEach(el=>el.onchange=()=>{if(el.value){decisions[el.dataset.review]=el.value;recalculate();}});
     find("confirmPlantImport").onchange=e=>{find("commitPlantImport").disabled=!e.target.checked||!counts.ready;};
-    find("commitPlantImport").onclick=()=>{
+    find("commitPlantImport").onclick=async ()=>{
       const button=find("commitPlantImport");button.disabled=true;
       try{
         const latest=preparePlantImport({sheets,config,plants:getPlants(),boundaries,file:file.name,decisions});
         const ready=latest.filter(r=>r.status==="ready");
         if(JSON.stringify(ready.map(r=>r.id))!==JSON.stringify(results.filter(r=>r.status==="ready").map(r=>r.id)))throw Error("Anlagenbestand hat sich geändert. Bitte nochmals prüfen.");
-        commit(ready.map(r=>r.plant));
+        await commit(ready.map(r=>r.plant));
         mapping.replaceChildren();preview.replaceChildren();input.value="";notice.textContent=`${ready.length} Anlagen lokal importiert. ${latest.length-ready.length} nicht übernommen.`;
       }catch(error){find("plantImportResult").textContent=error.message||"Import fehlgeschlagen.";button.disabled=false;}
     };
   }
 }
+

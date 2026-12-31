@@ -34,7 +34,7 @@
     try{storage.setItem(key,JSON.stringify(value));return true}catch{return false}
   }
   function readPlants(){
-    const rows=readJson(localStorage,STORAGE_PLANTS,[]);
+    const rows=(window.PlantAIPlantView?window.PlantAIPlantView.read():readJson(localStorage,STORAGE_PLANTS,[]));
     return Array.isArray(rows)?rows:[];
   }
   function activePlantId(){return localStorage.getItem(STORAGE_ACTIVE_PLANT)||''}

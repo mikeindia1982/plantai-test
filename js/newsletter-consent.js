@@ -29,7 +29,7 @@
     }catch{return fallback}
   }
   function readPlants(){
-    const value=readJson(PLANTS_KEY,[]);
+    const value=(window.PlantAIPlantView?window.PlantAIPlantView.read():readJson(PLANTS_KEY,[]));
     return Array.isArray(value)?value:[];
   }
   function activePlant(){

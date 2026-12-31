@@ -66,3 +66,18 @@ export function commitLegacyPlantOperation(plant,operation,save,now){
     if(!committed)for(const [key,had,value] of previous){if(had)plant[key]=value;else delete plant[key];}
   }
 }
+
+export async function commitPlantOperationAsync(plant,operation,save,now){
+  const next=applyPlantOperation(plant,operation,now);
+  if(next===plant)return true;
+  const keys=["actions","visits","updatedAt"].filter(key=>next[key]!==plant[key]);
+  const previous=keys.map(key=>[key,Object.hasOwn(plant,key),plant[key]]);
+  let committed=false;
+  try{
+    for(const key of keys)plant[key]=next[key];
+    committed=await save()===true;
+    return committed;
+  }finally{
+    if(!committed)for(const [key,had,value] of previous){if(had)plant[key]=value;else delete plant[key];}
+  }
+}

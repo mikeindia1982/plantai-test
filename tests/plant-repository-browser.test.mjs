@@ -198,3 +198,68 @@ test('R44 write-test editor commits one fictional plant, leaves legacy and demo 
     assert.equal(await evaluate("JSON.stringify(['abwasser-plants-v07','abwasser-plants-backup-v087','abwasser-active-plant-v07'].map(k=>localStorage.getItem(k)))"),legacy);
   });
 });
+
+test('full isolated application edits one plant through real task, visit, master and sales forms and survives restart',{skip:!endpoint,timeout:120000},async()=>{
+  await isolatedBrowser(async(evaluate,navigate,send,url)=>{
+    const legacy=await evaluate(`(async()=>{
+      const {createPlantRepository}=await import('../../js/repositories/plant-repository.js');
+      await createPlantRepository().stageWorkspaces([{scope:'production',sourceDigest:'a'.repeat(64),plants:[{id:'p1',master:{name:'Legacy personal'}}]},{scope:'demo',sourceDigest:'b'.repeat(64),plants:[{id:'d1',master:{name:'Legacy demo'}}]}]);
+      localStorage.setItem('vta-workspace-mode-v01','demo');localStorage.setItem('vta-demo-workspace-version-v01','3');
+      localStorage.setItem('abwasser-plants-v07',JSON.stringify([{id:'legacy',master:{name:'Altbestand Demo'}}]));
+      localStorage.setItem('abwasser-plants-backup-v087','[]');
+      sessionStorage.setItem('r44-isolated-test','yes');
+      return JSON.stringify(['abwasser-plants-v07','abwasser-plants-backup-v087','vta-production-workspace-snapshot-v01','vta-demo-workspace-snapshot-v01'].map(k=>localStorage.getItem(k)));
+    })()`);
+    const appUrl=new URL(url.href);appUrl.searchParams.set('r44-storage-test','1');
+    await send('Page.navigate',{url:appUrl.href});
+    const until=async expression=>{for(let i=0;i<120;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,150));}throw Error('Missing UI: '+expression);};
+    await until("window.PlantAIPlantView?.ready && document.querySelectorAll('#activePlantSelect option').length>=3");
+    const id='r44-synthetic-nord';
+    const read=()=>evaluate(`(async()=>{const {createPlantRepository}=await import('./js/repositories/plant-repository.js');const r=createPlantRepository();return {test:await r.readWorkspace('storage-test'),demo:await r.readWorkspace('demo'),production:await r.readWorkspace('production')}})()`);
+    const before=await read();
+    await evaluate("document.querySelector('[data-global-view=tasks-global]').click()");
+    await until("!!document.querySelector('#globalTaskEditor')");
+    await evaluate(`(()=>{document.querySelector('#newGlobalTask').click();const f=document.querySelector('#globalTaskEditor');f.elements.plantId.value='${id}';f.elements.title.value='R44 echte Aufgabe';f.requestSubmit()})()`);
+    await until("window.PlantAIPlantView.read().some(p=>p.actions?.some(a=>a.title==='R44 echte Aufgabe'))");
+    await evaluate("document.querySelector('[data-primary-view=plants]').click()");
+    await until(`!!document.querySelector('[data-open-plant="${id}"]')`);
+    await evaluate(`document.querySelector('[data-open-plant="${id}"]').click()`);
+    await until("!!document.querySelector('#startVisit')");
+    await evaluate("document.querySelector('#startVisit').click()");
+    await until("!!document.querySelector('#visitSummary')");
+    await evaluate("(()=>{const e=document.querySelector('#visitSummary');e.value='R44 echte Besuchsnotiz';e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await until("document.querySelector('#visitDraftStatus')?.textContent==='Lokal gespeichert'");
+    await evaluate("(()=>{const f=document.querySelector('#findingForm');f.elements.severity.value='task';f.elements.text.value='R44 Befund-Aufgabe';f.requestSubmit()})()");
+    await until("window.PlantAIPlantView.read().some(p=>p.actions?.some(a=>a.title==='R44 Befund-Aufgabe'))");
+    await evaluate("document.querySelector('#leaveVisit').click()");
+    await until("!!document.querySelector('#editPlant')");
+    await evaluate("document.querySelector('#editPlant').click()");
+    await until("!!document.querySelector('#plantForm')");
+    await evaluate("(()=>{const f=document.querySelector('#plantForm');f.elements.namedItem('master.name').value='R44 Nord Stammdaten';f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))})()");
+    await until("window.PlantAIPlantView.read().some(p=>p.master.name==='R44 Nord Stammdaten')");
+    await until("!!document.querySelector('[data-plant-page=sales]')");
+    await evaluate("document.querySelector('[data-plant-page=sales]').click()");
+    await until("!!document.querySelector('#openRequestModal')");
+    await evaluate("document.querySelector('#openRequestModal').click()");
+    await until("!!document.querySelector('#saveRequestDraft')");
+    await evaluate("document.querySelector('#saveRequestDraft').click()");
+    await until("window.PlantAIPlantView.read().some(p=>p.productRequests?.length)");
+    const after=await read(),changed=after.test.rows.find(r=>r.plantId===id);
+    assert.deepEqual(after.demo,before.demo);assert.deepEqual(after.production,before.production);
+    assert.deepEqual(after.test.rows.filter(r=>r.plantId!==id),before.test.rows.filter(r=>r.plantId!==id));
+    assert.equal(changed.plant.master.name,'R44 Nord Stammdaten');assert.ok(changed.plant.visits.some(v=>v.summary==='R44 echte Besuchsnotiz'));
+    assert.ok(changed.plant.actions.some(a=>a.title==='R44 Befund-Aufgabe'&&a.sourceVisitId));assert.ok(changed.plant.productRequests.some(r=>r.status==='draft'));
+    assert.equal(await evaluate("JSON.stringify(['abwasser-plants-v07','abwasser-plants-backup-v087','vta-production-workspace-snapshot-v01','vta-demo-workspace-snapshot-v01'].map(k=>localStorage.getItem(k)))"),legacy);
+    await send('Page.navigate',{url:appUrl.href});
+    await until("window.PlantAIPlantView?.ready");
+    assert.ok(await evaluate("window.PlantAIPlantView.read().some(p=>p.master.name==='R44 Nord Stammdaten'&&p.visits.some(v=>v.summary==='R44 echte Besuchsnotiz'))"));
+    const recovery=await evaluate(`(async()=>{
+      const {createPlantRepository}=await import('./js/repositories/plant-repository.js');
+      const {exportPlantTestArchive,restorePlantTestArchive}=await import('./js/services/plant-archive.js');
+      const r=createPlantRepository({isolatedTestActivation:true}),archive=await exportPlantTestArchive(r);
+      await restorePlantTestArchive(r,archive);
+      return (await r.readWorkspace('storage-recovery-test')).rows.map(row=>[row.plant,row.revision,row.ordinal]);
+    })()`);
+    assert.deepEqual(recovery,after.test.rows.map(row=>[row.plant,row.revision,row.ordinal]));
+  });
+});

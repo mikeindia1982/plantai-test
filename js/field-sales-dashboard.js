@@ -15,7 +15,7 @@ let scheduled=false;
 const isDemo=()=>localStorage.getItem(MODE_KEY)==='demo';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const readJson=(key,fallback)=>{try{const value=JSON.parse(localStorage.getItem(key)||'null');return value??fallback}catch{return fallback}};
-const plants=()=>{const value=readJson(PLANTS_KEY,[]);return Array.isArray(value)?value:[]};
+const plants=()=>{const value=(window.PlantAIPlantView?window.PlantAIPlantView.read():readJson(PLANTS_KEY,[]));return Array.isArray(value)?value:[]};
 const offers=()=>{const value=readJson(OFFERS_KEY,[]);return Array.isArray(value)?value:[]};
 const session=()=>window.VTAFirebaseSession||null;
 const uid=()=>session()?.user?.uid||session()?.profile?.uid||'';
