@@ -3988,7 +3988,7 @@ async function showVisitMode(visitId=null){
     workspace.addEventListener("input",event=>{if(isDraftField(event.target))saveDraft();});
     workspace.addEventListener("change",event=>{if(isDraftField(event.target))saveDraft();});
     visitDraftGuard=()=>!workspace.isConnected||(!pending&&!failed);
-    $("#leaveVisit").onclick=async()=>{if(await saveDraft())showPlantDashboard("overview");};
+    $("#leaveVisit").onclick=()=>{if(!pending&&!failed){showPlantDashboard("overview");return;}if(!pending)void saveDraft().then(ok=>{if(ok)showPlantDashboard("overview");});};
     $("#finishVisit").onclick=async ()=>{if(pending)return;const wasDone=visit.status==="done";visit.modeStatus=visit.modeStatus==="completed"?"active":"completed";visit.status=visit.modeStatus==="completed"?"done":"planned";visit.completedAt=visit.modeStatus==="completed"?new Date().toISOString():"";if(!await persist())return;render();if(visit.status==="done"&&!wasDone)showCompletionFollowUpDialog({plant,sourceType:"visit",source:plant.visits.find(x=>x.id===visit.id)});};
     $$('[data-check]').forEach(el=>el.onchange=async ()=>{if(pending)return;visit.checklist[el.dataset.check]=el.checked;if(await persist())render();});
     $("#saveMeasurements").onclick=async ()=>{for(const key of ["flow","pOut","nh4Out","cakeTs","polymer","custom"]){const el=appView.querySelector(`[name="vm.${key}"]`);visit.measurements[key]=el?.value||"";}visit.checklist.measurements=true;if(await persist())render();};

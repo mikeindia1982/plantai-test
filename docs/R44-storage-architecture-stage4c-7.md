@@ -61,3 +61,11 @@ Offline-Neustart, keine Fehler/Skips innerhalb der gezielten Suite.
 Der Test wurde nicht abgeschwächt: nach Aufhebung des CDP-Bypass explizit
 registrieren, Aktivierung abwarten, kontrolliert navigieren und erst dann
 Offline-Bedingung erzwingen. Nächster Prüfpunkt: vollständige Suite mit CDP.
+
+Vollregression 53004874990: 263 bestanden, zwei fehlgeschlagen, ein
+Layoutfall mangels URL-Konfiguration übersprungen. Der Besuchswechsel war bei
+sauberem Entwurf unnötig asynchron geworden (bestehende Navigationserwartung).
+Korrektur: sauberen Besuch ohne weiteren Datenbankwrite unmittelbar verlassen.
+Der PDF-Restore-Test benötigte auf dem Runner Poppler/pdftoppm; dieselbe
+Installation wie im bestehenden PWA-Workflow ergänzt. Beide Fälle werden
+erneut ausgeführt; bis dahin keine Gesamtfreigabe.

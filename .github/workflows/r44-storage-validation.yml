@@ -16,7 +16,14 @@ jobs:
         with:
           node-version: '22'
       - name: Full Node regression suite (browser cases run separately)
-        run: node --test --test-concurrency=1 tests/*.test.mjs
+        run: node --test --test-concurrency=1 tests/*.test.mjs tests/*.test.js
+      - name: Install PDF renderer for full recovery regression
+        run: |
+          if ! command -v pdftoppm >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+          pdftoppm -v
       - name: Full native browser regression (no deployment)
         shell: bash
         run: |
@@ -32,4 +39,4 @@ jobs:
           done
           curl -fsS http://127.0.0.1:5501/ >/dev/null
           curl -fsS http://127.0.0.1:9224/json/version >/dev/null
-          VTA_TEST_CDP=http://127.0.0.1:9224 VTA_TEST_URL=http://127.0.0.1:5501/ node --test --test-concurrency=1 tests/*.test.mjs
+          VTA_TEST_CDP=http://127.0.0.1:9224 VTA_TEST_URL=http://127.0.0.1:5501/ VTA_LAYOUT_TEST_URL=http://localhost:5501/ node --test --test-concurrency=1 tests/*.test.mjs tests/*.test.js
