@@ -5,6 +5,7 @@ import {runInNewContext} from 'node:vm';
 import {calculators} from '../js/calculators.js';
 import {prefillValuesForCalculator} from '../js/calculation-prefill.js';
 import {calculateInfluentDose} from '../js/influent-dosing-calculator.js';
+import {parsePlantSnapshot,assertPlantRevision,writePlantSnapshot,PlantStorageError} from '../js/services/plant-storage.js';
 
 const read=path=>readFile(new URL(`../${path}`,import.meta.url),'utf8');
 
@@ -255,15 +256,19 @@ async function builtInDemoHarness(storedPlants){
   assert.match(app,/const BUILT_IN_DEMO_PLANT_ID="vta-demo-plant-001";/);
   const start=app.indexOf('function createBuiltInDemoPlant(){');
   const end=app.indexOf('const defaultEmployeeProfile=',start);
+  const guardStart=app.indexOf('function requireWritablePlants(){');
+  const guardEnd=app.indexOf('function hydrateStoredPlant(',guardStart);
   const saveStart=app.indexOf('function savePlants(');
   const saveEnd=app.indexOf('function activePlant()',saveStart);
-  assert.ok(start>=0&&end>start&&saveStart>=0&&saveEnd>saveStart);
+  assert.ok(start>=0&&end>start&&guardStart>=0&&guardEnd>guardStart&&saveStart>=0&&saveEnd>saveStart);
   const storage=new Map([['plants',JSON.stringify(storedPlants)]]);
   let writes=0;
   const context={
     BUILT_IN_DEMO_PLANT_ID:'vta-demo-plant-001',
     STORAGE_PLANTS:'plants',STORAGE_BACKUP:'backup',STORAGE_ACTIVE_PLANT:'active',
     plants:structuredClone(storedPlants),activePlantId:'',
+    loadedPlantPayload:storage.get('plants'),plantStorageReadError:null,
+    parsePlantSnapshot,assertPlantRevision,writePlantSnapshot,PlantStorageError,
     localStorage:{
       getItem:key=>storage.get(key)??null,
       setItem(key,value){storage.set(key,value);writes++;},
@@ -273,7 +278,7 @@ async function builtInDemoHarness(storedPlants){
     pad2:value=>String(value).padStart(2,'0'),renderPlantSelector(){},
     alert:message=>{throw new Error(message);},console
   };
-  runInNewContext(app.slice(start,end)+app.slice(saveStart,saveEnd),context);
+  runInNewContext(app.slice(start,end)+app.slice(guardStart,guardEnd)+app.slice(saveStart,saveEnd),context);
   return {context,storage,get writes(){return writes;}};
 }
 
