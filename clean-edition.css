@@ -980,3 +980,90 @@ body .commercial-supply-metrics div { padding: var(--space-1) 0; border-radius: 
 .plant-record-view .record-summary-label {min-width:0;overflow-wrap:anywhere;line-height:1.35}
 .plant-record-view .record-summary-label small {display:block;font-weight:400;font-size:.8rem;color:var(--muted);margin-top:3px}
 .plant-record-view .plant-record {padding-top:2px!important}
+
+/* Global appointments: one responsive calendar, details only on demand. */
+.appointment-workspace {display:grid;gap:14px;min-width:0}
+.appointment-heading {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.appointment-heading h1 {margin:0;color:#123047;font-size:clamp(1.45rem,3vw,2rem)}
+.appointment-heading button {display:flex;align-items:center;gap:6px;min-height:44px;white-space:normal}
+.appointment-workspace svg {width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.appointment-workspace .appointments-calendar-toolbar {display:grid;gap:10px;margin:0;padding:12px 0;border-bottom:1px solid var(--line)}
+.appointment-workspace .appointments-week-navigation {display:grid;grid-template-columns:44px minmax(0,1fr) 44px auto;gap:4px}
+.appointment-workspace .appointments-week-navigation button {padding:4px;background:transparent;border:0;border-radius:6px}
+.appointment-workspace .appointments-week-navigation strong {text-align:center;line-height:1.3;min-width:0;font-size:.92rem;overflow-wrap:anywhere}
+.appointment-workspace .appointment-mobile-day-strip {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;overflow:visible;padding:0}
+.appointment-workspace .appointment-mobile-day-button {min-width:0;min-height:66px;padding:5px 1px;border:0;background:#eef3f6;border-radius:7px;gap:1px}
+.appointment-workspace .appointment-mobile-day-button span {font-size:.77rem}
+.appointment-workspace .appointment-mobile-day-button strong {font-size:1.03rem}
+.appointment-workspace .appointment-mobile-day-button small {font-size:.73rem}
+.appointment-workspace .appointment-mobile-day-button.is-today {box-shadow:inset 0 0 0 1px var(--primary)}
+.appointment-workspace .appointment-mobile-day-button.active {background:#142e43;color:#fff}
+.appointment-workspace .appointments-view-toggle {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:3px;border:0;border-radius:8px;background:#eef3f6}
+.appointment-workspace .appointments-view-toggle button {border-radius:5px;padding:5px;min-height:44px;font-size:.87rem}
+.appointment-workspace .appointments-view-toggle button.active {background:#fff;color:#123047;box-shadow:0 1px 3px #12304718}
+.appointment-workspace .appointment-mobile-agenda {display:grid;gap:0;margin:0}
+.appointment-agenda-heading {display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin:0 0 8px}
+.appointment-agenda-heading h2 {margin:0;font-size:1.1rem;color:#123047}
+.appointment-agenda-heading span {font-size:.8rem;color:var(--muted);white-space:nowrap}
+.appointment-workspace .appointments-list-view {gap:16px}
+.appointment-workspace .appointments-list-day {gap:0}
+.appointment-workspace .appointments-list-day h3 {font-size:.93rem;letter-spacing:0;color:#123047}
+.appointment-workspace .appointments-week-grid {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;overflow:visible}
+.appointment-workspace .appointment-day-column {min-width:0;min-height:120px;padding:6px;border:0;border-left:1px solid var(--line);border-radius:0;background:transparent}
+.appointment-workspace .appointment-day-column.is-today {border-left:2px solid var(--primary)}
+.appointment-workspace .appointment-day-items {gap:0}
+.appointment-workspace .appointment-calendar-card {display:block;min-width:0;margin:0;padding:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--surface);box-shadow:none}
+.appointment-workspace .appointment-calendar-card.is-done {opacity:1;color:var(--muted)}
+.appointment-row {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:68px;padding:10px 12px 10px 10px;border-left:3px solid var(--appointment-color,#21678d);cursor:pointer;list-style:none}
+.appointment-row::-webkit-details-marker {display:none}
+.appointment-row-content {min-width:0;flex:1;overflow-wrap:anywhere}
+.appointment-row strong {display:block;margin:3px 0;font-size:1rem}
+.appointment-row p {font-size:.83rem;color:var(--muted)}
+.appointment-row .appointment-calendar-time {font-size:.78rem;color:var(--muted)}
+.appointment-row .appointment-type-badge {margin-top:4px;color:var(--appointment-color,#21678d);font-weight:550}
+.appointment-row .appointment-type-badge svg {width:15px;height:15px}
+.appointment-kind-call {--appointment-color:#37765d}
+.appointment-kind-email {--appointment-color:#76629c}
+.appointment-kind-followup {--appointment-color:#8b6925}
+.appointment-kind-scheduling {--appointment-color:#267b86}
+.appointment-kind-other,.appointment-calendar-card.is-done {--appointment-color:#64748b}
+.appointment-calendar-card[open]>.appointment-row>svg {transform:rotate(180deg)}
+.appointment-detail {padding:8px 12px 12px 13px;background:#f3f6f7}
+.appointment-detail p {margin:4px 0;overflow-wrap:anywhere}
+.appointment-notes {white-space:pre-wrap}
+.appointment-workspace .appointment-calendar-actions {display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+.appointment-workspace .appointment-calendar-actions button {min-width:0;min-height:44px;padding:5px 9px;background:#fff;border:1px solid var(--line);border-radius:6px;white-space:normal;overflow-wrap:anywhere}
+.appointment-workspace .appointment-calendar-actions .appointment-primary {background:var(--primary);border-color:var(--primary);color:#fff}
+.appointment-export-option {display:flex;align-items:center;gap:8px;font-size:.8rem;color:var(--muted);min-height:44px}
+.appointment-export-option input {flex-shrink:0;width:18px;height:18px}
+.appointment-empty {padding:20px;text-align:center;color:var(--muted);background:var(--surface);margin:0}
+.appointment-workspace .appointment-tour-link {padding:10px;background:var(--surface);min-height:56px}
+.appointment-connections {padding:0 12px;border-bottom:1px solid var(--line);background:var(--surface)}
+.appointment-connections summary {padding:12px 0;font-weight:650;cursor:pointer;min-height:44px}
+.appointment-connections dl {margin:0}
+.appointment-connections dl div {display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:.83rem}
+.appointment-connections dd {margin:0;text-align:right}
+.appointment-conflict {padding:12px;background:#fff6df;color:#795511;border-radius:6px;overflow-wrap:anywhere}
+#visitForm .page-header {padding-block:10px}
+#visitForm .form-section {border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none}
+@media(min-width:1101px){
+  .appointment-workspace .appointment-mobile-day-strip {max-width:560px}
+  .appointment-workspace .appointments-view-toggle {max-width:400px}
+  .appointment-workspace .appointment-day-column .appointment-row {padding:8px 4px;gap:2px}
+  .appointment-workspace .appointment-day-column .appointment-row strong {font-size:.87rem}
+  .appointment-workspace .appointment-day-column .appointment-detail {padding:6px}
+  .appointment-workspace .appointment-day-column .appointment-calendar-actions button {width:100%}
+}
+@media(max-width:1100px){
+  .appointment-workspace .appointments-week-grid {grid-template-columns:1fr;gap:10px}
+  .appointment-workspace .appointment-day-column {min-height:0;border-left:0;border-bottom:1px solid var(--line);padding:4px 0 8px}
+  .appointment-workspace .appointment-day-header {display:flex;align-items:center;gap:6px}
+  .appointment-workspace .appointment-day-header small {margin-left:auto}
+}
+@media(max-width:360px){
+  .appointment-workspace .appointment-mobile-day-strip {gap:2px}
+  .appointment-heading {gap:4px}
+  .appointment-heading button {font-size:.82rem;padding:6px 8px}
+  .appointment-workspace .appointments-week-navigation {grid-template-columns:40px minmax(0,1fr) 40px auto}
+  .appointment-workspace .appointments-week-navigation button {min-width:0}
+}
