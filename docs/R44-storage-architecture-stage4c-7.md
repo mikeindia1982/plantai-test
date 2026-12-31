@@ -53,3 +53,11 @@ CDP-Service-Worker-Bypass hatte keinen Controller). Katalog, realer
 bis zum Offline-Gate erfolgreich; keine Gerätefreigabe. Der folgende
 Testlauf muss die normale kontrollierte Navigation und den Offline-Neustart
 nachweisen.
+
+Korrekturlauf 53004611587, Commit 50a963d2fe37baedf320bc0c978b92100466b367:
+253/253 der ausgeführten Node-Fälle bestanden (13 Browserfälle separat),
+gezielte Suite 56/56 einschließlich Service-Worker-kontrolliertem
+Offline-Neustart, keine Fehler/Skips innerhalb der gezielten Suite.
+Der Test wurde nicht abgeschwächt: nach Aufhebung des CDP-Bypass explizit
+registrieren, Aktivierung abwarten, kontrolliert navigieren und erst dann
+Offline-Bedingung erzwingen. Nächster Prüfpunkt: vollständige Suite mit CDP.
