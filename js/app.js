@@ -863,9 +863,11 @@ function savePlants({builtInDemoOnly=false,quiet=false,refreshSelector=true}={})
       }
     }
     const payload=JSON.stringify(builtInDemoOnly?savedPlants:savedPlants.map(serializeStoredPlant));
-    if(previous)localStorage.setItem(STORAGE_BACKUP,previous);
-    localStorage.setItem(STORAGE_PLANTS,payload);
-    if(localStorage.getItem(STORAGE_PLANTS)!==payload)throw new Error("Speicherprüfung fehlgeschlagen");
+    if(payload!==previous){
+      if(previous&&localStorage.getItem(STORAGE_BACKUP)!==previous)localStorage.setItem(STORAGE_BACKUP,previous);
+      localStorage.setItem(STORAGE_PLANTS,payload);
+      if(localStorage.getItem(STORAGE_PLANTS)!==payload)throw new Error("Speicherprüfung fehlgeschlagen");
+    }
     loadedPlantPayload=payload;
     if(activePlantId)localStorage.setItem(STORAGE_ACTIVE_PLANT,activePlantId);
     else localStorage.removeItem(STORAGE_ACTIVE_PLANT);
@@ -878,6 +880,19 @@ function savePlants({builtInDemoOnly=false,quiet=false,refreshSelector=true}={})
   }
 }
 function activePlant(){return plants.find(p=>p.id===activePlantId)||null}
+function selectPlantForNavigation(id){
+  if(!plants.some(plant=>plant.id===id))return false;
+  try{
+    if(localStorage.getItem(STORAGE_ACTIVE_PLANT)!==id)localStorage.setItem(STORAGE_ACTIVE_PLANT,id);
+    activePlantId=id;
+    renderPlantSelector();
+    return true;
+  }catch(error){
+    console.error("Anlage konnte nicht ausgewählt werden",error);
+    alert("Die Anlage konnte nicht ausgewählt werden. Die gespeicherten Anlagenakten wurden nicht verändert.");
+    return false;
+  }
+}
 function fmt(value,digits=3){
   const num=Number(String(value).replace(",","."));
   return Number.isFinite(num)?num.toLocaleString("de-DE",{
@@ -1326,8 +1341,7 @@ function restoreNavigationFromHistory(nav){
   isRestoringHistoryNavigation=true;
   try{
     if(nav.activePlantId&&plants.some(p=>p.id===nav.activePlantId)){
-      activePlantId=nav.activePlantId;
-      savePlants();
+      if(!selectPlantForNavigation(nav.activePlantId))return;
     }
     if(nav.view==="dashboard")return showHome();
     if(nav.view==="calculators"){
@@ -1666,8 +1680,7 @@ function bindDashboardActions(){
   $$('[data-dashboard-open-plant]').forEach(button=>button.onclick=()=>{
     const plantId=button.dataset.dashboardOpenPlant;
     if(!plantId)return;
-    activePlantId=plantId;
-    savePlants();
+    if(!selectPlantForNavigation(plantId))return;
     showPlantDashboard(button.dataset.dashboardOpenPage||"overview");
     if(button.dataset.dashboardTask){
       const card=[...document.querySelectorAll('[data-action-id]')].find(item=>item.dataset.actionId===button.dataset.dashboardTask);
@@ -1788,7 +1801,7 @@ function showGlobalPage(page){
       document.querySelector(actions[button.dataset.settingsAction])?.click();
     });
   }
-  $$('[data-global-open-plant]').forEach(b=>b.onclick=()=>{activePlantId=b.dataset.globalOpenPlant;savePlants();showPlantDashboard(b.dataset.globalPlantPage||"overview");});
+  $$('[data-global-open-plant]').forEach(b=>b.onclick=()=>{if(selectPlantForNavigation(b.dataset.globalOpenPlant))showPlantDashboard(b.dataset.globalPlantPage||"overview");});
 }
 
 function showTenderRadar(){
@@ -1945,7 +1958,7 @@ async function renderPlantsMap(){
         ].filter(([,value])=>value);
         if(details.length){const paragraph=document.createElement("p");paragraph.textContent=details.map(([label,value])=>`${label}: ${value}`).join(" · ");container.append(paragraph)}
         const actions=document.createElement("div");actions.className="plants-map-info-actions";
-        const openButton=document.createElement("button");openButton.type="button";openButton.className="button primary";openButton.textContent="Anlage öffnen";openButton.addEventListener("click",()=>{activePlantId=plant.id;savePlants();showPlantDashboard("overview")});
+        const openButton=document.createElement("button");openButton.type="button";openButton.className="button primary";openButton.textContent="Anlage öffnen";openButton.addEventListener("click",()=>{if(selectPlantForNavigation(plant.id))showPlantDashboard("overview")});
         const navigationButton=document.createElement("button");navigationButton.type="button";navigationButton.className="button secondary";navigationButton.textContent="Navigation";navigationButton.addEventListener("click",()=>window.open(googleMapsUrls(plant).navigate,"_blank","noopener"));
         actions.append(openButton,navigationButton);container.append(actions);infoWindow.setContent(container);infoWindow.open({map,anchor:marker});
       });
@@ -2079,7 +2092,7 @@ function renderPlants(){
     row.addEventListener("click",event=>{if(!event.target.closest("button,details,a"))open()});
     row.addEventListener("keydown",event=>{if(event.target===row&&(event.key==="Enter"||event.key===" ")){event.preventDefault();open()}});
   });
-  $$("[data-open-plant]").forEach(b=>b.onclick=()=>{activePlantId=b.dataset.openPlant;savePlants();showPlantDashboard("overview")});
+  $$("[data-open-plant]").forEach(b=>b.onclick=()=>{if(selectPlantForNavigation(b.dataset.openPlant))showPlantDashboard("overview")});
   $$("[data-edit-plant]").forEach(b=>b.onclick=()=>showPlantForm(b.dataset.editPlant));
   $$("[data-delete-plant]").forEach(b=>b.onclick=()=>{
     if(b.dataset.deletePlant===BUILT_IN_DEMO_PLANT_ID){
@@ -3078,9 +3091,9 @@ function bindAppointmentActions(){
             if(url)window.open(url,"_blank","noopener");
           }
         }else if(action==="open"){
-          activePlantId=plant.id;savePlants();showPlantDashboard("overview");
+          if(selectPlantForNavigation(plant.id))showPlantDashboard("overview");
         }else if(action==="start-visit"){
-          activePlantId=plant.id;savePlants();showVisitMode(visit.id);
+          if(selectPlantForNavigation(plant.id))showVisitMode(visit.id);
         }else if(action==="navigate"){
           window.open(googleMapsUrls(plant).navigate,"_blank","noopener");
         }else if(action==="call"){
@@ -3596,13 +3609,11 @@ function showCompletionFollowUpDialog({plant,sourceType,source,onClose}){
           close();
         }else if(suggestion.actionType==="appointment"){
           close();
-          activePlantId=plant.id;
-          savePlants();
+          if(!selectPlantForNavigation(plant.id))return;
           showVisitForm();
         }else if(suggestion.actionType==="appointment-prefill"){
           close();
-          activePlantId=plant.id;
-          savePlants();
+          if(!selectPlantForNavigation(plant.id))return;
           const prefillContact=sourceType==="visit"?(source?.contact||""):(plant.contacts?.[0]?.name||"");
           showVisitForm(null,{
             appointmentType:suggestion.appointmentType||"visit",
@@ -4033,7 +4044,7 @@ function bindTaskActions(){
             if(addCommunicationEntry(plant,{type:"mail",title:"E-Mail geöffnet",recipient:email,subject:action.title||"Rückmeldung",note:action.contactName||""}))window.location.href=`mailto:${encodeURIComponent(email)}?subject=${subject}${body}`;
           }
         }else if(act==="schedule"){
-          activePlantId=plant.id;savePlants();
+          if(!selectPlantForNavigation(plant.id))return;
           showVisitForm(null,{
             appointmentType:"visit",
             title:action.title||"Termin",
@@ -4041,13 +4052,13 @@ function bindTaskActions(){
             contact:action.contactName||plant.contacts?.[0]?.name||""
           });
         }else if(act==="review"){
-          activePlantId=plant.id;savePlants();showPlantDashboard("overview");
+          if(selectPlantForNavigation(plant.id))showPlantDashboard("overview");
         }else if(act==="technical"){
-          activePlantId=plant.id;savePlants();showPlantDashboard("technology");
+          if(selectPlantForNavigation(plant.id))showPlantDashboard("technology");
         }else if(act==="commercial"){
-          activePlantId=plant.id;savePlants();showPlantDashboard("sales");
+          if(selectPlantForNavigation(plant.id))showPlantDashboard("sales");
         }else if(act==="open"){
-          activePlantId=plant.id;savePlants();showPlantDashboard("overview");
+          if(selectPlantForNavigation(plant.id))showPlantDashboard("overview");
         }
       };
     });
@@ -4122,7 +4133,7 @@ function renderGlobalTasksPage(){
       return items.length?`<h2 class="task-group-heading">${label} <small>${items.length}</small></h2>${items.map(({plant,action})=>renderGlobalTaskCard(plant,action,key)).join("")}`:"";
     }).join(""):`<div class="empty-panel"><p>${globalTaskQuery?"Keine passenden Aufgaben.":globalTaskFilter==="done"?"Keine erledigten Aufgaben.":"Keine Aufgaben in dieser Ansicht."}</p></div>`;
     bindTaskActions();
-    $$('[data-global-open-plant]').forEach(b=>b.onclick=()=>{activePlantId=b.dataset.globalOpenPlant;savePlants();showPlantDashboard("tasks");});
+    $$('[data-global-open-plant]').forEach(b=>b.onclick=()=>{if(selectPlantForNavigation(b.dataset.globalOpenPlant))showPlantDashboard("tasks");});
     $$('[data-toggle-action]').forEach(b=>b.onclick=()=>{
       const card=b.closest('[data-plant-id]'),p=plants.find(x=>x.id===card?.dataset.plantId);
       const a=p&&(p.actions||[]).find(x=>x.id===b.dataset.toggleAction);
@@ -4759,9 +4770,7 @@ function notifyActiveSalesRemindersOnStartup(){
   const top=reminders[0];
   const shouldOpen=confirm(`${reminders.length} Wiederbestell-Reminder aktiv.\n\nDringend: ${top.plantName} · ${top.opportunityTitle}\nLetzte ${top.referenceLabel}: ${top.referenceDateLabel} (${top.referenceDaysLabel})\n\nJetzt im Vertrieb öffnen?`);
   if(!shouldOpen) return;
-  activePlantId=top.plantId;
-  savePlants();
-  showPlantDashboard("sales");
+  if(selectPlantForNavigation(top.plantId))showPlantDashboard("sales");
 }
 function renderSalesFunnelSection(plant){
   const pipeline=normalizeSalesPipeline(plant.salesPipeline||{},plant.salesFunnel||{});
@@ -5022,7 +5031,7 @@ const showAllButton=$("#showAllCalculators");if(showAllButton)showAllButton.oncl
 $("#homeButton").onclick=()=>showGlobalPage("today");
 $("#breadcrumbHome").onclick=()=>showGlobalPage("today");$("#profileButton").onclick=showProfile;$("#profileMenuButton").onclick=()=>{showProfile();closeMobileSidebar()};$("#sidebarOpen").onclick=openMobileSidebar;$("#sidebarClose").onclick=closeMobileSidebar;$("#sidebarBackdrop").onclick=closeMobileSidebar;$("#printButton").onclick=()=>window.print();
 $("#workspaceNavButton").onclick=()=>{closeMobileSidebar();$("#profileButton").click()};
-$("#activePlantSelect").onchange=e=>{activePlantId=e.target.value;savePlants();showPlantDashboard()};
+$("#activePlantSelect").onchange=e=>{if(selectPlantForNavigation(e.target.value))showPlantDashboard();else renderPlantSelector()};
 $("#managePlantsButton").onclick=()=>{showApplication("plants");closeMobileSidebar()};
 $("#newPlantButton").onclick=()=>{showPlantForm();closeMobileSidebar()};
 $$("[data-view]").forEach(b=>b.onclick=()=>{showApplication(b.dataset.view);closeMobileSidebar()});

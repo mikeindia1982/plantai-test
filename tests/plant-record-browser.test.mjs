@@ -157,10 +157,35 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     assert.ok(imported,'Import failed');
     assert.equal(imported.importMeta.storage,'compact');assert.equal(imported.address.state,'Bayern');
     assert.equal(imported.importMeta.customerStatus,'existing');assert.equal(imported.visits.length,0);
+    // Safari can reject a second full copy even when the imported primary is readable.
+    const openImportedUnderQuota=async()=>{
+      await evaluate(`document.querySelector('[data-primary-view="plants"]').click()`);await sleep(250);
+      assert.equal(await evaluate(`document.querySelector('[data-open-plant="${imported.id}"]').closest('tr').dataset.customerStatus`),'existing');
+      const before=await evaluate(`({primary:localStorage.getItem('abwasser-plants-v07'),backup:localStorage.getItem('abwasser-plants-backup-v087')})`);
+      const dialogCount=dialogs.length;
+      await evaluate(`(()=>{
+        window.plantQuotaWrites=[];
+        window.originalStorageSetItem=Storage.prototype.setItem;
+        Storage.prototype.setItem=function(key,value){
+          if(this===localStorage&&['abwasser-plants-v07','abwasser-plants-backup-v087'].includes(key)){
+            window.plantQuotaWrites.push(key);
+            throw new DOMException('Synthetic quota exceeded','QuotaExceededError');
+          }
+          return window.originalStorageSetItem.call(this,key,value);
+        };
+      })()`);
+      try{
+        await evaluate(`document.querySelector('[data-open-plant="${imported.id}"]').click()`);await sleep(250);
+        assert.equal(await evaluate(`!!document.querySelector('.plant-page[data-current-page="overview"]')`),true);
+        assert.equal(await evaluate(`localStorage.getItem('abwasser-active-plant-v07')`),imported.id);
+        assert.deepEqual(await evaluate(`window.plantQuotaWrites`),[]);
+        assert.equal(dialogs.length,dialogCount);
+        assert.deepEqual(await evaluate(`({primary:localStorage.getItem('abwasser-plants-v07'),backup:localStorage.getItem('abwasser-plants-backup-v087')})`),before);
+      }finally{await evaluate(`Storage.prototype.setItem=window.originalStorageSetItem`)}
+    };
+    await openImportedUnderQuota();
     await call('Page.reload',{ignoreCache:false});await sleep(2500);
-    await evaluate(`document.querySelector('[data-primary-view="plants"]').click()`);await sleep(250);
-    assert.equal(await evaluate(`document.querySelector('[data-open-plant="${imported.id}"]').closest('tr').dataset.customerStatus`),'existing');
-    await evaluate(`document.querySelector('[data-open-plant="${imported.id}"]').click()`);await sleep(250);
+    await openImportedUnderQuota();
     assert.equal(await evaluate(`JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id==='${imported.id}').importMeta.storage`),'compact');
     await selectImportFile();
     assert.equal(await evaluate(`document.querySelector('#commitPlantImport').textContent.trim()`),'0 Anlagen importieren');
