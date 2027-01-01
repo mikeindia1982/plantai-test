@@ -68,26 +68,28 @@ export async function readLocalMaster(){
     tx.onerror=tx.onabort=()=>reject(tx.error||Error("Anlagenstamm konnte nicht gelesen werden."));
   });}finally{db.close();}
 }
-export async function commitLocalMaster(snapshot,workspaces,selected){
+export async function commitLocalMaster(snapshot,workspaces,selected,{allowed=()=>true}={}){
   // Re-plan from the approved read snapshot. Never remove or replace legacy records.
   const plan=planLocalMaster(snapshot.rows,workspaces,selected);
-  return commitPlan(snapshot,plan);
+  return commitPlan(snapshot,plan,allowed);
 }
 
-async function commitPlan(snapshot,plan){
+async function commitPlan(snapshot,plan,allowed){
+  if(!allowed())throw Error("Arbeitsbereich gewechselt. Speicherung gesperrt.");
   const before=new Map(snapshot.rows.map(e=>[e.id,e]));
   const changed=plan.rows.filter(e=>!equal(e,before.get(e.id)));
   const db=await openMaster();
   try{return await new Promise((resolve,reject)=>{
     const tx=db.transaction(["entries","meta"],"readwrite"),meta=tx.objectStore("meta"),entries=tx.objectStore("entries");
-    let conflict=false;
+    let conflict=false,scopeChanged=false;
     const r=meta.get("revision");
     r.onsuccess=()=>{
+      if(!allowed()){scopeChanged=true;tx.abort();return;}
       if((r.result?.revision||0)!==snapshot.revision){conflict=true;tx.abort();return;}
       if(changed.length){for(const e of changed)entries.put(e);meta.put({id:"revision",revision:snapshot.revision+1});}
     };
     tx.oncomplete=()=>resolve({...plan,revision:snapshot.revision+(changed.length?1:0)});
-    tx.onerror=tx.onabort=()=>reject(Error(conflict?"Anlagenstamm wurde in einem anderen Fenster geändert. Erneut prüfen.":"Lokaler Anlagenstamm konnte nicht gespeichert werden."));
+    tx.onerror=tx.onabort=()=>reject(Error(scopeChanged?"Arbeitsbereich gewechselt. Speicherung gesperrt.":conflict?"Anlagenstamm wurde in einem anderen Fenster geändert. Erneut prüfen.":"Lokaler Anlagenstamm konnte nicht gespeichert werden."));
   });}finally{db.close();}
 }
 
@@ -118,6 +120,6 @@ export function planDirectMaster(existing,plants){
   }
   return {rows,counts};
 }
-export async function commitDirectMaster(snapshot,plants){
-  return commitPlan(snapshot,planDirectMaster(snapshot.rows,plants));
+export async function commitDirectMaster(snapshot,plants,{allowed=()=>true}={}){
+  return commitPlan(snapshot,planDirectMaster(snapshot.rows,plants),allowed);
 }

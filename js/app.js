@@ -1,6 +1,6 @@
 import {mountAcademy} from "./academy.js?v=0.12.1-ac01";
-import {commitDirectMaster,readLocalMaster} from "./central-plant-master.js";
-import {mountCentralPlantMaster,mountMasterOverview} from "./central-plant-master-ui.js";
+import {commitDirectMaster,readLocalMaster} from "./central-plant-master.js?v=0.12.1-r60-demo-isolation";
+import {mountCentralPlantMaster,mountMasterOverview,sharedMasterAllowed} from "./central-plant-master-ui.js?v=0.12.1-r60-demo-isolation";
 import {mountPlantMigrationCheck} from "./plant-migration-ui.js";
 import {mountPlantCatalog} from "./plant-catalog-ui.js";
 import {applyCatalogPlan} from "./plant-catalog.js";
@@ -2034,9 +2034,15 @@ async function renderPlantsMap(){
 let plantListAbort;
 const plantListState={query:"",type:"all",sortKey:"",sortDirection:1};
 
+function sharedMasterAvailable(){return !r44RuntimeTest&&sharedMasterAllowed();}
 function showPlantImport(){
   setView("plants");setBreadcrumb("Anlagen importieren");
-  mountPlantImport(appView,{getPlants:()=>plants,commit:commitPlantImport,back:()=>showApplication("plants"),openCatalog:showPlantCatalog,downloadCatalog:downloadJson,commitMaster:!r44RuntimeTest?async records=>commitDirectMaster(await readLocalMaster(),records):null});
+  mountPlantImport(appView,{getPlants:()=>plants,commit:commitPlantImport,back:()=>showApplication("plants"),openCatalog:showPlantCatalog,downloadCatalog:downloadJson,commitMaster:sharedMasterAvailable()?async records=>{
+    if(!sharedMasterAvailable())throw Error("Der gemeinsame Anlagenstamm ist im Demo-Modus nicht verfügbar.");
+    const snapshot=await readLocalMaster();
+    if(!sharedMasterAvailable())throw Error("Arbeitsbereich gewechselt. Zentraler Import abgebrochen.");
+    return commitDirectMaster(snapshot,records,{allowed:sharedMasterAvailable});
+  }:null});
 }
 function catalogRuntimeAllowed(){return r44RuntimeTest&&r44Scope===STORAGE_TEST_SCOPE&&Boolean(plantRuntime);}
 function showPlantCatalog(){
@@ -2091,7 +2097,7 @@ function showR44PlantWriteTest(){
   mountPlantWriteTest($("#r44WriteTestRoot"),{repository:createPlantRepository(),isCurrent:()=>r44DemoOverviewAllowed()&&state.view==="plants",back:showR44PlantOverview});
 }
 function showCentralPlantMaster(){
-  if(r44RuntimeTest)return;
+  if(!sharedMasterAvailable())return;
   plantListAbort?.abort();setView("plants");setBreadcrumb("Gemeinsamer Anlagenstamm");
   appView.innerHTML='<div id="sharedMasterRoot"></div>';
   mountCentralPlantMaster($("#sharedMasterRoot"),{back:()=>showApplication("plants"),download:downloadJson,openRecord:id=>{if(selectPlantForNavigation(id))showPlantDashboard("overview");else alert("Diese Akte ist im aktiven Arbeitsbereich nicht verfügbar.");}});
@@ -2108,7 +2114,7 @@ function renderPlants(){
   const portfolioOther=portfolioCounts.total-portfolioCounts.municipal-portfolioCounts.industrial-portfolioCounts.mixed;
   appView.innerHTML=`<section class="page-header sx-portfolio-header">
     <div class="sx-portfolio-title"><p class="eyebrow">Kundenportfolio</p><h1>Anlagen</h1><p class="subtitle">Kunden finden und Anlagenakten öffnen.</p></div>
-    <div class="plant-portfolio-actions"><button class="button primary" id="createPlantTop">+ Neue Anlage</button><button class="button secondary" id="importPlantTop">Importieren</button>${!r44RuntimeTest?'<button class="button secondary" id="sharedMasterOpen" type="button">Anlagenstamm</button>':""}${r44DemoOverviewAllowed()?'<button class="button secondary" id="r44OverviewOpen" type="button">Datenbankvorschau</button>':""}</div>
+    <div class="plant-portfolio-actions"><button class="button primary" id="createPlantTop">+ Neue Anlage</button><button class="button secondary" id="importPlantTop">Importieren</button>${sharedMasterAvailable()?'<button class="button secondary" id="sharedMasterOpen" type="button">Anlagenstamm</button>':""}${r44DemoOverviewAllowed()?'<button class="button secondary" id="r44OverviewOpen" type="button">Datenbankvorschau</button>':""}</div>
     <div class="sx-portfolio-metrics" role="group" aria-label="Anlagenbestand nach Typ filtern">${[["all","Anlagen gesamt",portfolioCounts.total],["municipal","Kommunal",portfolioCounts.municipal],["industrial","Industriell",portfolioCounts.industrial],["mixed","Mischanlagen",portfolioCounts.mixed],["other","Sonstige / offen",portfolioOther]].map(([type,label,count])=>`<button type="button" data-plant-type-filter="${type}" aria-pressed="${plantListState.type===type}"><strong>${count}</strong><span>${label}</span></button>`).join("")}</div></section>
   <div class="plants-view-toolbar">${regionSelector()}<div class="plant-list-controls"><label class="plant-list-search"><span class="sr-only">Anlagen, Betreiber und Standort suchen</span><input id="plantListSearch" type="search" placeholder="Anlage, Betreiber, PLZ, Kundennummer …" value="${esc(plantListState.query)}"></label>${plants.length?`<label class="plant-mobile-sort"><span class="sr-only">Sortieren nach</span><select id="plantMobileSort"><option value="">Sortieren</option>${[["name","Anlage"],["operator","Betreiber"],["capacity","Ausbaugröße"],["visit","Letzter Besuch"]].map(([key,label])=>`<option value="${key}:asc">${label} aufsteigend</option><option value="${key}:desc">${label} absteigend</option>`).join("")}</select></label>`:""}</div>
     <div class="plants-view-toggle"><button type="button" id="plantsListViewButton" class="active" aria-pressed="true"><svg aria-hidden="true"><use href="#icon-list"/></svg> Liste</button><button type="button" id="plantsMapViewButton" aria-pressed="false"><svg aria-hidden="true"><use href="#icon-map"/></svg> Karte</button></div></div>
@@ -2125,7 +2131,7 @@ function renderPlants(){
     </tr>`;
   }).join("")}</tbody></table><p id="plantListCount" class="plant-list-count" aria-live="polite">${plants.length} Anlagen</p></div>`:`<div class="empty-panel"><h2>Noch keine Anlage angelegt</h2><p>Lege die erste Anlagenakte mit Stammdaten, Betreiber und Ansprechpartner an.</p></div>`}</div>
   <section id="plantsMapPanel" class="plants-map-panel hidden"><p class="plant-map-scope">Karte: gewähltes Bundesland. Suche, Kundenstatus und Anlagentyp gelten für die Liste.</p><div id="plantsMapStatus" class="plants-map-status"></div><div id="plantsMap" class="plants-map" role="region" aria-label="Kartenübersicht der Anlagen"></div></section>`;
-  if(!r44RuntimeTest){
+  if(sharedMasterAvailable()){
     const central=document.createElement("section");central.className="plant-import-panel";central.id="centralMasterOverview";central.hidden=true;
     $(".plant-grid").prepend(central);
     mountMasterOverview(central,{openRecord:id=>{if(selectPlantForNavigation(id))showPlantDashboard("overview");else alert("Diese Akte ist im aktiven Arbeitsbereich nicht verfügbar.");}});

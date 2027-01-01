@@ -490,3 +490,58 @@ test('normal spreadsheet import button saves 1411 central plants without legacy 
   await wait("document.querySelector('#centralMasterOverview [data-master-count]')?.textContent.includes('1411 von 1411')");
  });
 });
+
+test('R60 demo excludes shared master, stale exports and direct imports without changing stored master',{skip:!endpoint,timeout:120000},async()=>{
+ await isolatedBrowser(async(evaluate,navigate,send,url)=>{
+  const fixture=await evaluate(`(async()=>{
+    const {readLocalMaster,commitLocalMaster,commitDirectMaster}=await import('../../js/central-plant-master.js');
+    const {mountCentralPlantMaster,mountMasterOverview}=await import('../../js/central-plant-master-ui.js');
+    const key='vta-workspace-mode-v01';
+    const plant=(id,name,city)=>({id,master:{name,type:'municipal',capacityPE:'1000'},address:{city,postalCode:'12345',country:'Deutschland'},operator:{name:'Fiktiver Betreiber'}});
+    const personal=plant('p-r60','R60 PERSONAL CANARY','Musterort A'),demo=plant('d-r60','R60 DEMO CANARY','Musterort B'),direct=plant('x-r60','R60 UNKNOWN CANARY','Musterort C');
+    localStorage.setItem(key,'production');
+    await commitLocalMaster(await readLocalMaster(),[{scope:'production',plants:[personal]},{scope:'demo',plants:[demo]}],['production','demo']);
+    await commitDirectMaster(await readLocalMaster(),[direct]);
+    const original=JSON.stringify(await readLocalMaster());
+    const root=document.createElement('section'),overview=document.createElement('section');
+    document.body.append(root,overview);
+    let exports=0,opens=0,reads=0;
+    mountCentralPlantMaster(root,{back(){},openRecord(){opens++;},download(){exports++;}});
+    await mountMasterOverview(overview,{openRecord(){opens++;}});
+    for(let i=0;i<100&&!root.querySelector('#sharedRows')?.textContent.includes('R60 PERSONAL CANARY');i++)await new Promise(r=>setTimeout(r,25));
+    if(!root.querySelector('#sharedRows')?.textContent.includes('R60 PERSONAL CANARY'))throw Error('personal master not shown');
+    const staleExport=root.querySelector('#sharedExport').onclick;
+    const staleOpen=overview.querySelector('[data-master-open]').onclick;
+    localStorage.setItem(key,'demo');
+    window.dispatchEvent(new StorageEvent('storage',{key,newValue:'demo',oldValue:'production'}));
+    staleExport();staleOpen();
+    const hidden=overview.hidden&&!overview.textContent&&/Demo-Modus/.test(root.textContent);
+    mountCentralPlantMaster(root,{back(){},read:async()=>{reads++;return JSON.parse(original);},download(){exports++;},openRecord(){opens++;}});
+    await mountMasterOverview(overview,{read:async()=>{reads++;return JSON.parse(original);},openRecord(){opens++;}});
+    let denied=false;try{await commitDirectMaster(await readLocalMaster(),[plant('blocked','R60 BLOCKED','Musterort D')],{allowed:()=>false});}catch{denied=true;}
+    let guards=0,transactionDenied=false;try{await commitDirectMaster(await readLocalMaster(),[plant('race','R60 RACE','Musterort E')],{allowed:()=>++guards===1});}catch{transactionDenied=true;}
+    if(!transactionDenied||guards!==2)throw Error('transaction scope guard did not abort');
+    localStorage.setItem('abwasser-plants-v07',JSON.stringify([demo]));
+    localStorage.setItem('vta-demo-workspace-version-v01','3');
+    return {hidden,exports,opens,reads,denied,unchanged:JSON.stringify(await readLocalMaster())===original,original};
+  })()`);
+  assert.deepEqual({...fixture,original:undefined},{hidden:true,exports:0,opens:0,reads:0,denied:true,unchanged:true,original:undefined});
+  await send('Page.navigate',{url:url.href});
+  const wait=async expression=>{for(let i=0;i<150;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,150));}throw Error('Missing UI '+expression);};
+  await wait("typeof document.querySelector('[data-primary-view=plants]')?.onclick==='function' && !!document.querySelector('#activePlantSelect option')");
+  await evaluate("document.querySelector('[data-primary-view=plants]').click()");
+  await wait("!!document.querySelector('#plantListSearch')");
+  assert.equal(await evaluate("!!document.querySelector('#sharedMasterOpen,#centralMasterOverview')"),false);
+  assert.equal(await evaluate("document.querySelector('#applicationView').textContent.includes('R60 DEMO CANARY')"),true);
+  assert.equal(await evaluate("document.querySelector('#applicationView').textContent.includes('R60 PERSONAL CANARY') || document.querySelector('#applicationView').textContent.includes('R60 UNKNOWN CANARY')"),false);
+  await evaluate("document.querySelector('#plantListSearch').value='R60 PERSONAL CANARY';document.querySelector('#plantListSearch').dispatchEvent(new Event('input',{bubbles:true}))");
+  assert.equal(await evaluate("document.querySelector('#applicationView').textContent.includes('R60 PERSONAL CANARY')"),false);
+  await evaluate("document.querySelector('#importPlantTop').click()");
+  await evaluate(`(()=>{const input=document.querySelector('#plantImportFile'),transfer=new DataTransfer();transfer.items.add(new File(['Name;PLZ;Ort;Bundesland\\nR60 Synthetic CSV;12345;Musterort;Brandenburg'],'synthetisch.csv'));input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await wait("!!document.querySelector('#preparePlantImport')");
+  await evaluate("document.querySelector('#preparePlantImport').click()");
+  await wait("!!document.querySelector('#commitPlantImport')");
+  assert.equal(await evaluate("!!document.querySelector('#commitDirectMaster')"),false);
+  assert.equal(await evaluate("(async()=>{const {readLocalMaster}=await import('./js/central-plant-master.js');return JSON.stringify(await readLocalMaster());})()"),fixture.original);
+ });
+});
