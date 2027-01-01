@@ -2,6 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 const endpoint=process.env.VTA_TEST_CDP;
 const base=process.env.VTA_LAYOUT_TEST_URL||'http://localhost:5501/';
+function luminance(color){
+  assert.match(color,/^rgba?[(]/,'Expected computed RGB color: '+color);
+  const values=(color.match(/[0-9.]+/g)||[]).map(Number);
+  assert.ok(values.length===3||(values.length===4&&values[3]===1),'Hero colors must be opaque: '+color);
+  assert.ok(values.slice(0,3).every(n=>Number.isFinite(n)&&n>=0&&n<=255),'Invalid RGB channels: '+color);
+  const [r,g,b]=values.slice(0,3).map(n=>n/255).map(n=>n<=0.04045?n/12.92:((n+0.055)/1.055)**2.4);
+  return 0.2126*r+0.7152*g+0.0722*b;
+}
+function verifyHeroContrast(palette){
+  const bg=luminance(palette.background);
+  for(const color of [palette.heading,palette.paragraph]){
+    const fg=luminance(color);
+    assert.ok((Math.max(bg,fg)+0.05)/(Math.min(bg,fg)+0.05)>=4.5,'Insufficient Academy hero contrast: '+JSON.stringify(palette));
+  }
+}
+test('Academy contrast verifier handles computed RGB colors and rejects invisible text',()=>{
+  const palette={background:'rgb(16, 46, 67)',heading:'rgb(255, 255, 255)',paragraph:'rgb(227, 242, 247)'};
+  assert.doesNotThrow(()=>verifyHeroContrast(palette));
+  assert.doesNotThrow(()=>verifyHeroContrast({...palette,background:'rgba(16,46,67,1)'}));
+  assert.throws(()=>verifyHeroContrast({...palette,background:'rgba(0, 0, 0, 0)'}));
+  assert.throws(()=>verifyHeroContrast({...palette,background:'rgb(245, 245, 245)'}));
+});
 test('Academy desktop, mobile navigation, detail paths and offline reload',{skip:!endpoint,timeout:60000},async()=>{
   const target=await (await fetch(endpoint+'/json/new?about:blank',{method:'PUT'})).json();
   const socket=new WebSocket(target.webSocketDebuggerUrl);
@@ -13,9 +35,7 @@ test('Academy desktop, mobile navigation, detail paths and offline reload',{skip
   const until=async expression=>{for(let i=0;i<120;i++){if(await evaluate(expression))return;await new Promise(r=>setTimeout(r,150));}const context=await evaluate("({ready:document.readyState,view:history.state?.view,heading:document.querySelector('#applicationView h1')?.textContent,progress:document.querySelector('.academy-page progress')?.value})");throw new Error('Timed out: '+expression+'; '+JSON.stringify(context));};
   const checkHeroContrast=async()=>{
     const palette=await evaluate("(()=>{const hero=document.querySelector('.academy-hero');return {background:getComputedStyle(hero).backgroundColor,heading:getComputedStyle(hero.querySelector('h2')).color,paragraph:getComputedStyle(hero.querySelector('p')).color}})()");
-    const luminance=color=>{const values=color.match(/[\\d.]+/g).map(Number);assert.ok(values.length===3||(values.length===4&&values[3]===1),'Hero colors must be opaque: '+color);const [r,g,b]=values.slice(0,3).map(n=>n/255).map(n=>n<=0.04045?n/12.92:((n+0.055)/1.055)**2.4);return 0.2126*r+0.7152*g+0.0722*b;};
-    const bg=luminance(palette.background);
-    for(const text of [palette.heading,palette.paragraph]){const fg=luminance(text);assert.ok((Math.max(bg,fg)+0.05)/(Math.min(bg,fg)+0.05)>=4.5,'Insufficient Academy hero contrast: '+JSON.stringify(palette));}
+    verifyHeroContrast(palette);
   };
   try{
     await call('Page.enable');await call('Network.enable');
