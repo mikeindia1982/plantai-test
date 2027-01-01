@@ -141,3 +141,18 @@ export function routeMapsUrl(origin,rows){
   if(stops.length>1)params.set('waypoints',stops.slice(0,-1).map(pair).join('|'));
   return 'https://www.google.com/maps/dir/?'+params;
 }
+
+// R63: project existing contacts without modifying the underlying plant.
+// Suppress duplicate operator channels independently, never the entire operator.
+export function contactDirectoryEntries(plants=[]){
+  const phoneKey=value=>{const key=clean(value).replace(/[^\d+]/g,'');return /\d/.test(key)?key:'';};
+  const mailKey=value=>{const key=clean(value),at=key.lastIndexOf('@');return at>0?key.slice(0,at+1)+key.slice(at+1).toLowerCase():key;};
+  return plants.flatMap(plant=>{
+    const rows=(Array.isArray(plant.contacts)?plant.contacts:[]).filter(c=>c&&(c.name||c.phone||c.mobile||c.email));
+    const op=plant.operator||{},phone=phoneKey(op.phone),email=mailKey(op.email);
+    const missingPhone=phone&&!rows.some(c=>[c.phone,c.mobile].some(n=>phoneKey(n)===phone))?clean(op.phone):'';
+    const missingEmail=email&&!rows.some(c=>mailKey(c.email)===email)?clean(op.email):'';
+    if(missingPhone||missingEmail)rows.push({name:op.name||'Betreiber',role:'Betreiber / Zentrale',phone:missingPhone,email:missingEmail});
+    return rows.map(c=>({plant,c}));
+  }).sort((a,b)=>String(a.c.name||a.plant.master?.name||'').localeCompare(String(b.c.name||b.plant.master?.name||''),'de'));
+}

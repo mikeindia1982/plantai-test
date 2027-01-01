@@ -464,6 +464,7 @@ body .commercial-supply-metrics div { padding: var(--space-1) 0; border-radius: 
 .r30-contact-main>span{color:var(--muted);font-size:.85rem}
 .r30-contact-plant{min-height:44px;border:0;background:transparent;color:var(--primary);text-align:left;padding:4px 0;cursor:pointer;font:inherit}
 .r30-contact-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.r30-contact-actions>span{min-width:0;max-width:100%;overflow-wrap:anywhere;color:var(--muted);font-size:.86rem}
 .r30-contact-actions a{display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;min-height:44px;min-width:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft);color:var(--primary);text-decoration:none;font-size:.86rem;overflow-wrap:anywhere}
 .r30-contact-actions a svg{width:18px;height:18px}
 .r30-contact-actions small{display:block;width:100%;text-align:center;font-size:.75rem}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {visitRhythm,normalizeVisitPolicy,visitPriority,normalizeCommunication,communicationLabel,coordinates,airKm,routeProposal,routeMapsUrl} from '../js/field-planning-core.js';
+import {visitRhythm,normalizeVisitPolicy,visitPriority,normalizeCommunication,communicationLabel,contactDirectoryEntries,coordinates,airKm,routeProposal,routeMapsUrl} from '../js/field-planning-core.js';
 import {activityMetrics,pendingActivities} from '../js/field-planning-ui.js';
 const today='2026-12-30';
 const visit=(d,extra={})=>({id:d,start:d+'T10:00',end:d+'T11:00',status:'done',appointmentType:'visit',...extra});
@@ -89,4 +89,19 @@ test('R41 candidate region restriction never removes cross-region fixed appointm
   assert.deepEqual(r.rows.map(x=>x.plantId),['A','B']);
   assert.ok(r.rows.find(x=>x.plantId==='B').fixed);
   assert.deepEqual(routeProposal([a,b,c],{...opts,candidatePlantIds:[]}).rows.map(x=>x.plantId),['B']);
+});
+
+test('R63 contact directory retains unique operator channels without changing plant records',()=>{
+  const plants=[
+    {id:'a',master:{name:'A'},operator:{name:'Zentrale A',phone:'+49 30 123',email:'zentrale@example.invalid'},contacts:[{name:'Person A',mobile:'+4930123',email:'person@example.invalid'}]},
+    {id:'b',master:{name:'B'},operator:{name:'Zentrale B',phone:'030 456',email:'shared@EXAMPLE.INVALID'},contacts:[{name:'Person B',phone:'030 999',email:'shared@example.invalid'}]},
+    {id:'c',master:{name:'C'},operator:{name:'Zentrale C',phone:'030 789',email:'c@example.invalid'},contacts:[{name:'Person C',phone:'030789',email:'c@example.invalid'}]},
+    {id:'d',master:{name:'D'},operator:{name:'Zentrale D',phone:'030 789',email:'d@example.invalid'},contacts:[]}
+  ];
+  const before=JSON.stringify(plants),rows=contactDirectoryEntries(plants);
+  const operatorRows=rows.filter(({c})=>c.role==='Betreiber / Zentrale').map(({plant,c})=>[plant.id,c.phone,c.email]).sort();
+  assert.deepEqual(operatorRows,[['a','','zentrale@example.invalid'],['b','030 456',''],['d','030 789','d@example.invalid']]);
+  assert.equal(rows.length,6);
+  assert.equal(JSON.stringify(plants),before);
+  assert.equal(rows.find(({c})=>c.name==='Person A').plant,plants[0]);
 });

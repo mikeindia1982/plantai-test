@@ -562,3 +562,27 @@ test('R60 demo excludes shared master, stale exports and direct imports without 
   assert.equal(await evaluate("(async()=>{const {readLocalMaster}=await import('./js/central-plant-master.js');return JSON.stringify(await readLocalMaster());})()"),fixture.original);
  });
 });
+
+test('R63 demo phonebook retains distinct operator channels without external protocol links',{skip:!endpoint,timeout:120000},async()=>{
+ await isolatedBrowser(async(evaluate,navigate,send,url)=>{
+  await evaluate(`(()=>{
+    localStorage.setItem('vta-workspace-mode-v01','demo');
+    localStorage.setItem('vta-demo-workspace-version-v01','3');
+    localStorage.setItem('abwasser-plants-v07',JSON.stringify([{id:'r63-demo',master:{name:'R63 Demoanlage',type:'municipal'},address:{state:'Brandenburg'},operator:{name:'R63 Zentrale',phone:'+49 30 00000',email:'r63-zentrale@example.invalid'},contacts:[{name:'R63 Person',phone:'+493000000',email:'r63-person@example.invalid'}]}]));
+  })()`);
+  await send('Page.navigate',{url:url.href});
+  const wait=async expression=>{for(let i=0;i<150;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,150));}throw Error('Missing UI '+expression);};
+  await wait("typeof document.querySelector('[data-primary-view=plants]')?.onclick==='function' && !!document.querySelector('#activePlantSelect option')");
+  await evaluate("document.querySelector('#breadcrumbHome').click()");
+  await wait("!!document.querySelector('[data-home-quick=contacts]')");
+  await evaluate("document.querySelector('[data-home-quick=contacts]').click()");
+  await wait("!!document.querySelector('#contactDirectorySearch')");
+  assert.equal(await evaluate("document.querySelectorAll('#contactDirectoryList .r30-contact-card').length"),2);
+  assert.equal(await evaluate("document.querySelector('#contactDirectoryDemoNotice').hidden"),false);
+  assert.equal(await evaluate("document.querySelectorAll('#contactDirectoryList a[href^=tel],#contactDirectoryList a[href^=mailto]').length"),0);
+  assert.equal(await evaluate("document.querySelector('#contactDirectoryList').textContent.includes('r63-zentrale@example.invalid')"),true);
+  await evaluate("document.querySelector('#contactDirectorySearch').value='r63-zentrale@example.invalid';document.querySelector('#contactDirectorySearch').dispatchEvent(new Event('input',{bubbles:true}))");
+  assert.equal(await evaluate("document.querySelectorAll('#contactDirectoryList .r30-contact-card').length"),1);
+  assert.equal(await evaluate("document.querySelector('#contactDirectoryList').textContent.includes('R63 Zentrale')"),true);
+ });
+});
