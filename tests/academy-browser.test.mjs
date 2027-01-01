@@ -10,21 +10,26 @@ test('Academy desktop, mobile navigation, detail paths and offline reload',{skip
   socket.onmessage=({data})=>{const message=JSON.parse(data);if(!pending.has(message.id))return;const {resolve,reject}=pending.get(message.id);pending.delete(message.id);message.error?reject(new Error(message.error.message)):resolve(message.result);};
   const call=(method,params={})=>new Promise((resolve,reject)=>{const key=++id;pending.set(key,{resolve,reject});socket.send(JSON.stringify({id:key,method,params}));setTimeout(()=>{if(pending.delete(key))reject(new Error(method+' timeout'));},10000).unref();});
   const evaluate=async expression=>{const result=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(result.exceptionDetails)throw new Error(result.exceptionDetails.exception?.description||result.exceptionDetails.text);return result.result.value;};
-  const until=async expression=>{for(let i=0;i<80;i++){if(await evaluate(expression))return;await new Promise(r=>setTimeout(r,150));}throw new Error('Timed out: '+expression);};
+  const until=async expression=>{for(let i=0;i<120;i++){if(await evaluate(expression))return;await new Promise(r=>setTimeout(r,150));}const context=await evaluate("({ready:document.readyState,view:history.state?.view,heading:document.querySelector('#applicationView h1')?.textContent,progress:document.querySelector('.academy-page progress')?.value})");throw new Error('Timed out: '+expression+'; '+JSON.stringify(context));};
   try{
     await call('Page.enable');await call('Network.enable');
     await call('Emulation.setDeviceMetricsOverride',{width:1365,height:800,deviceScaleFactor:1,mobile:false});
     await call('Page.navigate',{url:base});
-    await until("Boolean(document.querySelector('[data-global-view=academy]')?.onclick)");
+    // The global click handlers exist before the asynchronous database bootstrap completes.
+    // Wait for initialized navigation and the populated plant selector (as in the other layout tests).
+    await until("document.readyState==='complete' && Boolean(history.state?.appNav) && document.querySelector('#activePlantSelect')?.options.length>0 && Boolean(document.querySelector('[data-global-view=academy]')?.onclick)");
+    await until("Boolean(navigator.serviceWorker.controller)");
     await evaluate("document.querySelector('[data-global-view=academy]').click()");
     await until("document.querySelectorAll('.academy-card').length===6");
     assert.equal(await evaluate("document.querySelector('#breadcrumbCurrent').textContent"),'Academy');
     await evaluate("document.querySelector('[data-academy-path=onboarding]').click()");
     assert.equal(await evaluate("document.querySelectorAll('.academy-phase .academy-task').length"),32);
     await evaluate(`document.querySelector('[data-academy-task="4"][data-academy-action=submit]').click()`);
-    assert.equal(await evaluate("document.querySelector('progress').value"),0);
+    await until("Boolean(document.querySelector('.academy-page progress')) && Boolean(document.querySelector('.academy-task-status[data-status=submitted]'))");
+    assert.equal(await evaluate("document.querySelector('.academy-page progress').value"),0);
     await evaluate(`document.querySelector('[data-academy-role=reviewer]').click();document.querySelector('[data-academy-task="4"][data-academy-action=confirm]').click()`);
-    assert.equal(await evaluate("document.querySelector('progress').value"),1);
+    await until("Boolean(document.querySelector('.academy-task-status[data-status=confirmed]'))");
+    assert.equal(await evaluate("document.querySelector('.academy-page progress').value"),1);
     await evaluate("document.querySelector('[data-academy-back]').click()");
     assert.equal(await evaluate("document.querySelector('[data-global-view=academy]').classList.contains('active')"),true);
     await evaluate("document.querySelector('.academy-card[data-academy-path=technical]').click()");
@@ -40,7 +45,7 @@ test('Academy desktop, mobile navigation, detail paths and offline reload',{skip
     await until("Boolean(navigator.serviceWorker.controller)");
     await call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
     await call('Page.reload',{ignoreCache:false});
-    await until("document.querySelectorAll('.academy-card').length===6");
+    await until("document.readyState==='complete' && document.querySelector('#activePlantSelect')?.options.length>0 && document.querySelectorAll('.academy-card').length===6 && history.state?.view==='global-academy'");
     await evaluate("document.querySelector('[data-global-view=today]').click()");
   }finally{await call('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1}).catch(()=>{});socket.close();await fetch(endpoint+'/json/close/'+target.id).catch(()=>{});}
 });
