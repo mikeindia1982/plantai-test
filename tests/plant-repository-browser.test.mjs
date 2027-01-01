@@ -597,3 +597,57 @@ test('R63 demo phonebook retains distinct operator channels without external pro
   assert.equal(await evaluate("document.querySelector('#contactDirectoryList').textContent.includes('R63 Zentrale')"),true);
  });
 });
+
+test('R65 personal contact actions remain available while presentation actions and stale handoffs are blocked',{skip:!endpoint,timeout:120000},async()=>{
+ await isolatedBrowser(async(evaluate,navigate,send,url)=>{
+  await evaluate(`(()=>{
+    const d=new Date(),day=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+    localStorage.setItem('vta-workspace-mode-v01','production');
+    localStorage.setItem('vta-demo-workspace-version-v01','3');
+    localStorage.setItem('abwasser-plants-v07',JSON.stringify([{id:'r65-probe',master:{name:'R65 Fiktive Anlage',type:'municipal'},address:{state:'Brandenburg'},operator:{name:'R65 Zentrale',phone:'00000000',email:'r65-zentrale@example.invalid'},contacts:[{name:'R65 Person',phone:'00000001',email:'r65-person@example.invalid'}],actions:[{id:'r65-task',title:'R65 Fiktive Wiedervorlage',taskType:'followup',status:'open',priority:'normal',dueDate:day}],visits:[{id:'r65-appointment',title:'R65 Fiktiver Termin',appointmentType:'followup',status:'planned',start:day+'T10:00',end:day+'T10:30'}],communications:[]}]));
+    localStorage.setItem('abwasser-active-plant-v07','r65-probe');
+  })()`);
+  await send('Page.navigate',{url:url.href});
+  const wait=async expression=>{for(let i=0;i<150;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,150));}throw Error('Missing UI '+expression);};
+  await wait("document.documentElement.dataset.plantaiReady==='true' && typeof document.querySelector('[data-global-view=contacts]')?.onclick==='function'");
+  const go=async view=>{await evaluate("document.querySelector('[data-global-view="+view+"]').click()");await wait("history.state?.view==='global-"+view+"' && !document.querySelector('#applicationView')?.classList.contains('hidden')");};
+  const phonebook=async()=>{await go('contacts');await wait("!!document.querySelector('#contactDirectorySearch')");await evaluate("document.querySelector('#contactDirectorySearch').value='R65 Fiktive Anlage';document.querySelector('#contactDirectorySearch').dispatchEvent(new Event('input',{bubbles:true}))");};
+  const record=async()=>{await evaluate("document.querySelector('[data-directory-plant=r65-probe]').click()");await wait("!!document.querySelector('[data-plant-page=record]')");await evaluate("document.querySelector('[data-plant-page=record]').click()");await wait("!!document.querySelector('.plant-page[data-current-page=record]')");};
+  const protocols="document.querySelectorAll('#applicationView a[href^=tel],#applicationView a[href^=mailto]').length";
+  const taskButtons="document.querySelectorAll('[data-action-id=r65-task] [data-task-action=call],[data-action-id=r65-task] [data-task-action=email]').length";
+  const apptButtons="document.querySelectorAll('[data-visit-id=r65-appointment] [data-appt-action=call],[data-visit-id=r65-appointment] [data-appt-action=email]').length";
+  const log="JSON.stringify(JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id==='r65-probe').communications)";
+  await phonebook();
+  assert.ok(await evaluate(protocols)>=2,'Personal phonebook keeps contact links');
+  await record();
+  assert.ok(await evaluate(protocols)>=4,'Personal contact links remain available in the record');
+  await go('appointments');
+  await wait("!!document.querySelector('[data-visit-id=r65-appointment]')");
+  assert.ok(await evaluate(apptButtons)>=2);
+  await go('tasks-global');
+  await wait("!!document.querySelector('[data-action-id=r65-task]')");
+  assert.ok(await evaluate(taskButtons)>=2);
+  const original=await evaluate(log);
+  // Same synthetic document, change only workspace state to simulate stale UI.
+  // Never invoke personal-mode protocols; the stale demo actions must be inert.
+  await evaluate("localStorage.setItem('vta-workspace-mode-v01','demo');document.querySelector('[data-action-id=r65-task] [data-task-action=call]').click();document.querySelector('[data-action-id=r65-task] [data-task-action=email]').click()");
+  assert.equal(await evaluate(log),original,'Blocked handoffs must not create communication attempts');
+  await phonebook();
+  assert.equal(await evaluate(protocols),0);
+  await record();
+  assert.equal(await evaluate(protocols),0);
+  assert.ok(await evaluate("document.querySelector('.plant-record').textContent.includes('r65-person@example.invalid')"));
+  await go('appointments');
+  await wait("!!document.querySelector('[data-visit-id=r65-appointment]')");
+  assert.equal(await evaluate(apptButtons),0);
+  assert.ok(await evaluate("!!document.querySelector('[data-visit-id=r65-appointment] [data-appt-action=edit]')"));
+  await go('tasks-global');
+  await wait("!!document.querySelector('[data-action-id=r65-task]')");
+  assert.equal(await evaluate(taskButtons),0);
+  assert.ok(await evaluate("!!document.querySelector('[data-action-id=r65-task] [data-toggle-action]')"));
+  await phonebook();
+  await evaluate("document.querySelector('#contactActivity').click()");
+  await wait("!!document.querySelector('#fieldActivityReview')");
+  assert.equal(await evaluate(log),original);
+ });
+});

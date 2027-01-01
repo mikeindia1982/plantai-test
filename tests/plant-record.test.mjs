@@ -33,7 +33,7 @@ test('editing guards cover all technical forms and record module is precached',a
   assert.match(app,/guardPlantForm\(form\)/);
   assert.match(app,/key!==section/);
   assert.match(app,/#cancelPlant, #cancelTechnical/);
-  assert.match(worker,/"\.\/js\/plant-record\.js\?v=0\.12\.1-r38-sx03-record"/);
+  assert.match(worker,/"\.\/js\/plant-record\.js\?v=0\.12\.1-r65-communication"/);
   assert.doesNotMatch(worker,/client\.navigate\(/);
 });
 
@@ -46,4 +46,12 @@ test('default plant limits are initialized before the plant factory',async()=>{
   assert.match(app,/limits:structuredClone\(defaultLimits\)/);
   assert.deepEqual([...limits[1].matchAll(/key:"([^"]+)"/g)].map(match=>match[1]),
     ['pOut','nh4Out','svi','sludgeAge','cakeTs','retention','polymer']);
+});
+
+test('R65 presentation record shows contact channels as escaped text without protocol links',()=>{
+  const html=renderPlantRecordSections({operator:{name:'Demo & Co',phone:'+49 000',email:'demo@example.invalid'},contacts:[{name:'Person <Demo>',mobile:'+49 001',email:'person@example.invalid'}]}, {...transforms,allowExternalContact:false});
+  assert.match(html,/Demo &amp; Co/);
+  assert.match(html,/Person &lt;Demo&gt;/);
+  for(const text of ['+49 000','+49 001','demo@example.invalid','person@example.invalid'])assert.ok(html.includes(text),text);
+  assert.doesNotMatch(html,/href="(?:tel|mailto):/i);
 });

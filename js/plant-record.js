@@ -16,38 +16,40 @@ function display(value,key){
   if(["type","status","operationMode","purpose","process","tankType","pumpType","controlMode","preferred"].includes(key)&&Object.hasOwn(values,value))return values[value];
   return String(value??"");
 }
-function rows(data,transforms={}){
+function rows(data,transforms={},allowExternalContact=true){
   return Object.entries(data||{}).filter(([key,value])=>key!=="id"&&value!==""&&value!=null&&(!Array.isArray(value)||value.length)).map(([key,value])=>{
     const text=display(transforms[key]?transforms[key](value):value,key);
     let content=escape(text);
-    if((key==="phone"||key==="mobile")&&String(value).replace(/[^\d+]/g,""))content=`<a href="tel:${escape(String(value).replace(/[^\d+]/g,""))}">${content}</a>`;
-    if(key==="email"&&value)content=`<a href="mailto:${escape(value)}">${content}</a>`;
+    if(allowExternalContact&&(key==="phone"||key==="mobile")&&String(value).replace(/[^\d+]/g,""))content=`<a href="tel:${escape(String(value).replace(/[^\d+]/g,""))}">${content}</a>`;
+    if(allowExternalContact&&key==="email"&&value)content=`<a href="mailto:${escape(value)}">${content}</a>`;
     return `<div><dt>${escape(labels[key]||key.replace(/([a-z])([A-Z])/g,"$1 $2"))}</dt><dd>${content}</dd></div>`;
   }).join("")||'<div><dd>Keine Angaben vorhanden.</dd></div>';
 }
 function summary(title,preview=""){
   return `<summary><span class="record-summary-label">${escape(title)}${preview?`<small>${escape(preview)}</small>`:""}</span></summary>`;
 }
-function block(title,key,data,transforms={},preview=""){
-  return `<details class="record-disclosure">${summary(title,preview)}<div class="record-section-body"><dl>${rows(data,transforms)}</dl><button type="button" class="button secondary" data-edit-record="${key}">${escape(title)} bearbeiten</button></div></details>`;
+function block(title,key,data,transforms={},preview="",allowExternalContact=true){
+  return `<details class="record-disclosure">${summary(title,preview)}<div class="record-section-body"><dl>${rows(data,transforms,allowExternalContact)}</dl><button type="button" class="button secondary" data-edit-record="${key}">${escape(title)} bearbeiten</button></div></details>`;
 }
-function collection(title,key,items){
-  const content=items?.length?items.map((item,index)=>`<section class="record-entry"><h3>${escape(item.name||`${title} ${index+1}`)}</h3><dl>${rows(item)}</dl></section>`).join(""):'<p>Keine Angaben vorhanden.</p>';
+function collection(title,key,items,allowExternalContact=true){
+  const content=items?.length?items.map((item,index)=>`<section class="record-entry"><h3>${escape(item.name||`${title} ${index+1}`)}</h3><dl>${rows(item,{},allowExternalContact)}</dl></section>`).join(""):'<p>Keine Angaben vorhanden.</p>';
   const preview=items?.length?items.length===1?(items[0].name||"1 Eintrag"):`${items.length} Einträge`:"Keine Angaben vorhanden";
   return `<details class="record-disclosure">${summary(title,preview)}<div class="record-section-body">${content}<button type="button" class="button secondary" data-edit-record="${key}">${escape(title)} bearbeiten</button></div></details>`;
 }
-export function renderPlantRecordSections(plant,{processLabel,processStageLabels}){
+export function renderPlantRecordSections(plant,{processLabel,processStageLabels,allowExternalContact=true}){
+  const group=(title,key,data,transforms={},preview="")=>block(title,key,data,transforms,preview,allowExternalContact);
+  const list=(title,key,items)=>collection(title,key,items,allowExternalContact);
   const address=[plant.address?.street,[plant.address?.postalCode,plant.address?.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
   return `<section class="plant-record" aria-label="Stammdaten der Anlage">
-    ${block("Stammdaten und Verfahrenstechnik","master",plant.master,{mainProcess:processLabel,processStages:processStageLabels},plant.master?.internalNumber)}
-    ${block("Betreiber","operator",plant.operator,{},plant.operator?.name)}
-    ${collection("Ansprechpartner","contacts",plant.contacts)}
-    ${block("Anlagenadresse","address",plant.address,{},address)}
-    ${block("Zufahrt und Besuch","access",plant.access)}
-    ${block("Betreiberermittlung","operator",plant.operatorLookup)}
-    ${block("Schlammentwässerung","sludgeDewatering",plant.sludgeDewatering)}
-    ${collection("Dosiertechnik","dosingSystems",plant.dosingSystems)}
-    ${collection("Tankanlagen","tankSystems",plant.tankSystems)}
-    ${block("Zentrale Betriebsparameter","parameters",plant.parameters)}
+    ${group("Stammdaten und Verfahrenstechnik","master",plant.master,{mainProcess:processLabel,processStages:processStageLabels},plant.master?.internalNumber)}
+    ${group("Betreiber","operator",plant.operator,{},plant.operator?.name)}
+    ${list("Ansprechpartner","contacts",plant.contacts)}
+    ${group("Anlagenadresse","address",plant.address,{},address)}
+    ${group("Zufahrt und Besuch","access",plant.access)}
+    ${group("Betreiberermittlung","operator",plant.operatorLookup)}
+    ${group("Schlammentwässerung","sludgeDewatering",plant.sludgeDewatering)}
+    ${list("Dosiertechnik","dosingSystems",plant.dosingSystems)}
+    ${list("Tankanlagen","tankSystems",plant.tankSystems)}
+    ${group("Zentrale Betriebsparameter","parameters",plant.parameters)}
   </section>`;
 }

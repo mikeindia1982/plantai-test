@@ -1,5 +1,5 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r64-startup-ready`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r65-communication`;
 const FILES=[
   "./",
   "./index.html",
@@ -44,10 +44,11 @@ const FILES=[
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/navigation-enhancements.js?v=0.12.1-r56-navigation",
-  "./js/app.js?v=0.12.1-r64-startup-ready",
+  "./js/app.js?v=0.12.1-r65-communication",
+  "./js/communication-policy.js?v=0.12.1-r65-communication",
   "./js/calendar-core.js?v=0.12.1-r39-ux2-calendar",
   "./js/task-list.js",
-  "./js/plant-record.js?v=0.12.1-r38-sx03-record",
+  "./js/plant-record.js?v=0.12.1-r65-communication",
   "./js/plant-list.js",
   "./js/plant-region.js",
   "./js/services/plant-storage.js",

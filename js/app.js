@@ -18,6 +18,7 @@ import {isAppointmentClosed,appointmentInterval,appointmentConflicts,appointment
 import {installFieldGuard,registerFieldEditor,discardFieldEdits} from "./field-edit-guard.js";
 import {normalizeContract,dayKey as fieldDayKey} from "./sales-controlling-core.js";
 import {normalizeCommunication,communicationLabel,visitPriority,contactDirectoryEntries} from "./field-planning-core.js?v=0.12.1-r63-contact-directory";
+import {outboundCommunicationAllowed} from "./communication-policy.js?v=0.12.1-r65-communication";
 import {fieldSources,pendingActivities,rhythmMarkup,bindRhythm,mountActivityReview,mountRoutePlanner} from "./field-planning-ui.js";
 import {renderSalesControlling,contractSection,bindContractSection} from "./sales-controlling-ui.js?v=0.12.1-r41-state-filter";
 import {normalizeVisitTrials,renderVisitTrials,readVisitTrials,updateTrialResults} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
@@ -33,7 +34,7 @@ import {mountPdfViewer} from "./components/pdf-viewer.js";
 import {backupReviewMarkup,mountBackupReview} from "./components/backup-review.js";
 import {renderProductImage,isChemicalProduct} from "./components/product-image.js";
 import {defaultFlowSchema,normalizeFlowSchema} from "./process/flow-schema.js";
-import {renderPlantRecordSections} from "./plant-record.js?v=0.12.1-r38-sx03-record";
+import {renderPlantRecordSections} from "./plant-record.js?v=0.12.1-r65-communication";
 import {plantListType,plantSearchText} from "./plant-list.js";
 import * as requestModule from "./product-requests.js?v=0.12.1-r25-offer-requests";
 import {renderTenderRadarPage,getTenderUnreadCount} from "./tenders/tender-radar-ui.js";
@@ -966,12 +967,13 @@ function processStageLabels(values){
   return (Array.isArray(values)?values:[]).map(value=>processStageOptions.find(([key])=>key===value)?.[1]||value);
 }
 function normalizeTel(value=""){return String(value).replace(/[^\d+]/g,"")}
+function communicationAllowed(){return outboundCommunicationAllowed(undefined,{runtimeTest:r44RuntimeTest});}
 function telLink(value=""){
   const tel=normalizeTel(value);
-  return tel?`<a class="contact-link" href="tel:${tel}">${esc(value)}</a>`:"–";
+  return tel?(communicationAllowed()?`<a class="contact-link" href="tel:${tel}">${esc(value)}</a>`:esc(value)):"–";
 }
 function mailLink(value=""){
-  return value?`<a class="contact-link" href="mailto:${esc(value)}">${esc(value)}</a>`:"–";
+  return value?(communicationAllowed()?`<a class="contact-link" href="mailto:${esc(value)}">${esc(value)}</a>`:esc(value)):"–";
 }
 function mailtoHref({to="",subject="",body=""}={}){
   const recipient=String(to||"").trim();
@@ -984,13 +986,14 @@ function mailtoHref({to="",subject="",body=""}={}){
   return `mailto:${recipient}${params.length?`?${params.join("&")}`:""}`;
 }
 function openMailClient(mailData){
+  if(!communicationAllowed())return;
   const href=mailtoHref(mailData);
   // Direkte Navigation innerhalb des echten Klickereignisses funktioniert in
   // Safari/iOS/iPadOS, macOS-Browsern und Windows-Browsern am zuverlässigsten.
   window.location.assign(href);
 }
 function addCommunicationEntry(plant,{type,title,recipient="",subject="",note="",reviewPending=true}){
-  if(r44RuntimeTest)return false;
+  if(!communicationAllowed())return false;
   const before=plant.communications;
   const entry=normalizeCommunication({id:makeId(),type,title,recipient,subject,note,reviewPending,
     createdAt:new Date().toISOString(),employee:employeeDisplayName()});
@@ -1032,6 +1035,7 @@ function bindCommercialMailActions(plant){
     const actionType=link.dataset.mailAction;
     const data=actions[actionType];
     if(!data)return;
+    if(!communicationAllowed()){link.removeAttribute("href");link.setAttribute("aria-disabled","true");return;}
     link.href=mailtoHref(data);
     link.addEventListener("click",event=>{
       event.preventDefault();
@@ -1104,6 +1108,7 @@ E-Mail: ${senderMail}`:""}`;
   return {subject,body};
 }
 function renderCommercialMailActions(plant){
+  if(!communicationAllowed())return `<p class="form-note">Externe E-Mail-Aktionen sind in diesem Arbeitsbereich deaktiviert.</p>`;
   const order=requestMailData(plant,"order");
   const offer=requestMailData(plant,"offer");
   return `<section class="dashboard-section compact-section commercial-mail-actions">
@@ -1702,7 +1707,7 @@ function bindHomeQuickActions(){
 }
 function showContactDirectory(){
   const contacts=contactDirectoryEntries(plants).map((entry,index)=>({...entry,index}));
-  appView.innerHTML=`${globalPageHeader("Arbeitsplatz","Telefonbuch","Ansprechpartner aus deinen Anlagenakten. Keine doppelte Kontaktpflege.")}<section class="r30-contact-directory"><div class="section-actions"><button type="button" class="button secondary" id="contactActivity">Kommunikation nachtragen</button></div>${regionSelector()}<label class="field-label">Kontakt suchen<input id="contactDirectorySearch" type="search" placeholder="Name, Anlage, Funktion oder Telefonnummer"></label><p id="contactDirectoryCount" role="status"></p><p id="contactDirectoryDemoNotice" class="dashboard-note" hidden>Demo-Modus: Keine externen Anrufe oder E-Mails. Kontaktdaten dienen ausschließlich der Vorschau.</p><div id="contactDirectoryList"></div></section>`;
+  appView.innerHTML=`${globalPageHeader("Arbeitsplatz","Telefonbuch","Ansprechpartner aus deinen Anlagenakten. Keine doppelte Kontaktpflege.")}<section class="r30-contact-directory"><div class="section-actions"><button type="button" class="button secondary" id="contactActivity">Kommunikation nachtragen</button></div>${regionSelector()}<label class="field-label">Kontakt suchen<input id="contactDirectorySearch" type="search" placeholder="Name, Anlage, Funktion oder Telefonnummer"></label><p id="contactDirectoryCount" role="status"></p><p id="contactDirectoryDemoNotice" class="dashboard-note" hidden>Externe Anrufe und E-Mails sind in diesem Arbeitsbereich deaktiviert.</p><div id="contactDirectoryList"></div></section>`;
   const search=$("#contactDirectorySearch"),list=$("#contactDirectoryList"),count=$("#contactDirectoryCount");
   const render=()=>{
     const query=search.value.trim().toLocaleLowerCase("de");
@@ -1710,12 +1715,12 @@ function showContactDirectory(){
     const scopedIds=new Set(scopedPlants().map(p=>p.id));
     const rows=contacts.filter(({plant,c})=>scopedIds.has(plant.id)).filter(({plant,c})=>!query||[plant.master?.name,c.name,c.role,c.department,c.phone,c.mobile,c.email].some(v=>String(v||"").toLocaleLowerCase("de").includes(query))||(digits.length>=3&&/^[+\d\s()/.-]+$/.test(query)&&[c.phone,c.mobile].some(n=>String(n||"").replace(/\D/g,"").includes(digits))));
     count.textContent=rows.length+" Kontakt"+(rows.length===1?"":"e");
-    const demo=localStorage.getItem("vta-workspace-mode-v01")==="demo";
+    const demo=!communicationAllowed();
     $("#contactDirectoryDemoNotice").hidden=!demo;
     list.innerHTML=rows.length?rows.map(({plant,c,index:i})=>{const phone=normalizeTel(c.mobile||c.phone||""),landline=normalizeTel(c.phone||"");return `<article class="r30-contact-card"><div class="r30-contact-main"><strong>${esc(c.name||"Ansprechpartner")}</strong><span>${esc([c.role,c.department].filter(Boolean).join(" · "))}</span><button type="button" class="r30-contact-plant" data-directory-plant="${esc(plant.id)}">${esc(plant.master?.name||"Anlage")} ›</button></div><div class="r30-contact-actions">${demo?`<span>${esc([c.mobile,c.phone,c.email].filter(Boolean).join(" · ")||"Keine Kontaktdaten")}</span>`:`${phone?`<a href="tel:${esc(phone)}" data-directory-call="${i}" aria-label="Anrufen: ${esc(c.name||"Ansprechpartner")}">${homeActionIcon("phone")} ${c.mobile?"Mobil":"Anrufen"}<small>${esc(c.mobile||c.phone)}</small></a>`:""}${landline&&landline!==phone?`<a href="tel:${esc(landline)}" data-directory-call="${i}">Festnetz<small>${esc(c.phone)}</small></a>`:""}${c.email&&/^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(c.email)?`<a href="mailto:${esc(c.email)}" data-directory-mail="${i}">${homeActionIcon("mail")} E-Mail</a>`:""}`}</div></article>`;}).join(""):'<div class="empty-panel compact"><p>Keine passenden Kontakte. Ansprechpartner werden in der jeweiligen Anlagenakte gepflegt.</p></div>';
     list.querySelectorAll('[data-directory-call],[data-directory-mail]').forEach(link=>link.addEventListener("click",e=>{
       e.preventDefault();
-      if(localStorage.getItem("vta-workspace-mode-v01")==="demo")return;
+      if(!communicationAllowed())return;
       const row=contacts[Number(link.dataset.directoryCall??link.dataset.directoryMail)];if(!row)return;
       const phone=link.hasAttribute("data-directory-call"),recipient=link.getAttribute("href").slice(phone?4:7);
       if(addCommunicationEntry(row.plant,{type:phone?"phone":"mail",title:phone?"Anruf gestartet":"E-Mail geöffnet",recipient:decodeContact(recipient),note:row.c.name||""}))window.location.href=link.href;
@@ -3111,7 +3116,8 @@ function taskEmail(plant,action){
 }
 function renderAppointmentActions(plant,visit){
   const type=visit.appointmentType||"visit",closed=isAppointmentClosed(visit),active=visit.modeStatus==="active";
-  const phone=appointmentPhone(plant,visit),email=appointmentEmail(plant,visit);
+  const canCommunicate=communicationAllowed();
+  const phone=canCommunicate?appointmentPhone(plant,visit):"",email=canCommunicate?appointmentEmail(plant,visit):"";
   const buttons=[];
   const action=(id,label,primary=false)=>`<button type="button" class="${primary?"appointment-primary":""}" data-appt-action="${id}">${label}</button>`;
   if(!closed){
@@ -4101,8 +4107,9 @@ function renderTodayCockpit(plant){
 }
 function renderTaskActions(plant,action,{includeCompletion=true}={}){
   const type=action.taskType||"general";
-  const phone=taskPhone(plant,action);
-  const email=taskEmail(plant,action);
+  const canCommunicate=communicationAllowed();
+  const phone=canCommunicate?taskPhone(plant,action):"";
+  const email=canCommunicate?taskEmail(plant,action):"";
   const buttons=[];
   if(type==="call"){
     if(phone)buttons.push(["call","Anrufen"]);
@@ -4362,8 +4369,9 @@ function renderDigitalPlantPass(plant){
 function plantHeader(plant,page){
   const type=plant.master.type==="industrial"?"Industriell":plant.master.type==="mixed"?"Mischanlage":plant.master.type==="municipal"?"Kommunal":"Anlagentyp offen";
   const contact=plant.contacts?.[0]||{};
-  const phone=normalizeTel(contact.mobile||contact.phone||plant.operator?.phone);
-  const email=contact.email||plant.operator?.email;
+  const canCommunicate=communicationAllowed();
+  const phone=canCommunicate?normalizeTel(contact.mobile||contact.phone||plant.operator?.phone):"";
+  const email=canCommunicate?(contact.email||plant.operator?.email):"";
   const icon=id=>`<svg aria-hidden="true"><use href="#icon-${id}"/></svg>`;
   return `<section class="plant-hero plant-shell-header${page==="overview"?"":" compact-plant-header"}">
     <div class="plant-shell-identity"><h1>${esc(plant.master.name||"Unbenannte Anlage")}</h1>
@@ -4692,7 +4700,7 @@ function bindProductRequestForm(plant){
     updateModal();
   });
   form.addEventListener("submit",async event=>{event.preventDefault();
-    if(r44RuntimeTest||localStorage.getItem("vta-workspace-mode-v01")==="demo"){alert("Im Demo-Modus werden keine Mailvorlagen geöffnet.");return;}
+    if(!communicationAllowed()){alert("In diesem Arbeitsbereich werden keine externen Mailvorlagen geöffnet.");return;}
     const result=requestModule.prepareRequest(productRequestState,{plant,profile:employeeProfile,comparison:savedMolarComparison(plant),employee:employeeDisplayName()});
     if(result.errors.length){alert(result.errors.join("\n"));return;}
     const r=result.record,mail=r.snapshot.mail;
@@ -4752,7 +4760,7 @@ function bindProductRequestActions(plant){
   openButtons.forEach(button=>button.addEventListener("click",()=>openProductRequestModal(plant)));
   const find=id=>(plant.productRequests||[]).find(r=>r.id===id);
   $$("[data-request-edit]").forEach(b=>b.onclick=()=>{const r=find(b.dataset.requestEdit);if(r?.status==="draft")openProductRequestModal(plant,r);});
-  $$("[data-request-reopen]").forEach(b=>b.onclick=()=>{const r=find(b.dataset.requestReopen);if(localStorage.getItem("vta-workspace-mode-v01")==="demo")return alert("Keine Mailvorlage im Demo-Modus.");if(r?.status==="prepared"&&requestModule.validRequestEmail(r.snapshot?.mail?.to))openMailClient(r.snapshot.mail);});
+  $$("[data-request-reopen]").forEach(b=>b.onclick=()=>{const r=find(b.dataset.requestReopen);if(!communicationAllowed())return alert("Keine externe Mailvorlage in diesem Arbeitsbereich.");if(r?.status==="prepared"&&requestModule.validRequestEmail(r.snapshot?.mail?.to))openMailClient(r.snapshot.mail);});
   const transition=async (id,status)=>{const r=find(id);if(!r)return;const next=requestModule.transitionRequest(r,status,{employee:employeeDisplayName()});if(next&&await persistRequest(plant,next))showPlantDashboard("sales");};
   $$("[data-request-confirm]").forEach(b=>b.onclick=()=>{if(confirm("Wurde diese interne Anfrage tatsächlich versendet?"))transition(b.dataset.requestConfirm,"requested");});
   $$("[data-request-cancel]").forEach(b=>b.onclick=()=>{if(confirm("Anfrage lokal als zurückgezogen kennzeichnen? Bereits gesendete E-Mails werden dadurch nicht widerrufen."))transition(b.dataset.requestCancel,"cancelled");});
@@ -5019,7 +5027,7 @@ function renderPlantSystemPage(plant){
   <article class="release-notes"><h2>Release Notes 0.9.1a</h2><h3>Neu</h3><ul><li>Unterseiten für Übersicht, Technik, Einsätze, Vertrieb, Aufgaben und Akte</li><li>Persistente Anlagen-Navigation mit mobilem horizontalem Scrollen</li><li>Info-&-System-Bereich mit Copyright und Datenschutz</li></ul><h3>Verbessert</h3><ul><li>Deutlich kürzere Seiten und weniger Scrollen</li><li>Klare Trennung von Überblick, Bearbeitung und Historie</li><li>Vorbereitung für Dokumenten- und Produktbibliothek</li></ul></article></section>`;
 }
 function renderPlantPage(plant,page){
-  const renderers={overview:renderPlantOverviewPage,chemicals:renderPlantChemicalsPage,technology:renderPlantTechnologyPage,"process-engineering":renderPlantProcessEngineeringPage,visits:renderPlantVisitsPage,sales:renderPlantSalesPage,tasks:renderPlantTasksPage,record:plant=>renderPlantRecordSections(plant,{processLabel,processStageLabels})};
+  const renderers={overview:renderPlantOverviewPage,chemicals:renderPlantChemicalsPage,technology:renderPlantTechnologyPage,"process-engineering":renderPlantProcessEngineeringPage,visits:renderPlantVisitsPage,sales:renderPlantSalesPage,tasks:renderPlantTasksPage,record:plant=>renderPlantRecordSections(plant,{processLabel,processStageLabels,allowExternalContact:communicationAllowed()})};
   return (renderers[page]||renderers.overview)(plant);
 }
 function showPlantDashboard(page){
@@ -5133,7 +5141,12 @@ function downloadJson(filename,data){
   const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=filename;a.click();URL.revokeObjectURL(url);
 }
 
-$$('[data-primary-view]').forEach(button=>button.onclick=()=>{
+// Recheck at activation, including markup that was rendered before a workspace switch.
+for(const type of ["click","auxclick"])document.addEventListener(type,event=>{
+  const link=event.target.closest?.('a[href^="tel:" i],a[href^="mailto:" i]');
+  if(link&&!communicationAllowed()){event.preventDefault();event.stopImmediatePropagation();}
+},true);
+$('[data-primary-view]').forEach(button=>button.onclick=()=>{
   const target=button.dataset.primaryView;
   if(target==="plants")showApplication("plants");
   else if(target==="calculators")showAllCalculators();
