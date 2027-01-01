@@ -113,3 +113,17 @@ test('SX-02.1 portfolio header retains existing list and map controls',async()=>
   for(const id of ['createPlantTop','plantListSearch','plantsListViewButton','plantsMapViewButton','plantListCount'])assert.ok(app.includes('id="'+id+'"'),id);
   assert.ok(css.includes('.sx-portfolio-header~.plant-grid'));
 });
+
+test('R61 cockpit confines truncation to preview and retains live totals and demo declaration',async()=>{
+  const app=await read('js/app.js');
+  const dash=app.slice(app.indexOf('function renderDashboard(){'),app.indexOf('function homeActionIcon'));
+  assert.match(dash,/const previewLimit=5;/);
+  assert.match(dash,/openTasks\.slice\(0,previewLimit\)\.map/);
+  assert.match(dash,/upcoming\.slice\(0,previewLimit\)\.map/);
+  assert.ok(dash.includes('Alle Aufgaben (${openTasks.length})'));
+  assert.ok(dash.includes('Alle Termine (${upcoming.length})'));
+  assert.ok(dash.includes('demoMode?"Simulierte Bestellung":"Tatsächliche Bestellung"'));
+  assert.ok(dash.includes('r61-hero-region'));
+  assert.equal((dash.match(/regionSelector\("dashboardStateFilter"\)/g)||[]).length,1);
+  assert.match(dash,/bindRegionFilter\(renderDashboard,"dashboardStateFilter"\)/);
+});

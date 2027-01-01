@@ -249,8 +249,13 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     await call('Page.reload',{ignoreCache:false});await sleep(3000);
     await evaluate(`document.querySelector('[data-global-view="today"]').click()`);await sleep(500);
     assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('#dashboard [data-dashboard-task]'),el=>el.dataset.dashboardTask).slice(0,3)`),['dash-overdue','dash-high','dash-normal']);
-    assert.equal(await evaluate(`document.querySelectorAll('#dashboard [data-dashboard-task]').length`),28);
+    assert.equal(await evaluate(`document.querySelectorAll('#dashboard [data-dashboard-task]').length`),5);
     assert.equal(await evaluate(`document.querySelector('.sidebar-task-count').textContent`),'28');
+    assert.equal(await evaluate(`document.querySelector('#dashboard .today-kpi-card strong').textContent`),'28');
+    assert.ok(await evaluate(`document.querySelector('#dashboard .r30-workday [data-dashboard-action="global:tasks-global"]').textContent.includes('(28)')`));
+    await evaluate(`document.querySelector('#dashboard .r30-workday [data-dashboard-action="global:tasks-global"]').click()`);await sleep(250);
+    assert.ok(await evaluate(`!!document.querySelector('.global-task-card')`));
+    await evaluate(`document.querySelector('[data-global-view="today"]').click()`);await sleep(250);
     assert.equal(await evaluate(`document.querySelectorAll('.today-kpi-card')[1].querySelector('strong').textContent`),'1');
     assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('#dashboard [data-dashboard-open-page="visits"] strong'),el=>el.textContent)`),['Dashboard Termin','Späterer Termin']);
     for(const title of ['Dashboard normal','Dashboard überfällig','Dashboard dringend'])assert.equal(await evaluate(`document.querySelector('#dashboard').innerText.split(${JSON.stringify(title)}).length-1`),1,title);
@@ -265,7 +270,7 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     assert.equal(await evaluate(`Array.from(document.querySelectorAll('#calendarPlantSelect option')).filter(o=>o.value).map(o=>o.value).join(',')`),'dashboard-second-plant');
     await evaluate(`document.querySelector('[data-global-view="today"]').click()`);await sleep(100);
     await evaluate(`(()=>{const select=document.querySelector('#dashboardStateFilter');select.value='all';select.dispatchEvent(new Event('change',{bubbles:true}))})()`);await sleep(250);
-    assert.equal(await evaluate(`document.querySelectorAll('#dashboard [data-dashboard-task]').length`),28);
+    assert.equal(await evaluate(`document.querySelectorAll('#dashboard [data-dashboard-task]').length`),5);
     assert.equal(await evaluate(`document.querySelector('#dashboardOpenOffers').textContent`),'1');
 
     await evaluate(`document.querySelector('[data-sales-period="year"]').click()`);await sleep(200);

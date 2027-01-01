@@ -1595,6 +1595,8 @@ function closePlantSheet(){
 }
 function renderDashboard(){
   const plant=activePlant();
+  const demoMode=localStorage.getItem("vta-workspace-mode-v01")==="demo";
+  const previewLimit=5;
   const scoped=scopedPlants();
   const ids=new Set(scoped.map(p=>p.id));
   $("#dashboard").regionPlantIds=selectedRegion==="all"?null:ids;
@@ -1620,7 +1622,7 @@ function renderDashboard(){
   const duePlants=scoped.map(p=>({p,...visitPriority(p,{today:dayKey,...sources})})).filter(x=>x.score>=35&&!x.rhythm.scheduled).sort((a,b)=>b.score-a.score);
   $("#dashboard").innerHTML=`
     <section class="today-dashboard-hero r30-home-hero" aria-label="Persönliche Tagesübersicht">
-      <div class="r30-hero-main"><p class="eyebrow">Persönlicher Arbeitsplatz</p><h1>${esc(employeeProfile.firstName?"Hallo, "+employeeProfile.firstName+".":"Mein Arbeitstag")}</h1><p class="r30-hero-subtitle">Dein Vertrieb. Dein Arbeitstag. Alles im Blick.</p></div>
+      <div class="r30-hero-main"><p class="eyebrow">Persönlicher Arbeitsplatz</p><h1>${esc(employeeProfile.firstName?"Hallo, "+employeeProfile.firstName+".":"Mein Arbeitstag")}</h1><div class="r61-hero-region"><span>Gebiet</span>${regionSelector("dashboardStateFilter")}</div></div>
       <div class="r30-hero-aside"><time datetime="${dayKey}">${now.toLocaleDateString("de-DE",{weekday:"long",day:"2-digit",month:"long",year:"numeric"})}</time><div class="r30-hero-metrics" aria-label="Tageskennzahlen">
         <button type="button" class="today-kpi-card" data-dashboard-action="global:tasks-global"><span>Offene Aufgaben</span><strong>${openTasks.length}</strong><small>${overdueTasks.length} überfällig</small></button>
         <button type="button" class="today-kpi-card" data-dashboard-action="global:appointments"><span>Termine heute</span><strong>${visitsToday.length}</strong></button>
@@ -1628,31 +1630,30 @@ function renderDashboard(){
       </div></div>
       ${nextAppointment?'<div class="r30-hero-next"><span>Nächster Termin</span><strong>'+esc(nextAppointment.visit.title||nextAppointment.visit.purpose||"Kundentermin")+'</strong><small>'+esc(nextAppointment.plant.master.name||"Kläranlage")+' · '+esc(nextAppointment.date.toLocaleString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}))+'</small></div>':""}
     </section>
-    ${regionSelector("dashboardStateFilter")}
     <section class="r30-home-actions" aria-label="Schnellzugriff">
       <h2>Schnellzugriff</h2>
       <button type="button" class="button primary r30-visit-action" data-home-quick="visit"><span class="r30-visit-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 11-8 11S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></span><span class="r30-visit-label"><strong>Kundenbesuch starten</strong><small>Neuen Besuch beginnen oder fortsetzen</small></span><span aria-hidden="true" class="r30-visit-arrow">›</span></button>
       <div class="r30-action-grid">
-      ${[["request","Angebot anfordern","Interne Anfrage","mail"],["order","Bestellung erfassen","Tatsächliche Bestellung","truck"],["appointment","Termin anlegen","Besuch oder Wiedervorlage","calendar"],["contacts","Telefonbuch","Ansprechpartner finden","phone"]].map(([key,title,desc,icon])=>`<button type="button" class="r30-action" data-home-quick="${key}"><span class="r30-action-icon" aria-hidden="true">${homeActionIcon(icon)}</span><strong>${title}</strong><small>${desc}</small></button>`).join("")}</div>
+      ${[["request","Angebot anfordern","Interne Anfrage","mail"],["order","Bestellung erfassen",demoMode?"Simulierte Bestellung":"Tatsächliche Bestellung","truck"],["appointment","Termin anlegen","Besuch oder Wiedervorlage","calendar"],["contacts","Telefonbuch","Ansprechpartner finden","phone"]].map(([key,title,desc,icon])=>`<button type="button" class="r30-action" data-home-quick="${key}"><span class="r30-action-icon" aria-hidden="true">${homeActionIcon(icon)}</span><strong>${title}</strong><small>${desc}</small></button>`).join("")}</div>
       <div id="homeQuickPanel" hidden></div></section>
     <section class="r30-home-planning" aria-label="Planung und Kommunikation"><button class="r30-planning-link" type="button" data-dashboard-action="global:tour"><strong>Tourenplanung</strong><small>${duePlants.length} Anlagen mit Planungshinweis</small></button><button class="r30-planning-link" type="button" data-dashboard-action="global:activity"><strong>Kommunikation nachtragen</strong><small><span id="r30ActivityCount">${reviewCount}</span> offene Bestätigungen</small></button></section>
     <section class="r30-workday">
       <div class="r30-workday-head"><div><p class="eyebrow">Tagesplanung</p><h2>Dein Arbeitstag</h2></div><span>${openTasks.length+upcoming.length} offene Vorgänge</span></div>
       <div class="dashboard-columns">
       <section class="dashboard-section-list">
-        <div class="panel-title"><h2>Aufgaben</h2><button data-dashboard-action="global:tasks-global" type="button">Alle Aufgaben →</button></div>
-        <div class="dashboard-list">${openTasks.length?openTasks.map(({plant:taskPlant,action})=>`<button type="button" class="dashboard-row" data-dashboard-open-plant="${esc(taskPlant.id)}" data-dashboard-open-page="tasks" data-dashboard-task="${esc(action.id)}"><strong>${esc(action.title)}</strong><span>${esc(taskPlant.master.name||"Kläranlage")} · ${action.dueDate?`Fällig ${formatShortDate(action.dueDate)}`:"Ohne Fälligkeit"}${action.priority==="high"?" · Hohe Priorität":""}${action.dueDate&&action.dueDate<dayKey?" · Überfällig":""}</span></button>`).join(""):`<p class="dashboard-note">Keine offenen Aufgaben vorhanden.</p>`}</div>
+        <div class="panel-title"><h2>Aufgaben</h2><button data-dashboard-action="global:tasks-global" type="button">Alle Aufgaben (${openTasks.length}) →</button></div>
+        <div class="dashboard-list">${openTasks.length?openTasks.slice(0,previewLimit).map(({plant:taskPlant,action})=>`<button type="button" class="dashboard-row" data-dashboard-open-plant="${esc(taskPlant.id)}" data-dashboard-open-page="tasks" data-dashboard-task="${esc(action.id)}"><strong>${esc(action.title)}</strong><span>${esc(taskPlant.master.name||"Kläranlage")} · ${action.dueDate?`Fällig ${formatShortDate(action.dueDate)}`:"Ohne Fälligkeit"}${action.priority==="high"?" · Hohe Priorität":""}${action.dueDate&&action.dueDate<dayKey?" · Überfällig":""}</span></button>`).join(""):`<p class="dashboard-note">Keine offenen Aufgaben vorhanden.</p>`}</div>
       </section>
       <section class="dashboard-section-list">
-        <div class="panel-title"><h2>Termine</h2><button data-dashboard-action="global:appointments" type="button">Alle Termine →</button></div>
-        <div class="dashboard-list">${upcoming.length?upcoming.map(item=>`<button type="button" class="dashboard-row dashboard-appointment appointment-kind-${Object.hasOwn(APPOINTMENT_TYPES,item.visit.appointmentType)?item.visit.appointmentType:"visit"}" data-dashboard-open-plant="${esc(item.plant.id)}" data-dashboard-open-page="visits"><strong>${esc(item.visit.title||item.visit.purpose||"Termin")}</strong><span>${esc(item.plant.master.name||"Kläranlage")} · ${esc(item.date.toLocaleString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}))}</span></button>`).join(""):`<p class="dashboard-note">Keine anstehenden Termine.</p>`}</div>
+        <div class="panel-title"><h2>Termine</h2><button data-dashboard-action="global:appointments" type="button">Alle Termine (${upcoming.length}) →</button></div>
+        <div class="dashboard-list">${upcoming.length?upcoming.slice(0,previewLimit).map(item=>`<button type="button" class="dashboard-row dashboard-appointment appointment-kind-${Object.hasOwn(APPOINTMENT_TYPES,item.visit.appointmentType)?item.visit.appointmentType:"visit"}" data-dashboard-open-plant="${esc(item.plant.id)}" data-dashboard-open-page="visits"><strong>${esc(item.visit.title||item.visit.purpose||"Termin")}</strong><span>${esc(item.plant.master.name||"Kläranlage")} · ${esc(item.date.toLocaleString("de-DE",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}))}</span></button>`).join(""):`<p class="dashboard-note">Keine anstehenden Termine.</p>`}</div>
       </section>
       </div>
     </section>
     <section id="dashboard-sales" class="dashboard-section-list r30-sales-workspace">
       <div class="r30-sales-heading"><div><p class="eyebrow">Leistung & Kundenentwicklung</p><h2>Vertriebsübersicht</h2></div><button type="button" class="button secondary r30-sales-report-link" data-dashboard-action="global:reports">Auswertung öffnen →</button></div>
       <div class="r30-sales-grid"><div id="dashboardSalesVolume"></div>
-      <div class="r30-sales-offer-column"><div id="dashboardSalesOffers"></div><div class="r30-offer-summary" aria-label="Angebotsstatus"><span>Offene Angebote: <strong id="dashboardOpenOffers">–</strong></span><small id="dashboardOpenOfferValue">${localStorage.getItem("vta-workspace-mode-v01")==="demo"?"Im Demo-Modus nicht verfügbar":""}</small></div></div></div>
+      <div class="r30-sales-offer-column"><div id="dashboardSalesOffers"></div><div class="r30-offer-summary" aria-label="Angebotsstatus"><span>Offene Angebote: <strong id="dashboardOpenOffers">–</strong></span><small id="dashboardOpenOfferValue">${demoMode?"Im Demo-Modus nicht verfügbar":""}</small></div></div></div>
       <div id="dashboardCommercialAlerts"></div>
       ${salesReminders.length?`<div class="dashboard-reminders"><h3>Wiederbestell-Reminder</h3>${salesReminders.map(item=>`<button type="button" class="dashboard-row reminder-${item.level}" data-dashboard-open-plant="${esc(item.plantId)}" data-dashboard-open-page="sales"><strong>${esc(item.plantName)} · ${esc(item.opportunityTitle)}</strong><span>Letzte ${esc(item.referenceLabel)} am ${esc(item.referenceDateLabel)} (${esc(item.referenceDaysLabel)})</span></button>`).join("")}</div>`:""}
     </section>
