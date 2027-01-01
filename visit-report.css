@@ -177,6 +177,7 @@
 
 .visit-report-actions {
   position: sticky;
+  flex-wrap: wrap;
   bottom: -22px;
   display: flex;
   justify-content: flex-end;
@@ -256,3 +257,6 @@
     flex-direction: column;
   }
 }
+
+[data-report-message]:empty{display:none}
+[data-report-message]:not(:empty){color:#9e3529;overflow-wrap:anywhere}

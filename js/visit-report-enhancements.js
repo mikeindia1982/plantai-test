@@ -1,10 +1,11 @@
 import {trialReportLines} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
+import {registerFieldEditor,discardFieldEdits} from "./field-edit-guard.js";
+import {visitReportScope,readVisitReportMap,reportEntry,sameReport,saveVisitReport} from "./visit-report-core.js?v=0.12.1-r68-report-revision";
 (()=>{
   const STORAGE_PLANTS='abwasser-plants-v07';
   const STORAGE_ACTIVE_PLANT='abwasser-active-plant-v07';
   const STORAGE_PROFILE='abwasser-employee-profile-v087';
   const GUIDE_STORAGE='vta-visit-guide-v01';
-  const REPORT_STORAGE='vta-visit-reports-v01';
   const CURRENT_VISIT_KEY='vta-current-visit-id-v01';
 
   const REASONS={
@@ -30,14 +31,15 @@ import {trialReportLines} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
   const DEWATERING_PROCESSES={'screw-press':'Schneckenpresse','belt-press':'Siebbandpresse','filter-press':'Kammerfilterpresse',centrifuge:'Zentrifuge',mobile:'Mobile Entwässerung',dryingBed:'Trockenbeet',other:'Sonstiges'};
   const FINDING_LABELS={info:'Hinweis',warning:'Beobachten',critical:'Handlungsbedarf',task:'Aufgabe'};
 
-  let finishBypassVisitId='';
+  let finishBypassKey='';
   let scheduled=false;
+  const runtimeTest=()=>document.documentElement.dataset.r44StorageTest==='true';
+  const scopeNow=()=>visitReportScope(localStorage,{runtimeTest:runtimeTest()});
+  const bootScope=scopeNow();
+  const currentScope=()=>bootScope&&scopeNow()===bootScope?bootScope:'';
 
   function readJson(storage,key,fallback){
     try{const value=JSON.parse(storage.getItem(key)||'null');return value??fallback}catch{return fallback}
-  }
-  function writeJson(storage,key,value){
-    try{storage.setItem(key,JSON.stringify(value));return true}catch(error){console.warn('Besuchsbericht konnte nicht lokal gespeichert werden.',error);return false}
   }
   function esc(value=''){
     return String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]));
@@ -46,13 +48,13 @@ import {trialReportLines} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
   function readPlants(){const value=(globalThis.PlantAIPlantView?globalThis.PlantAIPlantView.read():readJson(localStorage,STORAGE_PLANTS,[]));return Array.isArray(value)?value:[]}
   function activePlantId(){return localStorage.getItem(STORAGE_ACTIVE_PLANT)||''}
   function activePlant(){const id=activePlantId();return readPlants().find(plant=>plant?.id===id)||null}
-  function reportMap(){const value=readJson(localStorage,REPORT_STORAGE,{});return value&&typeof value==='object'?value:{}}
   function reportKey(plantId,visitId){return `${plantId}:${visitId}`}
-  function getReport(plantId,visitId){return reportMap()[reportKey(plantId,visitId)]||null}
-  function saveReport(report){
-    const all=reportMap();
-    all[reportKey(report.plantId,report.visitId)]=report;
-    return writeJson(localStorage,REPORT_STORAGE,all);
+  function readReport(plantId,visitId){return reportEntry(readVisitReportMap(localStorage),plantId,visitId)}
+  function getReport(plantId,visitId){return currentScope()?readReport(plantId,visitId).report||null:null}
+  function matchingVisit(plantId,visitId){
+    if(!currentScope()||activePlantId()!==plantId)return null;
+    const plant=activePlant(),visit=plant?.visits?.find(item=>item?.id===visitId);
+    return visit?{plant,visit}:null;
   }
   function guideState(plantId,visitId){
     const all=readJson(localStorage,GUIDE_STORAGE,{});
@@ -245,7 +247,7 @@ import {trialReportLines} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
   }
   function reportPhotosHtml(visit,report){
     const ids=new Set(report?.photoIds||[]);
-    const photos=(visit.photos||[]).filter(photo=>!ids.size||ids.has(photo.id));
+    const photos=(visit.photos||[]).filter(photo=>!Array.isArray(report?.photoIds)||ids.has(photo.id));
     if(!photos.length)return '';
     return `<section class="visit-report-photos"><h3>Fotodokumentation</h3><div class="visit-report-photo-grid">${photos.map(photo=>`<figure><img src="${photo.dataUrl}" alt="${esc(photo.name||'Besuchsfoto')}"><figcaption>${esc(photo.name||'Besuchsfoto')}</figcaption></figure>`).join('')}</div></section>`;
   }
@@ -254,37 +256,68 @@ import {trialReportLines} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
     const sections=(report.sections||[]).map(section=>`${section.title}\n${section.text}`).join('\n\n');
     return `${report.title}\n${meta}\n\n${sections}`.trim();
   }
-  function showReportDialog({plant,visit,finishAfter=false,existingOnly=false}){
-    document.querySelector('#visitReportDialog')?.remove();
-    const existing=getReport(plant.id,visit.id);
-    const generated=buildDraft(plant,visit);
-    const draft=existingOnly&&existing?{type:existing.type,title:existing.title,sections:existing.sections||[],photoIds:existing.photoIds||[],guideSnapshot:existing.guideSnapshot||null}:generated;
+  function showReportDialog({plant,visit,finishAfter=false,regenerate=false}){
+    const old=document.querySelector('#visitReportDialog');
+    if(old){if(!discardFieldEdits(old))return;try{old.close()}catch{}old.remove();}
+    const scope=currentScope(),context=matchingVisit(plant.id,visit.id);
+    if(!scope||!context)return alert('Arbeitsbereich oder Besuch geändert. Bitte erneut öffnen.');
+    const {report:existing,error}=readReport(plant.id,visit.id);
+    if(error)return alert(error);
+    const finishControl=finishAfter?document.querySelector('#finishVisit'):null;
+    const finishWorkspace=finishAfter?document.querySelector('.visit-workspace'):null;
+    if(finishAfter&&(!finishControl||finishWorkspace?.dataset.visitId!==visit.id))return alert('Besuch nicht mehr geöffnet.');
+    // Preserve the approved, user-edited version even when finishing the visit.
+    const useSaved=Boolean(existing&&!regenerate);
+    const draft=useSaved?{type:existing.type,title:existing.title,sections:existing.sections||[],photoIds:existing.photoIds||[],guideSnapshot:existing.guideSnapshot||null}:buildDraft(context.plant,context.visit);
     const dialog=document.createElement('dialog');
     dialog.id='visitReportDialog';
     dialog.className='visit-report-dialog';
     dialog.innerHTML=`<div class="visit-report-shell">
-      <div class="visit-report-head"><div><p class="eyebrow">${existingOnly&&existing?'Gespeicherter Bericht':'Automatisch vorbereitet'}</p><input class="visit-report-title-input" data-report-title value="${esc(draft.title)}" aria-label="Berichtstitel"><p>${esc(plant.master?.name||'Unbenannte Anlage')} · ${esc(formatDate(visit.start||visit.startedAt))}</p></div><span class="visit-report-status">${existingOnly&&existing?'Freigegeben':'Entwurf'}</span></div>
+      <div class="visit-report-head"><div><p class="eyebrow">${useSaved?'Gespeicherter Bericht · Revision '+Number(existing.revision||1):'Automatisch vorbereitet'}</p><input class="visit-report-title-input" data-report-title value="${esc(draft.title)}" aria-label="Berichtstitel"><p>${esc(plant.master?.name||'Unbenannte Anlage')} · ${esc(formatDate(visit.start||visit.startedAt))}</p></div><span class="visit-report-status">${useSaved?'Freigegeben':'Entwurf'}</span></div>
       <div class="visit-report-meta"><span><small>Anlage</small><strong>${esc(plant.master?.name||'Unbenannte Anlage')}</strong></span>${plant.master?.internalNumber?`<span><small>Anlagennummer</small><strong>${esc(plant.master.internalNumber)}</strong></span>`:''}${visit.contact?`<span><small>Ansprechpartner</small><strong>${esc(visit.contact)}</strong></span>`:''}${employeeName()?`<span><small>Mitarbeiter</small><strong>${esc(employeeName())}</strong></span>`:''}</div>
-      <p class="visit-report-note">Der Bericht wird ausschließlich aus den erfassten Besuchsdaten und festen Textbausteinen erzeugt. Nicht ausgefüllte Bereiche erscheinen nicht.</p>
+      <p class="visit-report-note">${useSaved?'Die gespeicherte Fassung bleibt Grundlage. Nur auf ausdrücklichen Wunsch wird sie aus aktuellen Besuchsdaten neu erstellt.':'Der Entwurf wird aus erfassten Besuchsdaten und festen Textbausteinen erzeugt. Nicht ausgefüllte Bereiche erscheinen nicht.'}</p>
       <div class="visit-report-sections">${(draft.sections||[]).map(section=>`<section data-report-section="${esc(section.id)}"><input data-report-section-title value="${esc(section.title)}" aria-label="Abschnittstitel"><textarea data-report-section-text rows="${Math.max(3,Math.min(8,clean(section.text).split('\n').length+1))}">${esc(section.text)}</textarea></section>`).join('')}</div>
       ${reportPhotosHtml(visit,{photoIds:draft.photoIds})}
-      <div class="visit-report-actions"><button type="button" class="button secondary" data-report-close>${finishAfter?'Zurück zum Besuch':'Schließen'}</button><button type="button" class="button secondary" data-report-copy>Text kopieren</button><button type="button" class="button primary" data-report-approve>${finishAfter?'Bericht freigeben & Besuch beenden':'Änderungen speichern'}</button></div>
+      <p role="status" class="form-note" data-report-message></p><div class="visit-report-actions">${existing?'<button type="button" class="button secondary" data-report-regenerate>Aus Besuchsdaten neu erstellen</button>':''}<button type="button" class="button secondary" data-report-close>${finishAfter?'Zurück zum Besuch':'Schließen'}</button><button type="button" class="button secondary" data-report-copy>Text kopieren</button><button type="button" class="button primary" data-report-approve>${finishAfter?'Bericht freigeben & Besuch beenden':'Änderungen speichern'}</button></div>
     </div>`;
     document.body.appendChild(dialog);
     const close=()=>{try{dialog.close()}catch{}dialog.remove()};
-    dialog.querySelector('[data-report-close]').onclick=close;
+    const guard=registerFieldEditor(dialog,{onDiscard:close});
+    const message=dialog.querySelector('[data-report-message]');
+    const requestClose=()=>{if(discardFieldEdits(dialog)){guard.clean();close();}};
+    const validateContext=()=>{
+      if(!dialog.isConnected||currentScope()!==scope||!matchingVisit(plant.id,visit.id))return 'Arbeitsbereich oder Besuch geändert. Bitte erneut öffnen.';
+      if(finishAfter&&(!finishControl.isConnected||!finishWorkspace.isConnected||document.querySelector('#finishVisit')!==finishControl||finishWorkspace.dataset.visitId!==visit.id))return 'Besuch nicht mehr geöffnet. Bitte erneut öffnen.';
+      return '';
+    };
+    dialog.querySelector('[data-report-close]').onclick=requestClose;
+    dialog.addEventListener('cancel',event=>{event.preventDefault();requestClose();});
+    const regenerateButton=dialog.querySelector('[data-report-regenerate]');
+    if(regenerateButton)regenerateButton.onclick=()=>{
+      const failure=validateContext(),latest=readReport(plant.id,visit.id);
+      if(failure||latest.error||!sameReport(latest.report,existing)){message.textContent=failure||latest.error||'Der Bericht wurde zwischenzeitlich geändert. Bitte erneut öffnen.';return;}
+      if(!confirm('Bericht aus Besuchsdaten neu erstellen? Manuell bearbeitete Texte werden im Entwurf ersetzt. Die gespeicherte Fassung bleibt bis zum Speichern unverändert.'))return;
+      guard.clean();close();showReportDialog({plant,visit,finishAfter,regenerate:true});
+    };
     dialog.querySelector('[data-report-copy]').onclick=async()=>{
+      const failure=validateContext();if(failure){message.textContent=failure;return;}
       const preview=reportFromDialog(dialog,plant,visit,draft,existing);
       try{await navigator.clipboard.writeText(reportText(preview));const button=dialog.querySelector('[data-report-copy]');button.textContent='Kopiert';setTimeout(()=>{if(button)button.textContent='Text kopieren'},1200)}catch{alert('Der Berichtstext konnte nicht in die Zwischenablage kopiert werden.')}
     };
     dialog.querySelector('[data-report-approve]').onclick=()=>{
-      const report=reportFromDialog(dialog,plant,visit,draft,existing);
-      if(!saveReport(report))return alert('Der Besuchsbericht konnte nicht gespeichert werden.');
-      close();
+      const failure=validateContext();
+      if(failure){message.textContent=failure;return;}
       if(finishAfter){
-        finishBypassVisitId=visit.id;
-        const finish=document.querySelector('#finishVisit');
-        if(finish)finish.click();
+        const draftStatus=document.querySelector('#visitDraftStatus')?.textContent||'';
+        if(draftStatus.startsWith('Wird gespeichert')||draftStatus.startsWith('Nicht gespeichert')){message.textContent='Besuchsdaten noch nicht gespeichert. Bitte zuerst die Besuchseingaben sichern.';return;}
+      }
+      const report=reportFromDialog(dialog,plant,visit,draft,existing);
+      const result=saveVisitReport(localStorage,report,existing,{scope,runtimeTest:runtimeTest()});
+      if(!result.ok){message.textContent=result.error;return;}
+      guard.clean();close();
+      if(finishAfter){
+        finishBypassKey=reportKey(plant.id,visit.id);
+        try{finishControl.click();}finally{finishBypassKey='';}
       }else{
         enhanceVisitReports();
       }
@@ -294,32 +327,36 @@ import {trialReportLines} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
   function addVisitModeReportButton(){
     const workspace=document.querySelector('.visit-workspace');
     const finish=document.querySelector('#finishVisit');
-    if(!workspace||!finish||document.querySelector('[data-visit-report-open]'))return;
+    if(!currentScope()||!workspace||!finish)return;
     const context=currentVisitContext();
     if(!context)return;
     const {plant,visit}=context;
     sessionStorage.setItem(CURRENT_VISIT_KEY,visit.id);
     const existing=getReport(plant.id,visit.id);
-    const button=document.createElement('button');
+    const oldButton=document.querySelector('[data-visit-report-open]');
+    const button=oldButton||document.createElement('button');
     button.type='button';
     button.className='button secondary';
     button.dataset.visitReportOpen='true';
-    button.textContent=existing?'Besuchsbericht ansehen':'Berichtsvorschau';
+    const label=existing?'Besuchsbericht ansehen':'Berichtsvorschau';
+    if(button.textContent!==label)button.textContent=label;
     button.onclick=()=>{
       const current=currentVisitContext();
       if(!current||current.plant.id!==plant.id||current.visit.id!==visit.id)return;
-      const saved=getReport(current.plant.id,current.visit.id);
-      showReportDialog({...current,finishAfter:false,existingOnly:Boolean(saved)});
+      showReportDialog({...current,finishAfter:false});
     };
-    finish.insertAdjacentElement('beforebegin',button);
+    if(!oldButton)finish.insertAdjacentElement('beforebegin',button);
     if(existing){
-      const badge=document.createElement('div');
+      const oldBadge=workspace.previousElementSibling?.classList.contains('visit-report-inline-status')?workspace.previousElementSibling:null;
+      const badge=oldBadge||document.createElement('div');
       badge.className='visit-report-inline-status';
-      badge.innerHTML=`<span>✓ Bericht freigegeben</span><small>Revision ${Number(existing.revision||1)} · ${esc(formatDate(existing.updatedAt))}</small>`;
-      workspace.insertAdjacentElement('beforebegin',badge);
+      const markup=`<span>✓ Bericht freigegeben</span><small>Revision ${Number(existing.revision||1)} · ${esc(formatDate(existing.updatedAt))}</small>`;
+      if(badge.dataset.reportMarkup!==markup){badge.innerHTML=markup;badge.dataset.reportMarkup=markup;}
+      if(!oldBadge)workspace.insertAdjacentElement('beforebegin',badge);
     }
   }
   function addHistoryReportButtons(){
+    if(!currentScope())return;
     const plant=activePlant();
     if(!plant)return;
     document.querySelectorAll('[data-open-visit]').forEach(open=>{
@@ -333,7 +370,7 @@ import {trialReportLines} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
       button.type='button';
       button.dataset.historyReport=visitId;
       button.textContent='Besuchsbericht';
-      button.onclick=event=>{event.stopPropagation();showReportDialog({plant,visit,finishAfter:false,existingOnly:true})};
+      button.onclick=event=>{event.stopPropagation();showReportDialog({plant,visit,finishAfter:false})};
       open.insertAdjacentElement('afterend',button);
     });
   }
@@ -350,16 +387,16 @@ import {trialReportLines} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
   document.addEventListener('click',event=>{
     rememberVisitFromElement(event.target);
     const finish=event.target.closest?.('#finishVisit');
-    if(!finish)return;
+    if(!finish||!currentScope())return;
     const context=currentVisitContext();
     if(!context)return;
     const {plant,visit}=context;
-    if(finishBypassVisitId===visit.id){finishBypassVisitId='';return}
+    if(finishBypassKey===reportKey(plant.id,visit.id)){finishBypassKey='';return}
     if(visit.modeStatus==='completed'||/wieder öffnen/i.test(finish.textContent||''))return;
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();
-    showReportDialog({plant,visit,finishAfter:true,existingOnly:false});
+    showReportDialog({plant,visit,finishAfter:true});
   },true);
 
   const observer=new MutationObserver(scheduleEnhancement);

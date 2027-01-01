@@ -1,5 +1,5 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r67-manual-mail`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r68-report-revision`;
 const FILES=[
   "./",
   "./index.html",
@@ -12,7 +12,7 @@ const FILES=[
   "./images/products/chemical/lab-bottle-base.png",
   "./document-fixes.css?v=0.11.0-alpha.23",
   "./visit-guide.css?v=0.11.0-alpha.24",
-  "./visit-report.css?v=0.11.0-alpha.25",
+  "./visit-report.css?v=0.12.1-r68-report-revision",
   "./visits-ui.css?v=0.11.0-alpha.28",
   "./demo-workspace.css?v=0.11.0-alpha.29",
   "./demo-management-dashboard.css?v=0.11.0-alpha.83-carbon-nano1",
@@ -104,7 +104,8 @@ const FILES=[
   "./js/document-review-enhancements.js?v=0.11.0-alpha.23",
   "./js/visit-guide-enhancements.js?v=0.12.1-r23-visit-trials",
   "./js/newsletter-consent.js?v=0.11.0-alpha.74-newsletter-consent1",
-  "./js/visit-report-enhancements.js?v=0.12.1-r23-visit-trials",
+  "./js/visit-report-enhancements.js?v=0.12.1-r68-report-revision",
+  "./js/visit-report-core.js?v=0.12.1-r68-report-revision",
   "./js/visit-trials.js?v=0.12.1-r23-visit-trials",
   "./js/visit-trials.js",
   "./js/visits-ui-enhancements.js?v=0.12.1-r38-sx03-record",
