@@ -577,9 +577,14 @@ test('R63 demo phonebook retains distinct operator channels without external pro
   await wait("!!document.querySelector('[data-home-quick=contacts]')");
   await evaluate("document.querySelector('[data-home-quick=contacts]').click()");
   await wait("!!document.querySelector('#contactDirectorySearch')");
-  assert.equal(await evaluate("document.querySelectorAll('#contactDirectoryList .r30-contact-card').length"),2);
+  // Startup deliberately adds the built-in synthetic plant, which contributes
+  // its own contacts. Check protocol isolation for the entire directory first.
   assert.equal(await evaluate("document.querySelector('#contactDirectoryDemoNotice').hidden"),false);
   assert.equal(await evaluate("document.querySelectorAll('#contactDirectoryList a[href^=tel],#contactDirectoryList a[href^=mailto]').length"),0);
+  // Only the R63 fixture should yield exactly two contact channels/rows.
+  await evaluate("document.querySelector('#contactDirectorySearch').value='R63 Demoanlage';document.querySelector('#contactDirectorySearch').dispatchEvent(new Event('input',{bubbles:true}))");
+  assert.equal(await evaluate("document.querySelectorAll('#contactDirectoryList .r30-contact-card').length"),2);
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('#contactDirectoryList .r30-contact-main strong')].map(e=>e.textContent).sort()"),['R63 Person','R63 Zentrale']);
   assert.equal(await evaluate("document.querySelector('#contactDirectoryList').textContent.includes('r63-zentrale@example.invalid')"),true);
   await evaluate("document.querySelector('#contactDirectorySearch').value='r63-zentrale@example.invalid';document.querySelector('#contactDirectorySearch').dispatchEvent(new Event('input',{bubbles:true}))");
   assert.equal(await evaluate("document.querySelectorAll('#contactDirectoryList .r30-contact-card').length"),1);
