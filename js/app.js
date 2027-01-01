@@ -5146,7 +5146,7 @@ for(const type of ["click","auxclick"])document.addEventListener(type,event=>{
   const link=event.target.closest?.('a[href^="tel:" i],a[href^="mailto:" i]');
   if(link&&!communicationAllowed()){event.preventDefault();event.stopImmediatePropagation();}
 },true);
-$('[data-primary-view]').forEach(button=>button.onclick=()=>{
+$$('[data-primary-view]').forEach(button=>button.onclick=()=>{
   const target=button.dataset.primaryView;
   if(target==="plants")showApplication("plants");
   else if(target==="calculators")showAllCalculators();
