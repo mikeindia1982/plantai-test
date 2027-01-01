@@ -11,6 +11,12 @@ test('Academy desktop, mobile navigation, detail paths and offline reload',{skip
   const call=(method,params={})=>new Promise((resolve,reject)=>{const key=++id;pending.set(key,{resolve,reject});socket.send(JSON.stringify({id:key,method,params}));setTimeout(()=>{if(pending.delete(key))reject(new Error(method+' timeout'));},10000).unref();});
   const evaluate=async expression=>{const result=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(result.exceptionDetails)throw new Error(result.exceptionDetails.exception?.description||result.exceptionDetails.text);return result.result.value;};
   const until=async expression=>{for(let i=0;i<120;i++){if(await evaluate(expression))return;await new Promise(r=>setTimeout(r,150));}const context=await evaluate("({ready:document.readyState,view:history.state?.view,heading:document.querySelector('#applicationView h1')?.textContent,progress:document.querySelector('.academy-page progress')?.value})");throw new Error('Timed out: '+expression+'; '+JSON.stringify(context));};
+  const checkHeroContrast=async()=>{
+    const palette=await evaluate("(()=>{const hero=document.querySelector('.academy-hero');return {background:getComputedStyle(hero).backgroundColor,heading:getComputedStyle(hero.querySelector('h2')).color,paragraph:getComputedStyle(hero.querySelector('p')).color}})()");
+    const luminance=color=>{const values=color.match(/[\\d.]+/g).map(Number);assert.ok(values.length===3||(values.length===4&&values[3]===1),'Hero colors must be opaque: '+color);const [r,g,b]=values.slice(0,3).map(n=>n/255).map(n=>n<=0.04045?n/12.92:((n+0.055)/1.055)**2.4);return 0.2126*r+0.7152*g+0.0722*b;};
+    const bg=luminance(palette.background);
+    for(const text of [palette.heading,palette.paragraph]){const fg=luminance(text);assert.ok((Math.max(bg,fg)+0.05)/(Math.min(bg,fg)+0.05)>=4.5,'Insufficient Academy hero contrast: '+JSON.stringify(palette));}
+  };
   try{
     await call('Page.enable');await call('Network.enable');
     await call('Emulation.setDeviceMetricsOverride',{width:1365,height:800,deviceScaleFactor:1,mobile:false});
@@ -22,8 +28,10 @@ test('Academy desktop, mobile navigation, detail paths and offline reload',{skip
     await evaluate("document.querySelector('[data-global-view=academy]').click()");
     await until("document.querySelectorAll('.academy-card').length===6");
     assert.equal(await evaluate("document.querySelector('#breadcrumbCurrent').textContent"),'Academy');
+    await checkHeroContrast();
     await evaluate("document.querySelector('[data-academy-path=onboarding]').click()");
     assert.equal(await evaluate("document.querySelectorAll('.academy-phase .academy-task').length"),32);
+    await checkHeroContrast();
     await evaluate(`document.querySelector('[data-academy-task="4"][data-academy-action=submit]').click()`);
     await until("Boolean(document.querySelector('.academy-page progress')) && Boolean(document.querySelector('.academy-task-status[data-status=submitted]'))");
     assert.equal(await evaluate("document.querySelector('.academy-page progress').value"),0);

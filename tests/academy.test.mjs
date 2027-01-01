@@ -15,5 +15,5 @@ test('Academy is integrated into the existing global navigation and offline cach
   assert.match(html,/data-global-view="academy"/);
   assert.match(app,/if\(page==="academy"\)\{\s*mountAcademy\(appView\)/);
   assert.match(navigation,/\['academy','Academy'/);
-  for(const entry of ['academy.css?v=0.12.1-ac01','js/academy.js?v=0.12.1-ac01'])assert.ok(sw.includes(entry));
+  for(const entry of ['academy.css?v=0.12.1-ac01-contrast','js/academy.js?v=0.12.1-ac01'])assert.ok(sw.includes(entry));
 });

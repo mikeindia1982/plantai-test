@@ -1,9 +1,9 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r56-academy`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r57-academy-contrast`;
 const FILES=[
   "./",
   "./index.html",
-  "./academy.css?v=0.12.1-ac01",
+  "./academy.css?v=0.12.1-ac01-contrast",
   "./js/academy.js?v=0.12.1-ac01",
   "./js/academy-onboarding.js",
   "./styles.css?v=0.12.1-r28-field-usability",
@@ -44,7 +44,7 @@ const FILES=[
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/navigation-enhancements.js?v=0.12.1-r56-navigation",
-  "./js/app.js?v=0.12.1-r56-academy",
+  "./js/app.js?v=0.12.1-r57-academy-contrast",
   "./js/calendar-core.js?v=0.12.1-r39-ux2-calendar",
   "./js/task-list.js",
   "./js/plant-record.js?v=0.12.1-r38-sx03-record",

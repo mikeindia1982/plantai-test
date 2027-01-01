@@ -1,7 +1,7 @@
 .academy-page{display:grid;gap:22px;max-width:1180px;margin:0 auto;width:100%;min-width:0}
 .academy-page .page-header{margin:0}
 .academy-page h2{margin:0 0 12px;font-size:1.15rem}
-.academy-hero{position:relative;display:grid;grid-template-columns:1fr auto;align-items:center;gap:24px;padding:clamp(22px,4vw,36px);border-radius:18px;background:linear-gradient(125deg,#102e43,#076b8e);color:white;overflow:hidden}
+.academy-hero{position:relative;display:grid;grid-template-columns:1fr auto;align-items:center;gap:24px;padding:clamp(22px,4vw,36px);border-radius:18px;background-color:#102e43;color:white;overflow:hidden}
 .academy-hero h2{font-size:clamp(1.6rem,3vw,2.25rem);color:white;margin:6px 0 10px}
 .academy-hero p{max-width:620px;line-height:1.55;color:#e3f2f7;margin:0 0 20px}
 .academy-hero .academy-kicker{font-size:.84rem;font-weight:650;margin:0}
