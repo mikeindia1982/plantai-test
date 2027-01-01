@@ -651,3 +651,78 @@ test('R65 personal contact actions remain available while presentation actions a
   assert.equal(await evaluate(log),original);
  });
 });
+
+test('R66 manual demo call from phonebook persists once with linked task, keeps other records untouched and blocks stale scope',{skip:!endpoint,timeout:120000},async()=>{
+ await isolatedBrowser(async(evaluate,navigate,send,url)=>{
+  const dates=await evaluate(`(()=>{
+    const day=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+    const before=new Date();before.setDate(before.getDate()-1);
+    const after=new Date();after.setDate(after.getDate()+1);
+    localStorage.setItem('vta-workspace-mode-v01','demo');
+    localStorage.setItem('vta-demo-workspace-version-v01','3');
+    localStorage.setItem('abwasser-plants-v07',JSON.stringify([{id:'r66-probe',master:{name:'R66 Demoanlage',type:'municipal'},address:{state:'Brandenburg'},contacts:[{name:'R66 Ansprechpartner',phone:'00000000'}],communications:[],actions:[]},{id:'r66-other',master:{name:'R66 Andere Anlage'},importMeta:{storage:'compact'},communications:[],actions:[]}]));
+    localStorage.setItem('abwasser-active-plant-v07','r66-probe');
+    return {occurred:day(before),followUp:day(after)};
+  })()`);
+  await send('Page.navigate',{url:url.href});
+  const wait=async expression=>{for(let i=0;i<150;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,150));}throw Error('Missing UI '+expression);};
+  const ready=()=>wait("document.documentElement.dataset.plantaiReady==='true' && typeof document.querySelector('[data-global-view=contacts]')?.onclick==='function'");
+  const goContacts=async()=>{await evaluate("document.querySelector('[data-global-view=contacts]').click()");await wait("!!document.querySelector('#contactDirectorySearch') && !document.querySelector('#applicationView').classList.contains('hidden')");await evaluate("document.querySelector('#contactDirectorySearch').value='R66 Ansprechpartner';document.querySelector('#contactDirectorySearch').dispatchEvent(new Event('input',{bubbles:true}))");};
+  const fixture="JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id==='r66-probe')";
+  const other="JSON.stringify(JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id==='r66-other'))";
+  await ready();
+  const otherBefore=await evaluate(other);
+  await goContacts();
+  assert.equal(await evaluate("document.querySelectorAll('#contactDirectoryList a[href^=tel],#contactDirectoryList a[href^=mailto]').length"),0);
+  await evaluate("document.querySelector('#contactDirectoryList [data-directory-log]').click()");
+  await wait("!!document.querySelector('[data-manual-call-form]:not([hidden])')");
+  assert.deepEqual(await evaluate("(()=>{const f=document.querySelector('[data-manual-call-form]');return [f.elements.namedItem('plantId').value,f.elements.namedItem('contactName').value]})()"),['r66-probe','R66 Ansprechpartner']);
+  const primaryBefore=await evaluate("localStorage.getItem('abwasser-plants-v07')");
+  await evaluate(`(()=>{const f=document.querySelector('[data-manual-call-form]');f.elements.namedItem('direction').value='incoming';f.elements.namedItem('outcome').value='reached';f.elements.namedItem('occurredOn').value=${JSON.stringify(dates.occurred)};f.elements.namedItem('outcomeNote').value='R66 Fiktives Gespräch <Probe>';f.elements.namedItem('followUpDate').value=${JSON.stringify(dates.followUp)};
+    const original=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(k,v){if(k==='abwasser-plants-v07')throw new DOMException('Synthetic quota','QuotaExceededError');return original.call(this,k,v)};
+    try{f.requestSubmit()}finally{Storage.prototype.setItem=original;}
+  })()`);
+  await wait("document.querySelector('[data-manual-call-error]')?.textContent.includes('Speicherung fehlgeschlagen')");
+  assert.equal(await evaluate("localStorage.getItem('abwasser-plants-v07')"),primaryBefore);
+  assert.equal(await evaluate("document.querySelector('[data-manual-call-form]').elements.namedItem('outcomeNote').value"),'R66 Fiktives Gespräch <Probe>');
+  // Retry the same draft twice in one event loop: only one entry and task.
+  await evaluate("(()=>{const f=document.querySelector('[data-manual-call-form]');f.requestSubmit();f.requestSubmit()})()");
+  await wait("document.querySelector('[data-manual-call-status]')?.textContent.includes('Wiedervorlage angelegt')");
+  const saved=await evaluate(fixture);
+  assert.equal(saved.communications.length,1);
+  assert.equal(saved.actions.length,1);
+  const entry=saved.communications[0],task=saved.actions[0];
+  assert.deepEqual({source:entry.source,direction:entry.direction,outcome:entry.outcome,contactName:entry.contactName,occurredOn:entry.occurredOn,occurredTime:entry.occurredTime,outcomeNote:entry.outcomeNote,reviewPending:entry.reviewPending},{source:'manual',direction:'incoming',outcome:'reached',contactName:'R66 Ansprechpartner',occurredOn:dates.occurred,occurredTime:'',outcomeNote:'R66 Fiktives Gespräch <Probe>',reviewPending:false});
+  assert.equal(task.followUpSourceId,entry.id);
+  assert.equal(task.dueDate,dates.followUp);
+  assert.equal(task.status,'open');
+  assert.equal(task.contactName,'R66 Ansprechpartner');
+  assert.equal(await evaluate(other),otherBefore);
+  assert.ok(await evaluate("document.querySelector('[data-manual-call-history]').textContent.includes('R66 Fiktives Gespräch <Probe>')"));
+  assert.equal(await evaluate("document.querySelectorAll('#fieldActivityReview [data-activity-review]').length"),0);
+  // A stale form may not write into a newly selected workspace.
+  await evaluate("document.querySelector('[data-manual-call-open]').click()");
+  await evaluate("(()=>{const f=document.querySelector('[data-manual-call-form]');f.elements.namedItem('plantId').value='r66-probe';f.elements.namedItem('outcome').value='reached';localStorage.setItem('vta-workspace-mode-v01','production');f.requestSubmit()})()");
+  assert.match(await evaluate("document.querySelector('[data-manual-call-error]').textContent"),/Arbeitsbereich oder Anlage geändert/);
+  assert.deepEqual(await evaluate(fixture),saved);
+  await evaluate("localStorage.setItem('vta-workspace-mode-v01','demo');document.querySelector('[data-manual-call-cancel]').click()");
+  // A fresh boot must still contain the note and linked task. Do not accept
+  // the old document's readiness marker while the reload is in flight.
+  await evaluate("window.__r66BeforeReload=true");
+  await send('Page.reload',{ignoreCache:true});
+  await wait("window.__r66BeforeReload!==true && document.documentElement.dataset.plantaiReady==='true'");
+  await ready();
+  await goContacts();
+  await evaluate("document.querySelector('#contactDirectoryList [data-directory-plant=r66-probe]').click()");
+  await wait("!!document.querySelector('[data-plant-page=visits]')");
+  await evaluate("document.querySelector('[data-plant-page=visits]').click()");
+  await wait("!!document.querySelector('.plant-timeline')");
+  assert.ok(await evaluate("document.querySelector('.plant-timeline').textContent.includes('Telefon · Eingehend · Gespräch geführt')"));
+  assert.ok(await evaluate("document.querySelector('.plant-timeline').textContent.includes('R66 Fiktives Gespräch <Probe>')"));
+  assert.ok(await evaluate("document.querySelector('.plant-timeline').textContent.includes('"+dates.occurred.split('-').reverse().join('.')+"')"));
+  assert.ok(await evaluate("!!document.querySelector('#logPlantCall')"));
+  assert.equal(await evaluate(fixture+".communications.length"),1);
+  assert.equal(await evaluate(fixture+".actions.filter(a=>a.followUpSourceId==="+JSON.stringify(entry.id)+").length"),1);
+ });
+});

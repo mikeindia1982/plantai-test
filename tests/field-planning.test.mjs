@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {visitRhythm,normalizeVisitPolicy,visitPriority,normalizeCommunication,communicationLabel,contactDirectoryEntries,coordinates,airKm,routeProposal,routeMapsUrl} from '../js/field-planning-core.js';
+import {visitRhythm,normalizeVisitPolicy,visitPriority,normalizeCommunication,communicationLabel,communicationEventDate,communicationChannelLabel,prepareManualCall,contactDirectoryEntries,coordinates,airKm,routeProposal,routeMapsUrl} from '../js/field-planning-core.js';
 import {activityMetrics,pendingActivities} from '../js/field-planning-ui.js';
 const today='2026-12-30';
 const visit=(d,extra={})=>({id:d,start:d+'T10:00',end:d+'T11:00',status:'done',appointmentType:'visit',...extra});
@@ -104,4 +104,38 @@ test('R63 contact directory retains unique operator channels without changing pl
   assert.equal(rows.length,6);
   assert.equal(JSON.stringify(plants),before);
   assert.equal(rows.find(({c})=>c.name==='Person A').plant,plants[0]);
+});
+
+const manualNow=new Date(2027,0,1,14,30,0);
+const manualRaw={plantId:'A',direction:'incoming',outcome:'reached',occurredOn:'2026-12-30',occurredTime:'',contactName:' Betriebsleitung ',outcomeNote:' Rückmeldung zur Dosierung ',followUpDate:'2027-01-04'};
+const manualOptions={plantId:'A',id:'manual-entry',followUpId:'manual-task',employee:'Test',now:manualNow};
+
+test('R66 manual conversation records actual date, explicit outcome and exactly one linked follow-up without external handoff',()=>{
+  const {entry,task,error}=prepareManualCall(manualRaw,manualOptions);
+  assert.equal(error,undefined);
+  assert.deepEqual({type:entry.type,source:entry.source,direction:entry.direction,outcome:entry.outcome,reviewPending:entry.reviewPending,contactName:entry.contactName,outcomeNote:entry.outcomeNote,occurredOn:entry.occurredOn,occurredTime:entry.occurredTime,createdAt:entry.createdAt,employee:entry.employee},{type:'phone',source:'manual',direction:'incoming',outcome:'reached',reviewPending:false,contactName:'Betriebsleitung',outcomeNote:'Rückmeldung zur Dosierung',occurredOn:'2026-12-30',occurredTime:'',createdAt:manualNow.toISOString(),employee:'Test'});
+  assert.equal(communicationEventDate(entry),'2026-12-30','No invented time when it is unknown');
+  assert.equal(communicationChannelLabel(entry),'Telefon · Eingehend');
+  assert.deepEqual({id:task.id,type:task.followUpType,source:task.followUpSourceId,due:task.dueDate,contact:task.contactName,status:task.status,taskType:task.taskType},{id:'manual-task',type:'communication',source:'manual-entry',due:'2027-01-04',contact:'Betriebsleitung',status:'open',taskType:'commercial'});
+  assert.equal(pendingActivities([plant('A','52','13',{communications:[entry]})]).length,0);
+  assert.equal(prepareManualCall({...manualRaw,followUpDate:''},{...manualOptions,followUpId:null}).task,null);
+  assert.equal(communicationEventDate(normalizeCommunication({...entry,occurredTime:'09:15'})),'2026-12-30T09:15');
+});
+
+test('R66 invalid, future or wrongly attributed conversations are rejected without generating records or tasks',()=>{
+  for(const patch of [{plantId:'B'},{plantId:''},{direction:'unknown'},{outcome:''},{outcome:'sent'},{occurredOn:'2026-02-30'},{occurredOn:'2027-01-02'},{occurredOn:'2027-01-01',occurredTime:'15:00'},{occurredTime:'24:00'},{followUpDate:'2026-12-31'},{followUpDate:'2027-02-30'},{contactName:'x'.repeat(161)},{outcomeNote:'x'.repeat(2001)}]){
+    const rejected=prepareManualCall({...manualRaw,...patch},manualOptions);
+    assert.ok(rejected.error,JSON.stringify(patch));assert.equal(rejected.entry,undefined);assert.equal(rejected.task,undefined);
+  }
+  assert.ok(prepareManualCall(manualRaw,{...manualOptions,followUpId:manualOptions.id}).error);
+});
+
+test('R66 backdated manual calls count on the actual local calendar day, never on capture day or as unconfirmed',()=>{
+  const {entry}=prepareManualCall(manualRaw,manualOptions);
+  const missed=prepareManualCall({...manualRaw,outcome:'not_reached',followUpDate:''},{...manualOptions,id:'missed'}).entry;
+  const legacy=normalizeCommunication({id:'legacy',type:'phone',outcome:'reached',createdAt:'2027-01-01T10:00:00Z',employee:'Test',reviewPending:false});
+  assert.equal(communicationEventDate(legacy),legacy.createdAt);
+  const p=plant('A','52','13',{communications:[entry,missed,legacy]});
+  assert.deepEqual(activityMetrics([p],{from:'2026-12-30',to:'2026-12-30',employeeName:'Test'}),{calls:1,mails:0,unconfirmed:0,requests:0});
+  assert.deepEqual(activityMetrics([p],{from:'2027-01-01',to:'2027-01-01',employeeName:'Test'}),{calls:1,mails:0,unconfirmed:0,requests:0});
 });

@@ -17,9 +17,9 @@ import {taskEntries,filterTaskEntries} from "./task-list.js";
 import {isAppointmentClosed,appointmentInterval,appointmentConflicts,appointmentDurations,appointmentFormTime,appointmentSchedule,calendarEvent,calendarIcs,outlookComposeUrl} from "./calendar-core.js?v=0.12.1-r39-ux2-calendar";
 import {installFieldGuard,registerFieldEditor,discardFieldEdits} from "./field-edit-guard.js";
 import {normalizeContract,dayKey as fieldDayKey} from "./sales-controlling-core.js";
-import {normalizeCommunication,communicationLabel,visitPriority,contactDirectoryEntries} from "./field-planning-core.js?v=0.12.1-r63-contact-directory";
+import {normalizeCommunication,communicationLabel,communicationEventDate,communicationChannelLabel,visitPriority,contactDirectoryEntries} from "./field-planning-core.js?v=0.12.1-r66-manual-call";
 import {outboundCommunicationAllowed} from "./communication-policy.js?v=0.12.1-r65-communication";
-import {fieldSources,pendingActivities,rhythmMarkup,bindRhythm,mountActivityReview,mountRoutePlanner} from "./field-planning-ui.js";
+import {fieldSources,pendingActivities,rhythmMarkup,bindRhythm,mountManualCall,mountActivityReview,mountRoutePlanner} from "./field-planning-ui.js?v=0.12.1-r66-manual-call";
 import {renderSalesControlling,contractSection,bindContractSection} from "./sales-controlling-ui.js?v=0.12.1-r41-state-filter";
 import {normalizeVisitTrials,renderVisitTrials,readVisitTrials,updateTrialResults} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
 import {$,$$} from "./utils.js";
@@ -819,6 +819,7 @@ async function deleteProductFile(key){const db=await openProductDb();return new 
 const compactPlantSnapshots=new WeakMap();
 const r44RuntimeTest=document.documentElement.dataset.r44StorageTest==="true";
 const r44Scope=r44RuntimeTest?(new URLSearchParams(location.search).get("r44-scope")||STORAGE_TEST_SCOPE):null;
+const manualCommunicationBootScope=manualCommunicationScope();
 let plantRuntime=null,plantCommittedView=[],plantRuntimeWriteBlocked=false;
 if(r44RuntimeTest){
   for(const name of ["click","submit","change","input"])document.addEventListener(name,event=>{
@@ -968,6 +969,21 @@ function processStageLabels(values){
 }
 function normalizeTel(value=""){return String(value).replace(/[^\d+]/g,"")}
 function communicationAllowed(){return outboundCommunicationAllowed(undefined,{runtimeTest:r44RuntimeTest});}
+// Manual local notes are permitted in the isolated demo as well as personal
+// workspace, never in the organization preview or R44 storage harness.
+function manualCommunicationScope(){
+  if(r44RuntimeTest)return "";
+  try{
+    const mode=localStorage.getItem("vta-workspace-mode-v01");
+    const organization=localStorage.getItem("vta-demo-organization-active-v01");
+    if((mode!==null&&mode!=="production"&&mode!=="demo")||(organization!==null&&organization!=="0"))return "";
+    return mode||"production";
+  }catch{return "";}
+}
+function currentManualCommunicationScope(){
+  const scope=manualCommunicationScope();
+  return scope&&scope===manualCommunicationBootScope?scope:"";
+}
 function telLink(value=""){
   const tel=normalizeTel(value);
   return tel?(communicationAllowed()?`<a class="contact-link" href="tel:${tel}">${esc(value)}</a>`:esc(value)):"–";
@@ -1715,9 +1731,9 @@ function showContactDirectory(){
     const scopedIds=new Set(scopedPlants().map(p=>p.id));
     const rows=contacts.filter(({plant,c})=>scopedIds.has(plant.id)).filter(({plant,c})=>!query||[plant.master?.name,c.name,c.role,c.department,c.phone,c.mobile,c.email].some(v=>String(v||"").toLocaleLowerCase("de").includes(query))||(digits.length>=3&&/^[+\d\s()/.-]+$/.test(query)&&[c.phone,c.mobile].some(n=>String(n||"").replace(/\D/g,"").includes(digits))));
     count.textContent=rows.length+" Kontakt"+(rows.length===1?"":"e");
-    const demo=!communicationAllowed();
+    const demo=!communicationAllowed(),manualScope=currentManualCommunicationScope();
     $("#contactDirectoryDemoNotice").hidden=!demo;
-    list.innerHTML=rows.length?rows.map(({plant,c,index:i})=>{const phone=normalizeTel(c.mobile||c.phone||""),landline=normalizeTel(c.phone||"");return `<article class="r30-contact-card"><div class="r30-contact-main"><strong>${esc(c.name||"Ansprechpartner")}</strong><span>${esc([c.role,c.department].filter(Boolean).join(" · "))}</span><button type="button" class="r30-contact-plant" data-directory-plant="${esc(plant.id)}">${esc(plant.master?.name||"Anlage")} ›</button></div><div class="r30-contact-actions">${demo?`<span>${esc([c.mobile,c.phone,c.email].filter(Boolean).join(" · ")||"Keine Kontaktdaten")}</span>`:`${phone?`<a href="tel:${esc(phone)}" data-directory-call="${i}" aria-label="Anrufen: ${esc(c.name||"Ansprechpartner")}">${homeActionIcon("phone")} ${c.mobile?"Mobil":"Anrufen"}<small>${esc(c.mobile||c.phone)}</small></a>`:""}${landline&&landline!==phone?`<a href="tel:${esc(landline)}" data-directory-call="${i}">Festnetz<small>${esc(c.phone)}</small></a>`:""}${c.email&&/^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(c.email)?`<a href="mailto:${esc(c.email)}" data-directory-mail="${i}">${homeActionIcon("mail")} E-Mail</a>`:""}`}</div></article>`;}).join(""):'<div class="empty-panel compact"><p>Keine passenden Kontakte. Ansprechpartner werden in der jeweiligen Anlagenakte gepflegt.</p></div>';
+    list.innerHTML=rows.length?rows.map(({plant,c,index:i})=>{const phone=normalizeTel(c.mobile||c.phone||""),landline=normalizeTel(c.phone||"");return `<article class="r30-contact-card"><div class="r30-contact-main"><strong>${esc(c.name||"Ansprechpartner")}</strong><span>${esc([c.role,c.department].filter(Boolean).join(" · "))}</span><button type="button" class="r30-contact-plant" data-directory-plant="${esc(plant.id)}">${esc(plant.master?.name||"Anlage")} ›</button></div><div class="r30-contact-actions">${demo?`<span>${esc([c.mobile,c.phone,c.email].filter(Boolean).join(" · ")||"Keine Kontaktdaten")}</span>`:`${phone?`<a href="tel:${esc(phone)}" data-directory-call="${i}" aria-label="Anrufen: ${esc(c.name||"Ansprechpartner")}">${homeActionIcon("phone")} ${c.mobile?"Mobil":"Anrufen"}<small>${esc(c.mobile||c.phone)}</small></a>`:""}${landline&&landline!==phone?`<a href="tel:${esc(landline)}" data-directory-call="${i}">Festnetz<small>${esc(c.phone)}</small></a>`:""}${c.email&&/^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(c.email)?`<a href="mailto:${esc(c.email)}" data-directory-mail="${i}">${homeActionIcon("mail")} E-Mail</a>`:""}`}${manualScope?`<button type="button" class="button secondary r66-contact-log" data-directory-log="${i}" aria-label="Gespräch erfassen: ${esc(c.name||plant.master?.name||"Anlage")}">Gespräch erfassen</button>`:""}</div></article>`;}).join(""):'<div class="empty-panel compact"><p>Keine passenden Kontakte. Ansprechpartner werden in der jeweiligen Anlagenakte gepflegt.</p></div>';
     list.querySelectorAll('[data-directory-call],[data-directory-mail]').forEach(link=>link.addEventListener("click",e=>{
       e.preventDefault();
       if(!communicationAllowed())return;
@@ -1726,6 +1742,11 @@ function showContactDirectory(){
       if(addCommunicationEntry(row.plant,{type:phone?"phone":"mail",title:phone?"Anruf gestartet":"E-Mail geöffnet",recipient:decodeContact(recipient),note:row.c.name||""}))window.location.href=link.href;
     }));
     list.querySelectorAll('[data-directory-plant]').forEach(b=>b.onclick=()=>{try{localStorage.setItem(STORAGE_ACTIVE_PLANT,b.dataset.directoryPlant);activePlantId=b.dataset.directoryPlant;renderPlantSelector();showPlantDashboard("overview");}catch{alert("Anlage konnte nicht geöffnet werden.");}});
+    list.querySelectorAll('[data-directory-log]').forEach(button=>button.onclick=()=>{
+      if(!manualScope||currentManualCommunicationScope()!==manualScope)return alert("Arbeitsbereich geändert. Bitte Seite neu öffnen.");
+      const row=contacts[Number(button.dataset.directoryLog)];
+      if(row&&scopedIds.has(row.plant.id))showGlobalPage("activity",{manualCall:{plantId:row.plant.id,contactName:row.c.name||""}});
+    });
   };
   $("#contactActivity").onclick=()=>showGlobalPage("activity");search.oninput=render;bindRegionFilter(render);render();
 }
@@ -1802,7 +1823,7 @@ async function showDocumentDetail(id){
 }
 async function showDocumentReview(id){const d=documentById(id);if(!d)return showDocuments();state.view="document-review";setView("document-review");setBreadcrumb(`Dokumente › Prüfen`);const inferred=d.extracted||{};appView.innerHTML=`<form id="documentReviewForm" class="record-form"><section class="page-header"><div><p class="eyebrow">Manueller Prüfmodus</p><h1>${esc(d.fileName)}</h1><p class="subtitle">Original bleibt unverändert offline gespeichert.</p></div><span class="status-chip amber">${docStatusLabel(d.status)}</span></section><div class="document-review-layout"><section class="offline-pdf-panel"><div id="reviewPdfViewer" class="document-pdf-viewer"></div></section><section class="review-fields"><div class="form-section"><h2>Dokument klassifizieren</h2><div class="form-grid"><label class="field-label">Dokumenttyp<select name="type">${DOCUMENT_TYPES.map(([v,l])=>`<option value="${v}" ${d.type===v?'selected':''}>${l}</option>`).join("")}</select></label><label class="field-label">Status<select name="status">${DOCUMENT_STATUSES.map(([v,l])=>`<option value="${v}" ${d.status===v?'selected':''}>${l}</option>`).join("")}</select></label>${field("documentNumber","Dokumentnummer",d.documentNumber)}${field("documentDate","Dokumentdatum",d.documentDate,"date")}${field("version","Version / Stand",d.version)}${field("language","Sprache",d.language)}${field("sender","Absender",d.sender)}${field("recipient","Empfänger",d.recipient)}${field("customer","Kunde",d.customer)}<label class="field-label">Anlage<select name="plantId"><option value="">Keine Zuordnung</option>${plants.map(p=>`<option value="${p.id}" ${d.plantId===p.id?'selected':''}>${esc(p.master.name||'Unbenannte Anlage')}</option>`).join("")}</select></label>${field("project","Projekt / Auftrag",d.project)}<label class="field-label span-2">Schlagwörter<input name="tags" value="${esc(d.tags.join(', '))}" placeholder="kommagetrennt"></label><label class="field-label span-2">Notizen<textarea name="notes">${esc(d.notes)}</textarea></label></div></div><div class="form-section"><h2>Produktbezug</h2><p class="muted-small">Produktdokumente können ein neues Produkt erzeugen oder bestehende Produkte ergänzen. Kaufmännische Dokumente werden nur verknüpft.</p><label class="field-label">Bestehende Produkte<select name="productIds" multiple size="5">${products.map(p=>`<option value="${p.id}" ${d.productIds.includes(p.id)?'selected':''}>${esc(p.name)}</option>`).join("")}</select></label><label class="field-label">Neues Produkt aus Dokument erzeugen<input name="newProductName" value="${esc(inferred.name||'')}" placeholder="leer lassen, wenn keines erzeugt werden soll"></label><div class="form-grid">${field("newMaterialNumber","Materialnummer",inferred.materialNumber||"")}${field("newProductCategory","Produktgruppe",inferred.category||"")}</div></div></section></div><div class="sticky-form-actions"><button class="button secondary" type="button" id="cancelDocumentReview">Abbrechen</button><button class="button primary" type="submit">Dokument speichern</button></div></form>`;try{const blob=await documentRepository.getFile(d.id);if(!blob)throw new Error("Die Metadaten sind vorhanden, aber die Offline-Datei fehlt.");await mountPdfViewer($("#reviewPdfViewer"),blob,{fileName:d.fileName})}catch(error){console.error(error);$("#reviewPdfViewer").innerHTML=`<div class="empty-panel"><h2>PDF konnte nicht geladen werden</h2><p>${esc(error?.message||String(error))}</p></div>`}$("#cancelDocumentReview").onclick=()=>showDocumentDetail(d.id);$("#documentReviewForm").onsubmit=e=>{e.preventDefault();const fd=new FormData(e.currentTarget);d.type=String(fd.get("type"));d.status=String(fd.get("status"));for(const k of ["documentNumber","documentDate","version","language","sender","recipient","customer","plantId","project","notes"])d[k]=String(fd.get(k)||"").trim();d.tags=String(fd.get("tags")||"").split(",").map(x=>x.trim()).filter(Boolean);d.productIds=fd.getAll("productIds").map(String);const newName=String(fd.get("newProductName")||"").trim();if(newName){let p=products.find(x=>x.name.toLowerCase()===newName.toLowerCase());if(!p){p=normalizeProduct();p.name=newName;p.materialNumber=String(fd.get("newMaterialNumber")||"").trim();p.category=String(fd.get("newProductCategory")||"").trim()||"Sonstiges";products.push(p)}if(!d.productIds.includes(p.id))d.productIds.push(p.id);if(!p.documents.some(x=>x.id===d.id))p.documents.push({id:d.id,fileName:d.fileName,type:d.type,documentDate:d.documentDate,size:d.size,mimeType:d.mimeType,importedAt:d.importedAt,source:"Dokumentenzentrale",reviewStatus:d.status==='approved'?'confirmed':'review',textExtracted:d.textExtracted});p.updatedAt=new Date().toISOString();saveProducts()}for(const pid of d.productIds){const p=productById(pid);if(p&&!p.documents.some(x=>x.id===d.id)){p.documents.push({id:d.id,fileName:d.fileName,type:d.type,documentDate:d.documentDate,size:d.size,mimeType:d.mimeType,importedAt:d.importedAt,source:"Dokumentenzentrale",reviewStatus:d.status==='approved'?'confirmed':'review',textExtracted:d.textExtracted});p.updatedAt=new Date().toISOString()}}d.reviewedAt=new Date().toISOString();d.reviewer=employeeProfile?.name||"lokaler Benutzer";d.updatedAt=new Date().toISOString();saveProducts();saveDocuments();showDocumentDetail(d.id)}}
 
-function showGlobalPage(page){
+function showGlobalPage(page,options={}){
   const valid=new Set(["today","appointments","tasks-global","documents","products","tenders","projects","reports","backup","settings","system","contacts","activity","tour","academy"]);
   page=valid.has(page)?page:"today";try{localStorage.setItem(STORAGE_GLOBAL_PAGE,page);}catch(error){console.warn("Navigation konnte nicht dauerhaft gespeichert werden",error);}
   if(page==="today")return showHome();
@@ -1812,9 +1833,23 @@ function showGlobalPage(page){
   if(page==="academy"){
     mountAcademy(appView);
   }else if(page==="activity"){
-    appView.innerHTML=`${globalPageHeader("Arbeitsplatz","Kommunikation","Gesprächs- und Versandbestätigung")}${regionSelector()}<div id="fieldActivityReview"></div>`;
+    appView.innerHTML=`${globalPageHeader("Arbeitsplatz","Kommunikation","Gespräche dokumentieren und offene Aktivitäten bestätigen.")}${regionSelector()}<div id="fieldManualCall"></div><div id="fieldActivityReview"></div>`;
+    const filtered=scopedPlants(),manualScope=currentManualCommunicationScope();
+    // An explicitly opened plant record may be outside the current region.
+    // The filter is a discovery aid, not an authorization boundary.
+    const requestedId=options?.manualCall?.plantId||options?.manualCallSaved?.plantId;
+    const requested=plants.find(p=>p.id===requestedId);
+    const manualPlants=manualScope?(requested&&!filtered.includes(requested)?[...filtered,requested]:filtered):[];
     bindRegionFilter(()=>showGlobalPage("activity"));
-    mountActivityReview($("#fieldActivityReview"),{plants:scopedPlants(),save:async ()=>await persistPlants(),makeId,onChange:()=>showGlobalPage("activity")});
+    const region=$("#plantStateFilter"),changeRegion=region.onchange;
+    region.onchange=()=>{if(!discardFieldEdits(appView)){region.value=selectedRegion;return;}changeRegion();};
+    mountManualCall($("#fieldManualCall"),{
+      plants:manualPlants,save:()=>persistPlants({refreshSelector:false,quiet:true}),makeId,employee:employeeDisplayName(),prefill:options?.manualCall,
+      canSave:p=>Boolean(manualScope&&currentManualCommunicationScope()===manualScope&&plants.includes(p)),
+      successMessage:options?.manualCallSaved?(options.manualCallSaved.followUp?"Gespräch gespeichert. Wiedervorlage angelegt.":"Gespräch gespeichert."):"",
+      onSaved:(result,plant)=>{refreshActivityBadge();showGlobalPage("activity",{manualCallSaved:{plantId:plant.id,followUp:Boolean(result.task)}});}
+    });
+    mountActivityReview($("#fieldActivityReview"),{plants:filtered,save:async ()=>await persistPlants(),makeId,onChange:()=>showGlobalPage("activity")});
   }else if(page==="tour"){
     appView.innerHTML=`${globalPageHeader("Arbeitsplatz","Tourenplanung","Besuchsvorschläge für deinen Außendienst")}${regionSelector()}<p class="form-note">Bundesland gilt für neue Vorschläge. Bestehende Termine werden bundesweit berücksichtigt.</p><div id="fieldRoutePlanner"></div>`;
     const refreshScope=mountRoutePlanner($("#fieldRoutePlanner"),{plants,candidatePlantIds:()=>scopedPlants().map(p=>p.id),save:async ()=>await persistPlants(),makeVisit:normalizeVisit,refresh:()=>showGlobalPage("appointments")});
@@ -4303,11 +4338,11 @@ function renderPlantTimeline(plant){
   const entries=[];
   (plant.visits||[]).forEach(v=>entries.push({date:v.completedAt||v.start||v.startedAt,type:"visit",title:v.title||"Besuch",text:v.summary||v.purpose||`${v.findings?.length||0} Auffälligkeiten · ${v.photos?.length||0} Fotos`}));
   (plant.actions||[]).filter(a=>a.status==="done").forEach(a=>entries.push({date:a.completedAt||a.createdAt,type:"action",title:"Aufgabe erledigt",text:a.title}));
-  (plant.communications||[]).forEach(c=>entries.push({date:c.createdAt,type:c.type==="phone"?"phone":"mail",title:`${c.type==="phone"?"Telefon":"E-Mail"} · ${communicationLabel(c)}`,text:[c.recipient,c.subject,c.note,c.outcomeNote,c.followUpDate?`Wiedervorlage ${formatShortDate(c.followUpDate)}`:"",c.employee].filter(Boolean).join(" · ")}));
+  (plant.communications||[]).forEach(c=>entries.push({date:communicationEventDate(c),manual:c.source==="manual",type:c.type==="phone"?"phone":"mail",title:`${communicationChannelLabel(c)} · ${communicationLabel(c)}`,text:[c.recipient,c.subject,c.note,c.outcomeNote,c.followUpDate?`Wiedervorlage ${formatShortDate(c.followUpDate)}`:"",c.employee].filter(Boolean).join(" · ")}));
   (plant.productRequests||[]).forEach(r=>{if(r.requestedAt)entries.push({date:r.requestedAt,type:"mail",title:r.type==="order"?"Bestellanforderung bestätigt":"Angebotsanfrage bestätigt",text:[...(r.positions||[]).map(p=>p.productName),r.employee].filter(Boolean).join(" · ")});});
   for(const o of fieldSources().openOffers.filter(o=>o?.plantId===plant.id)){if(o.kind!=="direct-order"&&o.offerNumber&&fieldDayKey(o.offerDate))entries.push({date:o.offerDate,type:"action",title:"Kundenangebot "+o.offerNumber,text:o.productName||""});const c=o.confirmedOrder;if(c?.date)entries.push({date:c.date,type:"action",title:"Bestellung bestätigt",text:[c.productName,Number.isFinite(c.kg)?fmt(c.kg)+" kg":"",c.reference].filter(Boolean).join(" · ")});if(c?.cancelledDate)entries.push({date:c.cancelledDate,type:"action",title:"Bestellung storniert",text:c.reference||""});}
   entries.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
-  return `<section class="dashboard-section"><div class="section-heading"><div><p class="eyebrow">Entwicklung der Anlage</p><h2>Zeitleiste</h2></div></div><div class="plant-timeline">${entries.length?entries.map(e=>`<article><div class="timeline-dot ${e.type}"></div><div><time>${formatDateTime(e.date)}</time><strong>${esc(e.title)}</strong><p>${esc(e.text)}</p></div></article>`).join(''):`<div class="empty-panel compact"><p>Noch keine Ereignisse vorhanden.</p></div>`}</div></section>`;
+  return `<section class="dashboard-section"><div class="section-heading"><div><p class="eyebrow">Entwicklung der Anlage</p><h2>Zeitleiste</h2></div>${currentManualCommunicationScope()?'<button type="button" class="button secondary" id="logPlantCall">Gespräch erfassen</button>':""}</div><div class="plant-timeline">${entries.length?entries.map(e=>`<article><div class="timeline-dot ${e.type}"></div><div><time>${e.manual&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)?e.date.split("-").reverse().join("."):formatDateTime(e.date)}</time><strong>${esc(e.title)}</strong><p>${esc(e.text)}</p></div></article>`).join(''):`<div class="empty-panel compact"><p>Noch keine Ereignisse vorhanden.</p></div>`}</div></section>`;
 }
 
 
@@ -5070,6 +5105,10 @@ function showPlantDashboard(page){
   $$('[data-delete-visit]').forEach(b=>b.onclick=async ()=>{const v=(plant.visits||[]).find(x=>x.id===b.dataset.deleteVisit);if(v&&confirm(`Termin „${v.title||"Besuch"}“ wirklich löschen?`)&&await commitPlantOperationAsync(plant,{kind:"visit.delete",id:v.id},persistPlants))showPlantDashboard("visits");});
   if(page==="overview"){bindCommercialMailActions(plant);bindRhythm(appView,plant,{save:async ()=>await persistPlants(),onChange:()=>showPlantDashboard("overview"),openTour:()=>showGlobalPage("tour")});}
   if(page==="sales"){bindSalesFunnelActions(plant);bindProductRequestActions(plant);} 
+  $("#logPlantCall")?.addEventListener("click",()=>{
+    if(!currentManualCommunicationScope())return alert("Arbeitsbereich geändert. Bitte Seite neu öffnen.");
+    showGlobalPage("activity",{manualCall:{plantId:plant.id}});
+  });
   bindCommunicationLinks(plant);
   bindDashboardActions();
 }

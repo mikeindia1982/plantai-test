@@ -1303,3 +1303,15 @@ input:is([type="date"],[type="time"],[type="datetime-local"])::-webkit-date-and-
 .r62-master-content :is(input,select){width:100%;min-height:44px;font-size:16px;box-sizing:border-box}
 .r62-master-content .plant-import-pagination{flex-wrap:wrap}
 .r62-master-content .plant-import-pagination button{min-height:44px}
+
+/* R66: fast local conversation entry, using the existing workspace styling. */
+.r66-contact-log{min-height:44px;max-width:100%;white-space:normal}
+.r66-manual-call [data-manual-call-form][hidden],.r66-manual-call [data-manual-call-open][hidden]{display:none!important}
+.r66-manual-call form:not([hidden]){margin-top:12px;padding:12px;background:var(--surface-soft);border-radius:10px}
+.r66-manual-call [role="status"]:empty{display:none}
+.r66-manual-recent{margin-top:14px;min-width:0}
+.r66-manual-recent h3{margin:0 0 8px;font-size:.95rem}
+.r66-manual-recent article{border-top:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}
+.r66-manual-recent article small{display:block;color:var(--muted);font-size:.82rem}
+.r66-manual-recent article p{margin:5px 0 0;font-size:.9rem}
+@media(max-width:700px){.r66-contact-log{flex:1 1 100%}.r66-manual-call form:not([hidden]){padding:9px}}
