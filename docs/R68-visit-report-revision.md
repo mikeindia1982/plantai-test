@@ -8,3 +8,7 @@ Basis: R67, Workflow #91, Versuch 2, 330/330 Tests und isoliertes Testdeployment
 - Bei Abschluss wird geprüft, ob der betreffende Besuch weiterhin geöffnet ist und die lokale Besuchszwischenspeicherung nicht gerade fehlschlägt. Bericht und Besuch bleiben bereits bestehende separate Speicherpfade; keine neue Transaktions- oder Mehrgerätegarantie.
 - Tests: drei Unit-Tests für Revision/Speicher/Scope und ein synthetischer Browsertest inklusive Abschluss, Reload und Fremdanlage. Benutzer startet Tests/Deployment. Keine Migration und keine PDF-Erweiterung.
 
+
+## Korrektur nach Workflow #92
+
+331/334 bestanden; alle vier R68-Fälle bestanden. App-Einstiegsrevision und Precache-Revision waren nicht synchron, zwei bestehende Versionsprüfungen schlugen deshalb fehl. Der Academy-Browsertest griff nach dem Offline-Reload zu früh auf Navigation zu. App-Einstieg und Cache auf dieselbe neue R68-Fix-Revision gesetzt; Academy-Test wartet auf passenden Precache, neuen Dokument-Boot, initialisierte Navigation und prüft tatsächliche Rückkehr zum Startbildschirm. Keine Abschwächung oder Skip von Tests. Neuer Workflow durch Benutzer auszulösen.
