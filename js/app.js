@@ -5205,7 +5205,12 @@ async function bootstrap(){
     await loadDocumentsFromDatabase();
     if(migration.migrated) console.info(`Migration: ${migration.migrated} Dokumente, ${migration.files||0} PDFs`);
   }catch(error){console.error("Datenbankstart fehlgeschlagen",error);alert("Die lokale Datenbank konnte nicht initialisiert werden: "+(error?.message||error));}
-  renderPlantSelector();renderCategoryMenu();updateProfileButton();showGlobalPage(localStorage.getItem(STORAGE_GLOBAL_PAGE)||"today");
+  renderPlantSelector();renderCategoryMenu();updateProfileButton();
+  // Die persönliche Anlagenliste kann schon während der asynchronen
+  // Dokumentmigration geöffnet worden sein. Der Start darf sie nicht
+  // durch den gespeicherten globalen Bereich verdecken.
+  if(state.view!=="plants")showGlobalPage(localStorage.getItem(STORAGE_GLOBAL_PAGE)||"today");
+  document.documentElement.dataset.plantaiReady="true";
   if(plantStorageReadError)alert(plantStorageReadError.message);
   notifyActiveSalesRemindersOnStartup();
   refreshGlobalNavigationBadges();

@@ -442,14 +442,20 @@ test('direct master stores 10000 spreadsheet rows under localStorage quota, pers
   assert.equal(await evaluate("(async()=>{const {readLocalMaster}=await import('../../js/central-plant-master.js');return (await readLocalMaster()).rows.length})()"),10000);
   await send('Page.navigate',{url:url.href});
   const wait=async expression=>{for(let i=0;i<120;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,150));}throw Error('Missing UI '+expression);};
-  await wait("!!document.querySelector('[data-primary-view=plants]') && !!document.querySelector('#activePlantSelect option')");
+  // The built-in demo plant may populate the selector before async bootstrap
+  // completes. Wait for the final startup navigation, not just for an option.
+  await wait("document.documentElement.dataset.plantaiReady==='true' && typeof document.querySelector('[data-primary-view=plants]')?.onclick==='function' && typeof globalThis.AbwasserCommercialIntelligence?.applyPlantFilter==='function' && !!document.querySelector('#activePlantSelect option[value=original]')");
   await evaluate("document.querySelector('[data-primary-view=plants]').click()");
-  await wait("document.querySelector('#centralMasterOverview [data-master-count]')?.textContent.includes('10000 von 10000')");
+  await wait("history.state?.view==='plants' && !document.querySelector('#applicationView')?.classList.contains('hidden') && document.querySelector('#centralMasterOverview [data-master-count]')?.textContent.includes('10000 von 10000')");
   assert.equal(await evaluate("document.querySelectorAll('#centralMasterOverview [data-master-rows] article').length"),50);
   assert.equal(await evaluate("document.querySelector('.r62-master-disclosure').open"),false);
   assert.equal(await evaluate("document.querySelector('[data-master-search]').getClientRects().length"),0);
   assert.match(await evaluate("document.querySelector('.r62-master-disclosure summary').textContent"),/10[. ]000 Anlagen/);
-  assert.ok(await evaluate("document.querySelector('[data-plant-row]').getClientRects().length>0"));
+  const originalRow=await evaluate(`(()=>{
+    const row=document.querySelector('[data-open-plant="original"]')?.closest('[data-plant-row]');
+    return {present:!!row,visible:!!row?.getClientRects().length,hidden:row?.hidden??null,view:history.state?.view,applicationHidden:document.querySelector('#applicationView')?.classList.contains('hidden')};
+  })()`);
+  assert.ok(originalRow.visible&&!originalRow.hidden&&!originalRow.applicationHidden,`Original plant row must remain visible with the catalog collapsed: ${JSON.stringify(originalRow)}`);
   await evaluate("document.querySelector('.r62-master-disclosure summary').click()");
   assert.equal(await evaluate("document.querySelector('.r62-master-disclosure').open"),true);
   assert.ok(await evaluate("document.querySelector('[data-master-search]').getClientRects().length>0"));
