@@ -203,7 +203,7 @@
   }
 
   function adminTabs(active){
-    const tabs=[['dashboard','Dashboard'],['employees','Mitarbeiter'],['roles','Rollen & Rechte'],['assignments','Anlagenzuordnung'],['activity','Aktivitäten']];
+    const tabs=[['dashboard','Dashboard'],['employees','Mitarbeiter'],['roles','Rollen & Rechte'],['assignments','Anlagenzuordnung'],['activity','Aktivitäten'],['connect','Connect']];
     return `<nav class="demo-org-tabs" aria-label="Administration">${tabs.map(([id,label])=>`<button type="button" class="${active===id?'active':''}" data-demo-org-tab="${id}">${esc(label)}</button>`).join('')}</nav>`;
   }
   function metricCard(label,value,note=''){return `<article class="demo-org-metric"><span>${esc(label)}</span><strong>${esc(value)}</strong>${note?`<small>${esc(note)}</small>`:''}</article>`}
@@ -314,7 +314,8 @@
 
   function pageHeader(user,state,tab){
     const role=roleFor(user,state);
-    return `<section class="page-header demo-org-page-header"><div><p class="eyebrow">Demo-Organisation</p><h1>${role.id==='admin'?'Administration':role.id==='teamlead'?'Team-Dashboard':'Mitarbeiter-Dashboard'}</h1><p class="subtitle">${esc(fullName(user))} · ${esc(role.label)} · ${esc(user.region)}</p></div><div class="demo-org-header-actions"><button type="button" class="button secondary" data-demo-user-switch>Benutzer wechseln</button><button type="button" class="button secondary" data-demo-back-app>Zur App</button></div></section>${role.id==='admin'?adminTabs(tab):''}`;
+    const w=workspaceById(workspaceId);
+    return `<section class="page-header demo-org-page-header"><div><p class="eyebrow">Demo-Organisation</p><h1>${w?esc(w.label):role.id==='admin'?'Administration':role.id==='teamlead'?'Team-Dashboard':'Mitarbeiter-Dashboard'}</h1><p class="subtitle">${esc(fullName(user))} · ${esc(role.label)} · ${esc(user.region)}${w?' · Demo-Vorschau':''}</p></div><div class="demo-org-header-actions"><button type="button" class="button secondary" data-demo-user-switch>Arbeitsbereich wechseln</button><button type="button" class="button secondary" data-demo-back-app>Zur App</button></div></section>${w?'<nav class="demo-org-tabs"><button type="button" data-workspace-exit>Zum bisherigen Cockpit</button></nav>':role.id==='admin'?adminTabs(tab):'<nav class="demo-org-tabs"><button type="button" data-demo-org-tab="dashboard">Dashboard</button><button type="button" data-demo-org-tab="connect">Connect</button></nav>'}`;
   }
 
   function renderOrgView(tab='dashboard'){
@@ -322,10 +323,12 @@
     const state=orgState();
     const user=activeUser(state);
     const role=roleFor(user,state);
-    if(role.id!=='admin')tab='dashboard';
+    if(workspaceId)tab='connect';
+    if(role.id!=='admin'&&tab!=='connect')tab='dashboard';
     const view=ensureOrgView();
     let body='';
-    if(role.id==='admin'){
+    if(tab==='connect')body=renderConnect(user);
+    else if(role.id==='admin'){
       if(tab==='employees')body=renderEmployees(state);
       else if(tab==='roles')body=renderRoles(state);
       else if(tab==='assignments')body=renderAssignments(state);
@@ -334,7 +337,7 @@
     }else body=renderUserDashboard(user,state);
     view.innerHTML=`${pageHeader(user,state,tab)}<div class="demo-org-content">${body}</div>`;
     activateOrgView();
-    setOrgBreadcrumb(role.id==='admin'?`Administration › ${tab==='dashboard'?'Dashboard':tab==='employees'?'Mitarbeiter':tab==='roles'?'Rollen & Rechte':tab==='assignments'?'Anlagenzuordnung':'Aktivitäten'}`:'Demo-Cockpit');
+    setOrgBreadcrumb(tab==='connect'?'PlantAI Connect':role.id==='admin'?`Administration › ${tab==='dashboard'?'Dashboard':tab==='employees'?'Mitarbeiter':tab==='roles'?'Rollen & Rechte':tab==='assignments'?'Anlagenzuordnung':'Aktivitäten'}`:'Demo-Cockpit');
     bindOrgView(view);
   }
 
@@ -400,10 +403,111 @@
     if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
   }
 
+  // Workspace views are a pitch-only perspective, not additional identity or authorization.
+  const WORKSPACES=[
+    ['executive','Geschäftsführung','Führung','Unternehmensweites Cockpit'],
+    ['saleslead','Vertriebsleitung','Führung','Vertriebsprozesse und Regionen'],
+    ['regional','Regionalleitung','Führung','Regionale Vertriebsprozesse'],
+    ['sales','Außendienst','Abteilung','Kunden- und Anlagenanfragen'],
+    ['cs','Customer Service','Abteilung','Angebote, Bestellungen, Reklamationen'],
+    ['controlling','Controlling','Abteilung','Kalkulationsanfragen'],
+    ['accounting','Buchhaltung','Abteilung','Belege und Rechnungsanfragen'],
+    ['hr','HR','Abteilung','Personal und Qualifikationen'],
+    ['fleet','Fuhrpark','Abteilung','Fahrzeuge und Wartung'],
+    ['engineering','Anlagenbau (Tochterfirma)','Abteilung','Technische Projektanfragen'],
+    ['production','Produktion','Abteilung','Produktverfügbarkeit'],
+    ['logistics','Logistik','Abteilung','Lieferstatus und Transport'],
+    ['dispatch','Disposition','Abteilung','Liefertermine und Tankzugplanung'],
+    ['labs','Labore','Abteilung','Probenaufträge und Berichte'],
+    ['service','Technischer Service','Abteilung','Serviceanfragen'],
+    ['it','IT & Administration','Abteilung','System- und Zugriffsanfragen']
+  ].map(([id,label,group,description])=>({id,label,group,description}));
+  const REGIONS=['Region Süd','Region West','Region Nord','Deutschland','Österreich','Schweiz','Frankreich','Tschechien','Polen'];
+  const CONNECT_SEED=[
+    ['ANG-0042','Angebot über 25 t Fällmittel','cs','lukas','Deutschland','Region Süd','open',-5],
+    ['KAL-0043','Kundenspezifische Preiskalkulation','controlling','lukas','Deutschland','Region Süd','working',3],
+    ['LAB-0044','Phosphor-Fällversuch','labs','anna','Deutschland','Region West','working',60],
+    ['DIS-0045','Liefertermin Tankzug','dispatch','lukas','Deutschland','Region Süd','waiting',2],
+    ['LOG-0046','Liefernachweis anfordern','logistics','anna','Deutschland','Region West','waiting',48],
+    ['PRO-0047','Verfügbarkeit Spezialprodukt','production','marie','Deutschland','Deutschland','working',32],
+    ['BUC-0048','Hotelbeleg prüfen','accounting','lukas','Deutschland','Region Süd','done',-24],
+    ['HR-0049','Onboarding abstimmen','hr','at-02','Österreich','Österreich','working',72],
+    ['FLO-0050','Wartung Firmenwagen abstimmen','fleet','at-02','Österreich','Österreich','open',-2],
+    ['ANL-0051','Projektanfrage Dosieranlage','engineering','fr-02','Frankreich','Frankreich','open',96],
+    ['SER-0052','Technischen Einsatz koordinieren','service','anna','Deutschland','Region West','open',18],
+    ['IT-0053','Anfrage Arbeitsbereich','it','ch-02','Schweiz','Schweiz','done',-8],
+    ['ANG-0054','Angebotsrückfrage','cs','pl-02','Polen','Polen','open',15],
+    ['LAB-0055','Laborbericht anfordern','labs','cz-02','Tschechien','Tschechien','waiting',36]
+  ].map(([id,title,department,requester,country,region,status,hours])=>({id,title,department,requester,country,region,status,hours}));
+  const TICKET_STATUS={open:'Offen',working:'In Bearbeitung',waiting:'Wartet',done:'Erledigt'};
+  const SIGNALS={red:'Überfällig',yellow:'Frist nähert sich',green:'Im Zeitplan',blue:'Wartet auf Rückmeldung',gray:'Erledigt'};
+  const demoEpoch=Date.now();
+  let workspaceId='',workspaceCountry='',workspaceRegion='',connectSignal='';
+  function signalFor(ticket,now=Date.now()){
+    if(ticket.status==='done')return 'gray';
+    const remaining=demoEpoch+ticket.hours*3600000-now;
+    if(remaining<=0)return 'red';
+    if(remaining<=24*3600000)return 'yellow';
+    if(ticket.status==='waiting')return 'blue';
+    return 'green';
+  }
+  function workspaceById(id){return WORKSPACES.find(w=>w.id===id)}
+  function workspaceTickets(id,country='',region='',user=null){
+    if(id&&!workspaceById(id))return [];
+    return CONNECT_SEED.filter(t=>(!country||t.country===country)&&(!region||t.region===region)&&(
+      !id?(user&&t.requester===user.id):
+      id==='executive'?true:
+      id==='sales'?t.requester===(user&&['sales','teamlead','service'].includes(user.roleId)?user.id:'lukas'):
+      ['saleslead','regional'].includes(id)?['cs','controlling','labs','dispatch','logistics','production','engineering','service'].includes(t.department):t.department===id));
+  }
+  function renderConnect(user){
+    const w=workspaceById(workspaceId);
+    const all=workspaceTickets(workspaceId,workspaceCountry,workspaceRegion,user);
+    const now=Date.now();
+    const counts=Object.fromEntries(Object.keys(SIGNALS).map(key=>[key,all.filter(ticket=>signalFor(ticket,now)===key).length]));
+    const visible=all.filter(t=>!connectSignal||signalFor(t,now)===connectSignal);
+    const countryOptions=INTERNATIONAL_TEAM_CONFIG.map(c=>c.country);
+    const regionOptions=REGIONS.filter(r=>!workspaceCountry||CONNECT_SEED.some(t=>t.country===workspaceCountry&&t.region===r));
+    const option=(v,label,selected)=>'<option value="'+esc(v)+'" '+(v===selected?'selected':'')+'>'+esc(label)+'</option>';
+    const sample=workspaceId==='sales'&&(!user||!['sales','teamlead','service'].includes(user.roleId))?'<p class="muted-small">Beispielansicht: Lukas Beispiel.</p>':'';
+    const scope=w?'<div class="demo-connect-filters"><label>Land<select data-connect-country>'+option('','Alle Länder',workspaceCountry)+countryOptions.map(c=>option(c,c,workspaceCountry)).join('')+'</select></label>'+(workspaceId==='regional'?'<label>Region<select data-connect-region>'+option('','Alle Regionen',workspaceRegion)+regionOptions.map(r=>option(r,r,workspaceRegion)).join('')+'</select></label>':'')+'</div>':'';
+    const radar=workspaceId==='executive'?'<article class="demo-org-panel"><h2>Abteilungsradar</h2><div class="demo-connect-radar">'+WORKSPACES.filter(x=>x.group==='Abteilung'&&x.id!=='sales').map(d=>{const rows=all.filter(t=>t.department===d.id);const open=rows.filter(t=>t.status!=='done').length;const late=rows.filter(t=>signalFor(t,now)==='red').length;const due=rows.filter(t=>signalFor(t,now)==='yellow').length;const signal=late?'red':due?'yellow':open?'green':'gray';return '<button type="button" class="demo-connect-radar-row" data-connect-department="'+esc(d.id)+'"><strong>'+esc(d.label)+'</strong><span>'+open+' offen · '+late+' überfällig</span><span class="demo-connect-signal '+signal+'">'+(late?'Überfällig':due?'Frist nähert sich':open?'Im Zeitplan':'Keine offenen Vorgänge')+'</span></button>'}).join('')+'</div></article>':'';
+    return '<article class="demo-org-panel"><div class="demo-org-panel-head"><div><h2>'+esc(w?w.label:'Meine Vorgänge')+'</h2><p>PlantAI Connect · fiktive Vorgänge, nur lesende Vorschau. Fristen sind relative Beispiele pro App-Start. Kein Versand, keine externen Systeme.</p></div></div>'+sample+scope+'<div class="demo-connect-kpis">'+Object.entries(SIGNALS).map(([id,label])=>'<button type="button" class="demo-connect-kpi '+id+'" aria-pressed="'+(connectSignal===id)+'" data-connect-signal="'+id+'"><strong>'+counts[id]+'</strong><span>'+esc(label)+'</span></button>').join('')+'</div><button type="button" class="button secondary" data-connect-signal="">Alle Vorgänge ('+all.length+')</button></article>'+radar+'<article class="demo-org-panel"><h2>Vorgänge</h2><div class="demo-connect-list">'+(visible.map(t=>'<div class="demo-connect-row"><div><strong>'+esc(t.title)+'</strong><small>'+esc(t.id)+' · '+esc(workspaceById(t.department).label)+' · '+esc(t.country)+'</small></div><span>'+esc(TICKET_STATUS[t.status])+'</span><span class="demo-connect-signal '+signalFor(t,now)+'">'+esc(SIGNALS[signalFor(t,now)])+'</span></div>').join('')||'<p>Keine Vorgänge für diese Auswahl.</p>')+'</div></article>';
+  }
+  function selectWorkspace(id,{preserveCountry=false}={}){
+    if(!isDemo()||!workspaceById(id))return;
+    workspaceId=id;
+    if(!preserveCountry)workspaceCountry='';
+    workspaceRegion='';connectSignal='';
+    renderOrgView('connect');
+  }
+  function switcherDialog(){
+    let dialog=document.querySelector('#demoOrganizationSwitcher');
+    if(dialog)return dialog;
+    dialog=document.createElement('dialog');
+    dialog.id='demoOrganizationSwitcher';dialog.className='demo-organization-switcher';
+    document.body.appendChild(dialog);
+    dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close()});
+    return dialog;
+  }
+  function showUserSwitcher(){
+    if(!isDemo())return;
+    const state=orgState(),current=activeUser(state),dialog=switcherDialog();
+    dialog.setAttribute('aria-labelledby','demoWorkspaceTitle');
+    const cards=group=>WORKSPACES.filter(w=>w.group===group).map(w=>'<button class="demo-workspace-card" type="button" data-demo-workspace="'+w.id+'"><strong>'+esc(w.label)+'</strong><small>'+esc(w.description)+'</small></button>').join('');
+    dialog.innerHTML='<div class="demo-organization-switcher-card"><div class="demo-org-panel-head"><div><h2 id="demoWorkspaceTitle">Arbeitsbereich wechseln</h2><p>Demo-Perspektive unabhängig vom aktiven Benutzer. Keine Änderung der Rolle oder Berechtigungen.</p></div><button type="button" class="demo-org-close" data-demo-switch-close aria-label="Schließen">×</button></div><button type="button" class="button secondary" data-demo-workspace-back>Zum bisherigen Cockpit · '+esc(fullName(current))+'</button><h3>Führungsebenen</h3><div class="demo-workspace-grid">'+cards('Führung')+'</div><h3>Abteilungen</h3><div class="demo-workspace-grid">'+cards('Abteilung')+'</div><details class="demo-workspace-people"><summary>Demo-Benutzer wechseln</summary><p>Wechselt zusätzlich die bestehende Demo-Identität.</p><div class="demo-user-switch-grid">'+USERS.map(member=>{const role=roleFor(member,state),disabled=effectiveStatus(member,state)==='disabled';return '<button type="button" class="demo-user-switch-card '+(member.id===current.id?'active':'')+'" data-demo-switch-user="'+esc(member.id)+'" '+(disabled?'disabled':'')+'><span class="demo-org-avatar">'+esc(member.firstName[0]+member.lastName[0])+'</span><span><strong>'+esc(fullName(member))+'</strong><small>'+esc(role.label)+' · '+esc(member.region)+'</small></span><b>'+(disabled?'Gesperrt':member.id===current.id?'Aktiv':'Wechseln')+'</b></button>'}).join('')+'</div></details><div class="demo-switch-footer"><button type="button" class="button secondary" data-demo-reset-org>Demo-Rollen und Zuordnungen zurücksetzen</button><button type="button" class="button secondary" data-demo-switch-close>Schließen</button></div></div>';
+    dialog.querySelectorAll('[data-demo-switch-close]').forEach(button=>button.addEventListener('click',()=>dialog.close()));
+    dialog.querySelector('[data-demo-workspace-back]').addEventListener('click',()=>{dialog.close();workspaceId='';workspaceCountry='';workspaceRegion='';connectSignal='';renderOrgView();});
+    dialog.querySelectorAll('[data-demo-workspace]').forEach(button=>button.addEventListener('click',()=>{dialog.close();selectWorkspace(button.dataset.demoWorkspace);}));
+    dialog.querySelectorAll('[data-demo-switch-user]').forEach(button=>button.addEventListener('click',()=>{dialog.close();if(button.dataset.demoSwitchUser!==current.id)switchUser(button.dataset.demoSwitchUser);else{workspaceId='';workspaceCountry='';workspaceRegion='';connectSignal='';renderOrgView();}}));
+    dialog.querySelector('[data-demo-reset-org]')?.addEventListener('click',()=>{if(!confirm('Nur die lokalen Demo-Rollen und Anlagenzuordnungen zurücksetzen?'))return;resetOrganizationState();localStorage.setItem(ACTIVE_USER_KEY,'julia');try{sessionStorage.setItem(OPEN_AFTER_RELOAD,'1')}catch{}location.reload();});
+    if(!dialog.open)dialog.showModal();
+  }
+
   function switchUser(userId){
     const state=orgState();
-    const member=userById(userId);
-    if(effectiveStatus(member,state)==='disabled')return;
+    const member=USERS.find(u=>u.id===userId);
+    if(!isDemo()||!member||effectiveStatus(member,state)!=='active')return;
     localStorage.setItem(ACTIVE_USER_KEY,member.id);
     localStorage.setItem(PROFILE_KEY,JSON.stringify(profileFor(member,state)));
     const firstPlant=assignedPlants(member,state)[0]||plants()[0];
@@ -432,6 +536,11 @@
 
   function bindOrgView(root){
     bindPeopleFilters(root);
+    root.querySelector('[data-workspace-exit]')?.addEventListener('click',()=>{workspaceId='';workspaceCountry='';workspaceRegion='';connectSignal='';renderOrgView();});
+    root.querySelector('[data-connect-country]')?.addEventListener('change',e=>{workspaceCountry=e.target.value;workspaceRegion='';connectSignal='';renderOrgView('connect');});
+    root.querySelector('[data-connect-region]')?.addEventListener('change',e=>{workspaceRegion=e.target.value;connectSignal='';renderOrgView('connect');});
+    root.querySelectorAll('[data-connect-signal]').forEach(el=>el.addEventListener('click',()=>{connectSignal=el.dataset.connectSignal;renderOrgView('connect');}));
+    root.querySelectorAll('[data-connect-department]').forEach(el=>el.addEventListener('click',()=>selectWorkspace(el.dataset.connectDepartment,{preserveCountry:true})));
     root.querySelectorAll('[data-demo-org-tab]').forEach(button=>button.addEventListener('click',()=>renderOrgView(button.dataset.demoOrgTab)));
     root.querySelectorAll('[data-demo-employee]').forEach(button=>button.addEventListener('click',()=>showEmployee(button.dataset.demoEmployee)));
     root.querySelectorAll('[data-demo-open-plant]').forEach(button=>button.addEventListener('click',()=>openPlant(button.dataset.demoOpenPlant)));
@@ -479,7 +588,7 @@
         const switchButton=document.createElement('button');
         switchButton.type='button';
         switchButton.dataset.demoUserSwitch='true';
-        switchButton.textContent='Benutzer wechseln';
+        switchButton.textContent='Arbeitsbereich wechseln';
         switchButton.addEventListener('click',showUserSwitcher);
         actions.insertBefore(switchButton,actions.firstChild);
       }
@@ -522,7 +631,8 @@
 
   const observer=new MutationObserver(()=>decorateDemoChrome());
   observer.observe(document.documentElement,{childList:true,subtree:true});
-  document.addEventListener('DOMContentLoaded',()=>{decorateDemoChrome();maybeOpenCockpit()},{once:true});
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{decorateDemoChrome();maybeOpenCockpit()},{once:true});
+  else {decorateDemoChrome();maybeOpenCockpit();}
   window.addEventListener('pageshow',decorateDemoChrome);
   decorateDemoChrome();
 })();

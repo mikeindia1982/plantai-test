@@ -9,8 +9,8 @@
   const ORG_ACTIVE_USER_KEY='vta-demo-active-user-v01';
   const ORG_CONTEXT_KEY='vta-demo-organization-previous-context-v01';
   const ORG_OPEN_KEY='vta-demo-open-cockpit-v01';
-  const RUNTIME_JS='js/demo-organization.js?v=0.12.1-r58-people';
-  const RUNTIME_CSS='demo-organization.css?v=0.12.1-r58-people';
+  const RUNTIME_JS='js/demo-organization.js?v=0.12.1-r59-connect';
+  const RUNTIME_CSS='demo-organization.css?v=0.12.1-r59-connect';
 
   const ADMIN_PROFILE={
     schemaVersion:1,

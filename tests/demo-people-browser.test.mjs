@@ -50,5 +50,23 @@ test('People in the existing isolated demo organization: search, employee record
     await evaluate("document.querySelector('#demoOrganizationView [data-demo-org-tab=dashboard]').click()");
     await until("document.querySelectorAll('#demoOrganizationView .demo-org-metric').length>=4");
     assert.ok(await evaluate("Boolean(document.querySelector('#demoOrganizationView [data-demo-user-switch]'))"));
+    await evaluate("document.querySelector('#demoOrganizationView [data-demo-user-switch]').click()");
+    await until("Boolean(document.querySelector('#demoOrganizationSwitcher[open] [data-demo-workspace=executive]'))");
+    await evaluate("document.querySelector('[data-demo-workspace=executive]').click()");
+    await until("Boolean(document.querySelector('[data-connect-department=labs]'))");
+    assert.equal(await evaluate("localStorage.getItem('vta-demo-active-user-v01')"),'julia');
+    await evaluate("(()=>{const s=document.querySelector('[data-connect-country]');s.value='Deutschland';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+    await evaluate("document.querySelector('[data-connect-department=labs]').click()");
+    await until("document.querySelectorAll('.demo-connect-row').length===1");
+    assert.ok(await evaluate("document.querySelector('.demo-connect-row').textContent.includes('Phosphor-Fällversuch')"));
+    await evaluate("document.querySelector('[data-connect-signal=green]').click()");
+    assert.equal(await evaluate("document.querySelectorAll('.demo-connect-row').length"),1);
+    await evaluate("document.querySelector('[data-workspace-exit]').click()");
+    await until("Boolean(document.querySelector('[data-demo-org-tab=employees]'))");
+    await evaluate("document.querySelector('#demoOrganizationView [data-demo-user-switch]').click()");
+    await until("Boolean(document.querySelector('#demoOrganizationSwitcher[open] [data-demo-switch-user=lukas]'))");
+    await evaluate("document.querySelector('.demo-workspace-people').open=true;document.querySelector('[data-demo-switch-user=lukas]').click()");
+    await until(ready+" && localStorage.getItem('vta-demo-active-user-v01')==='lukas' && Boolean(document.querySelector('#demoOrganizationView:not(.hidden) [data-demo-org-tab=connect]')) && document.querySelector('#demoOrganizationView h1')?.textContent==='Mitarbeiter-Dashboard'");
+
   }finally{if(contextId)await command('Target.disposeBrowserContext',{browserContextId:contextId}).catch(()=>{});socket.close();}
 });

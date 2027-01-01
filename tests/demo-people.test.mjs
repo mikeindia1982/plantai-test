@@ -64,9 +64,9 @@ test('simulated employee record scope rejects unknown, disabled and unassigned v
 test('People assets are versioned in the existing demo runtime and precache',async()=>{
   const [html,sw,loader]=await Promise.all(['index.html','service-worker.js','js/demo-organization-loader.js'].map(path=>readFile(new URL('../'+path,import.meta.url),'utf8')));
   for(const name of ['js/demo-organization.js','demo-organization.css']){
-    assert.ok(loader.includes(name+'?v=0.12.1-r58-people'));
-    assert.ok(sw.includes(name+'?v=0.12.1-r58-people'));
+    assert.ok(loader.includes(name+'?v=0.12.1-r59-connect'));
+    assert.ok(sw.includes(name+'?v=0.12.1-r59-connect'));
   }
-  assert.ok(html.includes('js/demo-organization-loader.js?v=0.12.1-r58-people'));
-  assert.ok(sw.includes('js/demo-organization-loader.js?v=0.12.1-r58-people'));
+  assert.ok(html.includes('js/demo-organization-loader.js?v=0.12.1-r59-connect'));
+  assert.ok(sw.includes('js/demo-organization-loader.js?v=0.12.1-r59-connect'));
 });
