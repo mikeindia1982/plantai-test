@@ -1,7 +1,7 @@
 // R30: field-facing views. The caller owns all plant persistence.
 import {registerFieldEditor,discardFieldEdits} from './field-edit-guard.js';
 import {dayKey,localDay} from './sales-controlling-core.js';
-import {CALL_OUTCOMES,MAIL_OUTCOMES,communicationLabel,communicationEventDate,communicationChannelLabel,prepareManualCall,normalizeVisitPolicy,visitRhythm,visitPriority,coordinates,routeProposal,routeMapsUrl} from './field-planning-core.js?v=0.12.1-r66-manual-call';
+import {CALL_OUTCOMES,MAIL_OUTCOMES,communicationLabel,communicationEventDate,communicationChannelLabel,prepareManualCommunication,manualCommunicationOutcomes,normalizeVisitPolicy,visitRhythm,visitPriority,coordinates,routeProposal,routeMapsUrl} from './field-planning-core.js?v=0.12.1-r67-manual-mail';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const date=v=>dayKey(v)?dayKey(v).split('-').reverse().join('.'):'–';
 const time=v=>{const d=new Date(v);return Number.isFinite(d.getTime())?d.toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}):'–';};
@@ -47,23 +47,33 @@ export function mountManualCall(root,{plants,save,makeId,employee,prefill=null,c
   const available=[...plants].sort((a,b)=>String(a.master?.name||'').localeCompare(String(b.master?.name||''),'de'));
   const selected=available.find(p=>p.id===prefill?.plantId);
   const enabled=available.some(p=>canSave(p));
-  const recent=available.flatMap(p=>(p.communications||[]).filter(c=>c.source==='manual'&&c.type==='phone').map(c=>({p,c}))).sort((a,b)=>String(b.c.createdAt).localeCompare(String(a.c.createdAt))).slice(0,5);
+  const recent=available.flatMap(p=>(p.communications||[]).filter(c=>c.source==='manual'&&['phone','mail'].includes(c.type)).map(c=>({p,c}))).sort((a,b)=>String(b.c.createdAt).localeCompare(String(a.c.createdAt))).slice(0,5);
   const eventTime=c=>{const value=communicationEventDate(c);return /^\d{4}-\d{2}-\d{2}$/.test(value)?date(value):time(value);};
-  root.innerHTML='<section class="r30-review r66-manual-call"><div class="r30-section-head"><div><h2>Gespräch erfassen</h2><p class="form-note">Eingehende oder außerhalb der App geführte Telefonate manuell dokumentieren.</p></div><button type="button" class="button primary" data-manual-call-open '+(!enabled?'disabled':'')+(selected&&enabled?' hidden':'')+'>+ Gespräch</button></div>'+
-    '<p role="status" data-manual-call-status>'+esc(successMessage||(!enabled?'Gesprächserfassung ist in diesem Arbeitsbereich nicht verfügbar.':''))+'</p>'+
+  root.innerHTML='<section class="r30-review r66-manual-call"><div class="r30-section-head"><div><h2>Kommunikation erfassen</h2><p class="form-note">Telefonate und außerhalb der App empfangene oder versendete E-Mails dokumentieren.</p></div><button type="button" class="button primary" data-manual-call-open '+(!enabled?'disabled':'')+(selected&&enabled?' hidden':'')+'>+ Kontakt</button></div>'+
+    '<p role="status" data-manual-call-status>'+esc(successMessage||(!enabled?'Manuelle Kommunikation ist in diesem Arbeitsbereich nicht verfügbar.':''))+'</p>'+
     '<form data-manual-call-form '+(selected&&enabled?'':'hidden')+'><div class="form-grid">'+
     '<label class="field-label">Anlage<select name="plantId" required>'+option('','Anlage auswählen',selected?.id||'')+available.map(p=>option(p.id,[p.master?.name||'Anlage',p.address?.city].filter(Boolean).join(' · '),selected?.id||'')).join('')+'</select></label>'+
     '<label class="field-label">Ansprechpartner (optional)<input name="contactName" list="r66ContactNames" maxlength="160" placeholder="Name oder Zentrale" value="'+esc(selected?prefill?.contactName||'':'')+'"><datalist id="r66ContactNames"></datalist></label>'+
-    '<label class="field-label">Gesprächsrichtung<select name="direction" required>'+option('incoming','Eingehender Anruf','incoming')+option('outgoing','Ausgehender Anruf')+'</select></label>'+
+    '<label class="field-label">Kanal<select name="type" required>'+option('phone','Telefon','phone')+option('mail','E-Mail')+'</select></label>'+
+    '<label class="field-label">Richtung<select name="direction" required>'+option('incoming','Eingehend','incoming')+option('outgoing','Ausgehend')+'</select></label>'+
+    '<label class="field-label span-2" data-manual-mail-subject hidden>Betreff (optional)<input name="subject" maxlength="240" disabled></label>'+
     '<label class="field-label">Ergebnis<select name="outcome" required>'+option('','Bitte bestätigen')+Object.entries(CALL_OUTCOMES).map(([v,l])=>option(v,v==='not_reached'?'Nicht erreicht / verpasst':l)).join('')+'</select></label>'+
-    input('occurredOn','Gesprächsdatum','date',localDay(),'required max="'+localDay()+'"')+
+    input('occurredOn','Kontaktdatum','date',localDay(),'required max="'+localDay()+'"')+
     input('occurredTime','Uhrzeit (optional)','time','')+
-    '<label class="field-label span-2">Gesprächsnotiz (optional)<textarea name="outcomeNote" rows="3" maxlength="2000" placeholder="Anliegen, Vereinbarung, nächster Schritt"></textarea></label>'+
+    '<label class="field-label span-2">Notiz (optional)<textarea name="outcomeNote" rows="3" maxlength="2000" placeholder="Anliegen, Vereinbarung, nächster Schritt"></textarea></label>'+
     input('followUpDate','Wiedervorlage (optional)','date','','min="'+localDay()+'"')+
     '</div><p class="form-note">Mit Wiedervorlagedatum wird eine verknüpfte offene Aufgabe angelegt. Es wird kein Anruf oder Versand ausgelöst.</p>'+
-    '<div class="section-actions"><button type="button" class="button secondary" data-manual-call-cancel>Abbrechen</button><button type="submit" class="button primary" data-manual-call-save>Gespräch speichern</button></div><p role="status" data-manual-call-error></p></form>'+
-    (recent.length?'<div class="r66-manual-recent" data-manual-call-history><h3>Zuletzt manuell erfasst</h3>'+recent.map(({p,c})=>'<article><div><strong>'+esc(p.master?.name||'Anlage')+'</strong><small>'+esc(eventTime(c)+' · '+communicationChannelLabel(c)+' · '+communicationLabel(c))+'</small></div><p>'+esc([c.contactName,c.outcomeNote,c.followUpDate?'Wiedervorlage '+date(c.followUpDate):''].filter(Boolean).join(' · '))+'</p></article>').join('')+'</div>':'')+'</section>';
+    '<div class="section-actions"><button type="button" class="button secondary" data-manual-call-cancel>Abbrechen</button><button type="submit" class="button primary" data-manual-call-save>Kontakt speichern</button></div><p role="status" data-manual-call-error></p></form>'+
+    (recent.length?'<div class="r66-manual-recent" data-manual-call-history><h3>Zuletzt manuell erfasst</h3>'+recent.map(({p,c})=>'<article><div><strong>'+esc(p.master?.name||'Anlage')+'</strong><small>'+esc(eventTime(c)+' · '+communicationChannelLabel(c)+' · '+communicationLabel(c))+'</small></div><p>'+esc([c.contactName,c.subject,c.outcomeNote,c.followUpDate?'Wiedervorlage '+date(c.followUpDate):''].filter(Boolean).join(' · '))+'</p></article>').join('')+'</div>':'')+'</section>';
   const form=root.querySelector('[data-manual-call-form]'),open=root.querySelector('[data-manual-call-open]'),msg=form.querySelector('[data-manual-call-error]'),status=root.querySelector('[data-manual-call-status]'),submit=form.querySelector('[data-manual-call-save]'),plantSelect=form.elements.namedItem('plantId'),contact=form.elements.namedItem('contactName');
+  const channel=form.elements.namedItem('type'),direction=form.elements.namedItem('direction'),outcome=form.elements.namedItem('outcome'),subject=form.elements.namedItem('subject'),subjectLabel=form.querySelector('[data-manual-mail-subject]');
+  const syncChannel=()=>{
+    const mail=channel.value==='mail';
+    subjectLabel.hidden=!mail;subject.disabled=!mail;
+    if(!mail)subject.value='';
+    outcome.innerHTML=option('','Bitte bestätigen')+Object.entries(manualCommunicationOutcomes(channel.value,direction.value)).map(([v,l])=>option(v,v==='not_reached'?'Nicht erreicht / verpasst':l)).join('');
+    outcome.value='';
+  };
   let busy=false;
   const syncContacts=clear=>{
     if(clear)contact.value='';
@@ -71,10 +81,11 @@ export function mountManualCall(root,{plants,save,makeId,employee,prefill=null,c
     const names=[...new Set([...(plant?.contacts||[]).map(c=>c?.name),plant?.operator?.name].filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'de'));
     form.querySelector('#r66ContactNames').replaceChildren(...names.map(name=>{const option=document.createElement('option');option.value=String(name);return option;}));
   };
-  const reset=()=>{form.reset();plantSelect.value='';contact.value='';syncContacts(false);msg.textContent='';};
+  const reset=()=>{form.reset();plantSelect.value='';contact.value='';syncContacts(false);syncChannel();msg.textContent='';};
   const hide=()=>{reset();form.hidden=true;open.hidden=false;};
   const guard=registerFieldEditor(form,{onDiscard:hide});
-  syncContacts(false);
+  syncContacts(false);syncChannel();
+  channel.onchange=syncChannel;direction.onchange=syncChannel;
   plantSelect.onchange=()=>syncContacts(true);
   open.onclick=()=>{if(!available.some(p=>canSave(p))){status.textContent='Arbeitsbereich geändert. Bitte Seite neu öffnen.';return;}status.textContent='';form.hidden=false;open.hidden=true;plantSelect.focus();};
   form.querySelector('[data-manual-call-cancel]').onclick=()=>{if(!busy&&discardFieldEdits(form)){guard.clean();hide();open.focus();}};
@@ -83,7 +94,7 @@ export function mountManualCall(root,{plants,save,makeId,employee,prefill=null,c
     if(busy)return;
     const raw=Object.fromEntries(new FormData(form)),plant=available.find(p=>p.id===raw.plantId);
     if(!plant||!canSave(plant)){msg.textContent='Arbeitsbereich oder Anlage geändert. Bitte Seite neu öffnen.';return;}
-    const result=prepareManualCall(raw,{plantId:plant.id,id:makeId(),followUpId:raw.followUpDate?makeId():null,employee});
+    const result=prepareManualCommunication(raw,{plantId:plant.id,id:makeId(),followUpId:raw.followUpDate?makeId():null,employee});
     if(result.error){msg.textContent=result.error;return;}
     const before=plant.communications,actions=plant.actions;
     if((before||[]).some(c=>c.id===result.entry.id)||(result.task&&(actions||[]).some(a=>a.id===result.task.id||a.followUpType==='communication'&&a.followUpSourceId===result.entry.id))){msg.textContent='Eintrag bereits vorhanden. Bitte erneut öffnen.';return;}
@@ -93,7 +104,7 @@ export function mountManualCall(root,{plants,save,makeId,employee,prefill=null,c
     let saved=false;
     try{saved=Boolean(await save());}catch{}
     if(!saved){busy=false;submit.disabled=false;plant.communications=before;plant.actions=actions;msg.textContent='Speicherung fehlgeschlagen. Eingaben bleiben erhalten.';return;}
-    guard.clean();form.hidden=true;status.textContent=result.task?'Gespräch gespeichert. Wiedervorlage angelegt.':'Gespräch gespeichert.';
+    guard.clean();form.hidden=true;status.textContent=(result.entry.type==='mail'?'E-Mail':'Gespräch')+' gespeichert.'+(result.task?' Wiedervorlage angelegt.':'');
     onSaved(result,plant);
   };
 }
@@ -169,17 +180,18 @@ export function mountRoutePlanner(root,{plants,candidatePlantIds=null,save,makeV
 }
 export function activityMetrics(plants,{from,to,employeeName='',plantId=''}={}){
   const inRange=v=>{const d=dayKey(v);return Boolean(d&&d>=from&&d<=to);};
-  let calls=0,mails=0,unconfirmed=0,requests=0;
+  let calls=0,mails=0,receivedMails=0,unconfirmed=0,requests=0;
   for(const p of plants){
     if(plantId&&p.id!==plantId)continue;
     for(const c of p.communications||[]){
       if(employeeName&&c.employee!==employeeName)continue;
       const eventDate=communicationEventDate(c);
       if(c.type==='phone'&&['reached','callback'].includes(c.outcome)&&inRange(eventDate))calls++;
-      else if(c.type==='mail'&&c.outcome==='sent'&&inRange(eventDate))mails++;
+      else if(c.type==='mail'&&c.source==='manual'&&c.direction==='incoming'&&c.outcome==='received'&&inRange(eventDate))receivedMails++;
+      else if(c.type==='mail'&&c.outcome==='sent'&&(c.source!=='manual'||c.direction==='outgoing')&&inRange(eventDate))mails++;
       else if(!c.outcome&&inRange(eventDate))unconfirmed++;
     }
     for(const r of p.productRequests||[])if(r.type==='offer'&&r.requestedAt&&inRange(r.requestedAt)&&(!employeeName||r.employee===employeeName))requests++;
   }
-  return {calls,mails,unconfirmed,requests};
+  return {calls,mails,receivedMails,unconfirmed,requests};
 }

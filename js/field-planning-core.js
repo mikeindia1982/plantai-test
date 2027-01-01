@@ -3,6 +3,11 @@
 import {dayKey,localDay} from './sales-controlling-core.js';
 export const CALL_OUTCOMES={reached:'Gespräch geführt',not_reached:'Nicht erreicht',callback:'Rückruf vereinbart',cancelled:'Abgebrochen'};
 export const MAIL_OUTCOMES={sent:'Versand bestätigt',cancelled:'Nicht versendet'};
+const RECEIVED_MAIL_OUTCOMES={received:'E-Mail erhalten'};
+export function manualCommunicationOutcomes(type,direction){
+  if(!['incoming','outgoing'].includes(direction))return {};
+  return type==='phone'?CALL_OUTCOMES:type==='mail'?(direction==='incoming'?RECEIVED_MAIL_OUTCOMES:MAIL_OUTCOMES):{};
+}
 const clean=v=>String(v??'').trim();
 const dayIndex=v=>dayKey(v)?Date.parse(dayKey(v)+'T00:00:00Z')/86400000:null;
 const plusDays=(day,n)=>new Date((dayIndex(day)+n)*86400000).toISOString().slice(0,10);
@@ -11,54 +16,59 @@ export function normalizeVisitPolicy(raw={}){
   return {intervalDays:integer(raw?.intervalDays,1,730),durationMinutes:integer(raw?.durationMinutes,15,480),priority:['normal','high','strategic'].includes(raw?.priority)?raw.priority:'normal'};
 }
 export function normalizeCommunication(raw={}){
-  const type=raw?.type==='phone'?'phone':'mail',outcomes=type==='phone'?CALL_OUTCOMES:MAIL_OUTCOMES;
+  const type=raw?.type==='phone'?'phone':'mail',outcomes=raw?.source==='manual'&&type==='mail'?manualCommunicationOutcomes(type,raw.direction):type==='phone'?CALL_OUTCOMES:MAIL_OUTCOMES;
   return {...raw,type,outcome:Object.hasOwn(outcomes,raw?.outcome)?raw.outcome:'',outcomeNote:clean(raw?.outcomeNote),outcomeAt:clean(raw?.outcomeAt),followUpDate:dayKey(raw?.followUpDate)||''};
 }
 export function communicationLabel(entry){
-  const outcomes=entry?.type==='phone'?CALL_OUTCOMES:MAIL_OUTCOMES;
+  const outcomes=entry?.source==='manual'&&entry?.type==='mail'?manualCommunicationOutcomes('mail',entry.direction):entry?.type==='phone'?CALL_OUTCOMES:MAIL_OUTCOMES;
   return outcomes[entry?.outcome]||entry?.title||(entry?.type==='phone'?'Anruf gestartet':'E-Mail geöffnet');
 }
 
-// R66: manual records preserve the actual local calendar day separately from
-// the capture timestamp. A missing time does not invent a midnight call.
+// R66/R67: manual records preserve the actual local calendar day separately from
+// the capture timestamp. A missing time does not invent a midnight event.
 const exactDay=value=>typeof value==='string'&&value===dayKey(value)&&value!==''?value:'';
 const exactTime=value=>typeof value==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(value)?value:'';
 export function communicationEventDate(entry){
-  const day=entry?.source==='manual'&&entry?.type==='phone'?exactDay(entry.occurredOn):'';
+  const day=entry?.source==='manual'&&['phone','mail'].includes(entry?.type)?exactDay(entry.occurredOn):'';
   if(!day)return entry?.createdAt||'';
   const time=exactTime(entry.occurredTime);
   return day+(time?'T'+time:'');
 }
 export function communicationChannelLabel(entry){
-  if(entry?.type!=='phone')return 'E-Mail';
-  if(entry.source==='manual'){
-    if(entry.direction==='incoming')return 'Telefon · Eingehend';
-    if(entry.direction==='outgoing')return 'Telefon · Ausgehend';
+  const channel=entry?.type==='phone'?'Telefon':'E-Mail';
+  if(entry?.source==='manual'){
+    if(entry.direction==='incoming')return channel+' · Eingehend';
+    if(entry.direction==='outgoing')return channel+' · Ausgehend';
   }
-  return 'Telefon';
+  return channel;
 }
 
 // Pure preparation: the caller persists the entry and optional linked task
 // together through the existing plant repository. Never open a protocol URL.
-export function prepareManualCall(raw,{plantId,id,followUpId,employee,now=new Date()}={}){
+export function prepareManualCall(raw,options){
+  return prepareManualCommunication({...raw,type:'phone'},options);
+}
+export function prepareManualCommunication(raw,{plantId,id,followUpId,employee,now=new Date()}={}){
   const error=message=>({error:message});
   if(!raw||!plantId||raw.plantId!==plantId||!id)return error('Bitte eine Anlage auswählen.');
+  if(!['phone','mail'].includes(raw.type))return error('Bitte den Kommunikationskanal auswählen.');
+  const type=raw.type,isPhone=type==='phone';
   if(!(now instanceof Date)||!Number.isFinite(now.getTime()))return error('Erfassungszeitpunkt ungültig.');
   const today=localDay(now),occurredOn=exactDay(raw.occurredOn),occurredTime=clean(raw.occurredTime),followUpDate=clean(raw.followUpDate);
   const localTime=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
-  if(!occurredOn||occurredOn>today)return error('Bitte ein gültiges Gesprächsdatum bis heute wählen.');
+  if(!occurredOn||occurredOn>today)return error('Bitte ein gültiges Kontaktdatum bis heute wählen.');
   if(occurredTime&&(!exactTime(occurredTime)||(occurredOn===today&&occurredTime>localTime)))return error('Bitte eine gültige, nicht zukünftige Uhrzeit wählen.');
-  if(!['incoming','outgoing'].includes(raw.direction))return error('Bitte die Gesprächsrichtung wählen.');
-  if(!Object.hasOwn(CALL_OUTCOMES,raw.outcome))return error('Bitte das tatsächliche Ergebnis bestätigen.');
+  if(!['incoming','outgoing'].includes(raw.direction))return error('Bitte die Richtung wählen.');
+  if(!Object.hasOwn(manualCommunicationOutcomes(type,raw.direction),raw.outcome))return error('Bitte das tatsächliche Ergebnis bestätigen.');
   if(followUpDate&&(!exactDay(followUpDate)||followUpDate<today||!followUpId||followUpId===id))return error('Bitte ein gültiges Wiedervorlagedatum ab heute wählen.');
-  const contactName=clean(raw.contactName),outcomeNote=clean(raw.outcomeNote);
-  if(contactName.length>160||outcomeNote.length>2000)return error('Ansprechpartner oder Gesprächsnotiz ist zu lang.');
+  const contactName=clean(raw.contactName),outcomeNote=clean(raw.outcomeNote),subject=isPhone?'':clean(raw.subject);
+  if(contactName.length>160||outcomeNote.length>2000||subject.length>240)return error('Ansprechpartner, Betreff oder Notiz ist zu lang.');
   const stamp=now.toISOString(),entry=normalizeCommunication({
-    id,type:'phone',source:'manual',direction:raw.direction,title:raw.direction==='incoming'?'Eingehender Anruf':'Ausgehender Anruf',
-    recipient:'',subject:'',contactName,note:contactName,occurredOn,occurredTime,createdAt:stamp,employee:clean(employee),
+    id,type,source:'manual',direction:raw.direction,title:isPhone?(raw.direction==='incoming'?'Eingehender Anruf':'Ausgehender Anruf'):(raw.direction==='incoming'?'Eingehende E-Mail':'Ausgehende E-Mail'),
+    recipient:'',subject,contactName,note:contactName,occurredOn,occurredTime,createdAt:stamp,employee:clean(employee),
     outcome:raw.outcome,outcomeNote,outcomeAt:stamp,followUpDate,reviewPending:false
   });
-  const task=followUpDate?{id:followUpId,title:'Nachfassen: '+(contactName||'Telefonat'),status:'open',priority:'normal',dueDate:followUpDate,component:'Vertrieb',createdAt:stamp,taskType:'commercial',contactName,followUpType:'communication',followUpSourceId:id,autoGenerated:false}:null;
+  const task=followUpDate?{id:followUpId,title:'Nachfassen: '+(contactName||subject||(isPhone?'Telefonat':'E-Mail')),status:'open',priority:'normal',dueDate:followUpDate,component:'Vertrieb',createdAt:stamp,taskType:'commercial',contactName,followUpType:'communication',followUpSourceId:id,autoGenerated:false}:null;
   return {entry,task};
 }
 export function visitRhythm(plant,{today=localDay()}={}){

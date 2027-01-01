@@ -726,3 +726,60 @@ test('R66 manual demo call from phonebook persists once with linked task, keeps 
   assert.equal(await evaluate(fixture+".actions.filter(a=>a.followUpSourceId==="+JSON.stringify(entry.id)+").length"),1);
  });
 });
+
+test('R67 manual received and sent emails share the contact form and survive a reload with linked follow-up',{skip:!endpoint,timeout:120000},async()=>{
+ await isolatedBrowser(async(evaluate,navigate,send,url)=>{
+  const dates=await evaluate(`(()=>{
+    const day=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+    const before=new Date();before.setDate(before.getDate()-1);
+    const after=new Date();after.setDate(after.getDate()+1);
+    localStorage.setItem('vta-workspace-mode-v01','demo');
+    localStorage.setItem('vta-demo-workspace-version-v01','3');
+    localStorage.setItem('abwasser-plants-v07',JSON.stringify([{id:'r67-probe',master:{name:'R67 Demoanlage',type:'municipal'},address:{state:'Brandenburg'},contacts:[{name:'R67 Ansprechpartner',email:'probe@example.invalid'}],communications:[],actions:[]}]));
+    localStorage.setItem('abwasser-active-plant-v07','r67-probe');
+    return {occurred:day(before),followUp:day(after)};
+  })()`);
+  await send('Page.navigate',{url:url.href});
+  const wait=async expression=>{for(let i=0;i<150;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,150));}throw Error('Missing UI '+expression);};
+  const ready=()=>wait("document.documentElement.dataset.plantaiReady==='true' && typeof document.querySelector('[data-global-view=contacts]')?.onclick==='function'");
+  const goContacts=async()=>{await evaluate("document.querySelector('[data-global-view=contacts]').click()");await wait("!!document.querySelector('#contactDirectorySearch') && !document.querySelector('#applicationView').classList.contains('hidden')");await evaluate("document.querySelector('#contactDirectorySearch').value='R67 Ansprechpartner';document.querySelector('#contactDirectorySearch').dispatchEvent(new Event('input',{bubbles:true}))");};
+  const fixture="JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id==='r67-probe')";
+  const field="document.querySelector('[data-manual-call-form]')";
+  await ready();await goContacts();
+  assert.equal(await evaluate("document.querySelectorAll('#contactDirectoryList a[href^=tel],#contactDirectoryList a[href^=mailto]').length"),0);
+  await evaluate("document.querySelector('#contactDirectoryList [data-directory-log]').click()");
+  await wait("!!document.querySelector('[data-manual-call-form]:not([hidden])')");
+  assert.deepEqual(await evaluate(`(()=>{const f=${field};return [f.elements.namedItem('type').value,f.elements.namedItem('subject').disabled,f.elements.namedItem('contactName').value]})()`),['phone',true,'R67 Ansprechpartner']);
+  await evaluate(`(()=>{const f=${field},c=f.elements.namedItem('type');c.value='mail';c.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  assert.deepEqual(await evaluate(`(()=>{const f=${field};return [Array.from(f.elements.namedItem('outcome').options,o=>o.value),f.elements.namedItem('subject').disabled,f.querySelector('[data-manual-mail-subject]').hidden]})()`),[['','received'],false,false]);
+  await evaluate(`(()=>{const f=${field};f.elements.namedItem('outcome').value='received';f.elements.namedItem('subject').value='R67 Rückfrage <Probe>';f.elements.namedItem('occurredOn').value=${JSON.stringify(dates.occurred)};f.elements.namedItem('outcomeNote').value='Angebot prüfen';f.elements.namedItem('followUpDate').value=${JSON.stringify(dates.followUp)};f.requestSubmit()})()`);
+  await wait("document.querySelector('[data-manual-call-status]')?.textContent.includes('E-Mail gespeichert. Wiedervorlage angelegt.')");
+  const saved=await evaluate(fixture);
+  assert.equal(saved.communications.length,1);assert.equal(saved.actions.length,1);
+  const entry=saved.communications[0];
+  assert.deepEqual([entry.type,entry.direction,entry.outcome,entry.subject,entry.occurredOn,entry.source],['mail','incoming','received','R67 Rückfrage <Probe>',dates.occurred,'manual']);
+  assert.equal(saved.actions[0].followUpSourceId,entry.id);
+  assert.ok(await evaluate("document.querySelector('[data-manual-call-history]').textContent.includes('R67 Rückfrage <Probe>')"));
+  await evaluate("document.querySelector('[data-manual-call-open]').click()");
+  await evaluate(`(()=>{const f=${field};f.elements.namedItem('plantId').value='r67-probe';const c=f.elements.namedItem('type'),d=f.elements.namedItem('direction');c.value='mail';c.dispatchEvent(new Event('change',{bubbles:true}));f.elements.namedItem('outcome').value='received';d.value='outgoing';d.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  assert.deepEqual(await evaluate(`(()=>{const o=${field}.elements.namedItem('outcome');return [o.value,Array.from(o.options,e=>e.value)]})()`),['',['','sent','cancelled']]);
+  await evaluate(`(()=>{const f=${field};f.elements.namedItem('outcome').value='sent';f.elements.namedItem('subject').value='R67 Versand';f.requestSubmit()})()`);
+  await wait("document.querySelector('[data-manual-call-status]')?.textContent==='E-Mail gespeichert.'");
+  assert.deepEqual(await evaluate(fixture+".communications.map(c=>[c.direction,c.outcome,c.subject])"),[['incoming','received','R67 Rückfrage <Probe>'],['outgoing','sent','R67 Versand']]);
+  assert.equal(await evaluate(fixture+".actions.length"),1);
+  assert.equal(await evaluate("document.querySelectorAll('#fieldActivityReview [data-activity-review]').length"),0);
+  await evaluate("window.__r67BeforeReload=true");
+  await send('Page.reload',{ignoreCache:true});
+  await wait("window.__r67BeforeReload!==true && document.documentElement.dataset.plantaiReady==='true'");
+  await ready();await goContacts();
+  await evaluate("document.querySelector('#contactDirectoryList [data-directory-plant=r67-probe]').click()");
+  await wait("!!document.querySelector('[data-plant-page=visits]')");
+  await evaluate("document.querySelector('[data-plant-page=visits]').click()");
+  await wait("!!document.querySelector('.plant-timeline')");
+  for(const label of ['E-Mail · Eingehend · E-Mail erhalten','E-Mail · Ausgehend · Versand bestätigt','R67 Rückfrage <Probe>','R67 Versand',dates.occurred.split('-').reverse().join('.')]){
+    assert.ok(await evaluate("document.querySelector('.plant-timeline').textContent.includes("+JSON.stringify(label)+")"),label);
+  }
+  assert.equal(await evaluate(fixture+".communications.length"),2);
+  assert.equal(await evaluate(fixture+".actions.filter(a=>a.followUpSourceId==="+JSON.stringify(entry.id)+").length"),1);
+ });
+});

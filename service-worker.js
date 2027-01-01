@@ -1,5 +1,5 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r66-manual-call`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r67-manual-mail`;
 const FILES=[
   "./",
   "./index.html",
@@ -7,7 +7,7 @@ const FILES=[
   "./js/academy.js?v=0.12.1-ac01",
   "./js/academy-onboarding.js",
   "./styles.css?v=0.12.1-r28-field-usability",
-  "./clean-edition.css?v=0.12.1-r66-manual-call",
+  "./clean-edition.css?v=0.12.1-r67-manual-mail",
   "./images/vta-logo.png",
   "./images/products/chemical/lab-bottle-base.png",
   "./document-fixes.css?v=0.11.0-alpha.23",
@@ -44,7 +44,7 @@ const FILES=[
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/navigation-enhancements.js?v=0.12.1-r56-navigation",
-  "./js/app.js?v=0.12.1-r66-manual-call",
+  "./js/app.js?v=0.12.1-r67-manual-mail",
   "./js/communication-policy.js?v=0.12.1-r65-communication",
   "./js/calendar-core.js?v=0.12.1-r39-ux2-calendar",
   "./js/task-list.js",
@@ -90,10 +90,10 @@ const FILES=[
   "./js/sales-offers-ui.js?v=0.12.1-r51-storage-release-check",
   "./js/sales-controlling-core.js",
   "./js/field-planning-core.js",
-  "./js/field-planning-core.js?v=0.12.1-r66-manual-call",
+  "./js/field-planning-core.js?v=0.12.1-r67-manual-mail",
   "./js/field-planning-ui.js",
-  "./js/field-planning-ui.js?v=0.12.1-r66-manual-call",
-  "./js/sales-controlling-ui.js?v=0.12.1-r51-storage-release-check",
+  "./js/field-planning-ui.js?v=0.12.1-r67-manual-mail",
+  "./js/sales-controlling-ui.js?v=0.12.1-r67-manual-mail",
   "./js/field-sales-dashboard.js?v=0.12.1-r51-storage-release-check",
   "./js/customer-supply-intelligence.js?v=0.12.1-r51-storage-release-check",
   "./js/supply-forecast-core.js",

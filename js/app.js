@@ -17,10 +17,10 @@ import {taskEntries,filterTaskEntries} from "./task-list.js";
 import {isAppointmentClosed,appointmentInterval,appointmentConflicts,appointmentDurations,appointmentFormTime,appointmentSchedule,calendarEvent,calendarIcs,outlookComposeUrl} from "./calendar-core.js?v=0.12.1-r39-ux2-calendar";
 import {installFieldGuard,registerFieldEditor,discardFieldEdits} from "./field-edit-guard.js";
 import {normalizeContract,dayKey as fieldDayKey} from "./sales-controlling-core.js";
-import {normalizeCommunication,communicationLabel,communicationEventDate,communicationChannelLabel,visitPriority,contactDirectoryEntries} from "./field-planning-core.js?v=0.12.1-r66-manual-call";
+import {normalizeCommunication,communicationLabel,communicationEventDate,communicationChannelLabel,visitPriority,contactDirectoryEntries} from "./field-planning-core.js?v=0.12.1-r67-manual-mail";
 import {outboundCommunicationAllowed} from "./communication-policy.js?v=0.12.1-r65-communication";
-import {fieldSources,pendingActivities,rhythmMarkup,bindRhythm,mountManualCall,mountActivityReview,mountRoutePlanner} from "./field-planning-ui.js?v=0.12.1-r66-manual-call";
-import {renderSalesControlling,contractSection,bindContractSection} from "./sales-controlling-ui.js?v=0.12.1-r41-state-filter";
+import {fieldSources,pendingActivities,rhythmMarkup,bindRhythm,mountManualCall,mountActivityReview,mountRoutePlanner} from "./field-planning-ui.js?v=0.12.1-r67-manual-mail";
+import {renderSalesControlling,contractSection,bindContractSection} from "./sales-controlling-ui.js?v=0.12.1-r67-manual-mail";
 import {normalizeVisitTrials,renderVisitTrials,readVisitTrials,updateTrialResults} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
 import {$,$$} from "./utils.js";
 import {calculators as individualCalculators} from "./calculators.js?v=0.12.1-r18";
@@ -1733,7 +1733,7 @@ function showContactDirectory(){
     count.textContent=rows.length+" Kontakt"+(rows.length===1?"":"e");
     const demo=!communicationAllowed(),manualScope=currentManualCommunicationScope();
     $("#contactDirectoryDemoNotice").hidden=!demo;
-    list.innerHTML=rows.length?rows.map(({plant,c,index:i})=>{const phone=normalizeTel(c.mobile||c.phone||""),landline=normalizeTel(c.phone||"");return `<article class="r30-contact-card"><div class="r30-contact-main"><strong>${esc(c.name||"Ansprechpartner")}</strong><span>${esc([c.role,c.department].filter(Boolean).join(" · "))}</span><button type="button" class="r30-contact-plant" data-directory-plant="${esc(plant.id)}">${esc(plant.master?.name||"Anlage")} ›</button></div><div class="r30-contact-actions">${demo?`<span>${esc([c.mobile,c.phone,c.email].filter(Boolean).join(" · ")||"Keine Kontaktdaten")}</span>`:`${phone?`<a href="tel:${esc(phone)}" data-directory-call="${i}" aria-label="Anrufen: ${esc(c.name||"Ansprechpartner")}">${homeActionIcon("phone")} ${c.mobile?"Mobil":"Anrufen"}<small>${esc(c.mobile||c.phone)}</small></a>`:""}${landline&&landline!==phone?`<a href="tel:${esc(landline)}" data-directory-call="${i}">Festnetz<small>${esc(c.phone)}</small></a>`:""}${c.email&&/^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(c.email)?`<a href="mailto:${esc(c.email)}" data-directory-mail="${i}">${homeActionIcon("mail")} E-Mail</a>`:""}`}${manualScope?`<button type="button" class="button secondary r66-contact-log" data-directory-log="${i}" aria-label="Gespräch erfassen: ${esc(c.name||plant.master?.name||"Anlage")}">Gespräch erfassen</button>`:""}</div></article>`;}).join(""):'<div class="empty-panel compact"><p>Keine passenden Kontakte. Ansprechpartner werden in der jeweiligen Anlagenakte gepflegt.</p></div>';
+    list.innerHTML=rows.length?rows.map(({plant,c,index:i})=>{const phone=normalizeTel(c.mobile||c.phone||""),landline=normalizeTel(c.phone||"");return `<article class="r30-contact-card"><div class="r30-contact-main"><strong>${esc(c.name||"Ansprechpartner")}</strong><span>${esc([c.role,c.department].filter(Boolean).join(" · "))}</span><button type="button" class="r30-contact-plant" data-directory-plant="${esc(plant.id)}">${esc(plant.master?.name||"Anlage")} ›</button></div><div class="r30-contact-actions">${demo?`<span>${esc([c.mobile,c.phone,c.email].filter(Boolean).join(" · ")||"Keine Kontaktdaten")}</span>`:`${phone?`<a href="tel:${esc(phone)}" data-directory-call="${i}" aria-label="Anrufen: ${esc(c.name||"Ansprechpartner")}">${homeActionIcon("phone")} ${c.mobile?"Mobil":"Anrufen"}<small>${esc(c.mobile||c.phone)}</small></a>`:""}${landline&&landline!==phone?`<a href="tel:${esc(landline)}" data-directory-call="${i}">Festnetz<small>${esc(c.phone)}</small></a>`:""}${c.email&&/^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(c.email)?`<a href="mailto:${esc(c.email)}" data-directory-mail="${i}">${homeActionIcon("mail")} E-Mail</a>`:""}`}${manualScope?`<button type="button" class="button secondary r66-contact-log" data-directory-log="${i}" aria-label="Kommunikation erfassen: ${esc(c.name||plant.master?.name||"Anlage")}">Kommunikation erfassen</button>`:""}</div></article>`;}).join(""):'<div class="empty-panel compact"><p>Keine passenden Kontakte. Ansprechpartner werden in der jeweiligen Anlagenakte gepflegt.</p></div>';
     list.querySelectorAll('[data-directory-call],[data-directory-mail]').forEach(link=>link.addEventListener("click",e=>{
       e.preventDefault();
       if(!communicationAllowed())return;
@@ -1833,7 +1833,7 @@ function showGlobalPage(page,options={}){
   if(page==="academy"){
     mountAcademy(appView);
   }else if(page==="activity"){
-    appView.innerHTML=`${globalPageHeader("Arbeitsplatz","Kommunikation","Gespräche dokumentieren und offene Aktivitäten bestätigen.")}${regionSelector()}<div id="fieldManualCall"></div><div id="fieldActivityReview"></div>`;
+    appView.innerHTML=`${globalPageHeader("Arbeitsplatz","Kommunikation","Telefonate und E-Mails dokumentieren, offene Aktivitäten bestätigen.")}${regionSelector()}<div id="fieldManualCall"></div><div id="fieldActivityReview"></div>`;
     const filtered=scopedPlants(),manualScope=currentManualCommunicationScope();
     // An explicitly opened plant record may be outside the current region.
     // The filter is a discovery aid, not an authorization boundary.
@@ -1846,8 +1846,8 @@ function showGlobalPage(page,options={}){
     mountManualCall($("#fieldManualCall"),{
       plants:manualPlants,save:()=>persistPlants({refreshSelector:false,quiet:true}),makeId,employee:employeeDisplayName(),prefill:options?.manualCall,
       canSave:p=>Boolean(manualScope&&currentManualCommunicationScope()===manualScope&&plants.includes(p)),
-      successMessage:options?.manualCallSaved?(options.manualCallSaved.followUp?"Gespräch gespeichert. Wiedervorlage angelegt.":"Gespräch gespeichert."):"",
-      onSaved:(result,plant)=>{refreshActivityBadge();showGlobalPage("activity",{manualCallSaved:{plantId:plant.id,followUp:Boolean(result.task)}});}
+      successMessage:options?.manualCallSaved?((options.manualCallSaved.type==="mail"?"E-Mail":"Gespräch")+" gespeichert."+(options.manualCallSaved.followUp?" Wiedervorlage angelegt.":"")):"",
+      onSaved:(result,plant)=>{refreshActivityBadge();showGlobalPage("activity",{manualCallSaved:{plantId:plant.id,type:result.entry.type,followUp:Boolean(result.task)}});}
     });
     mountActivityReview($("#fieldActivityReview"),{plants:filtered,save:async ()=>await persistPlants(),makeId,onChange:()=>showGlobalPage("activity")});
   }else if(page==="tour"){
@@ -4342,7 +4342,7 @@ function renderPlantTimeline(plant){
   (plant.productRequests||[]).forEach(r=>{if(r.requestedAt)entries.push({date:r.requestedAt,type:"mail",title:r.type==="order"?"Bestellanforderung bestätigt":"Angebotsanfrage bestätigt",text:[...(r.positions||[]).map(p=>p.productName),r.employee].filter(Boolean).join(" · ")});});
   for(const o of fieldSources().openOffers.filter(o=>o?.plantId===plant.id)){if(o.kind!=="direct-order"&&o.offerNumber&&fieldDayKey(o.offerDate))entries.push({date:o.offerDate,type:"action",title:"Kundenangebot "+o.offerNumber,text:o.productName||""});const c=o.confirmedOrder;if(c?.date)entries.push({date:c.date,type:"action",title:"Bestellung bestätigt",text:[c.productName,Number.isFinite(c.kg)?fmt(c.kg)+" kg":"",c.reference].filter(Boolean).join(" · ")});if(c?.cancelledDate)entries.push({date:c.cancelledDate,type:"action",title:"Bestellung storniert",text:c.reference||""});}
   entries.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
-  return `<section class="dashboard-section"><div class="section-heading"><div><p class="eyebrow">Entwicklung der Anlage</p><h2>Zeitleiste</h2></div>${currentManualCommunicationScope()?'<button type="button" class="button secondary" id="logPlantCall">Gespräch erfassen</button>':""}</div><div class="plant-timeline">${entries.length?entries.map(e=>`<article><div class="timeline-dot ${e.type}"></div><div><time>${e.manual&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)?e.date.split("-").reverse().join("."):formatDateTime(e.date)}</time><strong>${esc(e.title)}</strong><p>${esc(e.text)}</p></div></article>`).join(''):`<div class="empty-panel compact"><p>Noch keine Ereignisse vorhanden.</p></div>`}</div></section>`;
+  return `<section class="dashboard-section"><div class="section-heading"><div><p class="eyebrow">Entwicklung der Anlage</p><h2>Zeitleiste</h2></div>${currentManualCommunicationScope()?'<button type="button" class="button secondary" id="logPlantCall">Kommunikation erfassen</button>':""}</div><div class="plant-timeline">${entries.length?entries.map(e=>`<article><div class="timeline-dot ${e.type}"></div><div><time>${e.manual&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)?e.date.split("-").reverse().join("."):formatDateTime(e.date)}</time><strong>${esc(e.title)}</strong><p>${esc(e.text)}</p></div></article>`).join(''):`<div class="empty-panel compact"><p>Noch keine Ereignisse vorhanden.</p></div>`}</div></section>`;
 }
 
 

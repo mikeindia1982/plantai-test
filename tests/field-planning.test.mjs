@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {visitRhythm,normalizeVisitPolicy,visitPriority,normalizeCommunication,communicationLabel,communicationEventDate,communicationChannelLabel,prepareManualCall,contactDirectoryEntries,coordinates,airKm,routeProposal,routeMapsUrl} from '../js/field-planning-core.js';
+import {visitRhythm,normalizeVisitPolicy,visitPriority,normalizeCommunication,communicationLabel,communicationEventDate,communicationChannelLabel,prepareManualCall,prepareManualCommunication,manualCommunicationOutcomes,contactDirectoryEntries,coordinates,airKm,routeProposal,routeMapsUrl} from '../js/field-planning-core.js';
 import {activityMetrics,pendingActivities} from '../js/field-planning-ui.js';
 const today='2026-12-30';
 const visit=(d,extra={})=>({id:d,start:d+'T10:00',end:d+'T11:00',status:'done',appointmentType:'visit',...extra});
@@ -76,7 +76,7 @@ test('R30 communications distinguish attempted calls and manually confirmed resu
   assert.equal(communicationLabel(p.communications[1]),'Gespräch geführt');
   assert.equal(p.communications[4].outcome,'');
   assert.equal(pendingActivities([p]).length,1);
-  assert.deepEqual(activityMetrics([p],{from:today,to:today,employeeName:'Test'}),{calls:2,mails:1,unconfirmed:2,requests:1});
+  assert.deepEqual(activityMetrics([p],{from:today,to:today,employeeName:'Test'}),{calls:2,mails:1,receivedMails:0,unconfirmed:2,requests:1});
 });
 
 test('R41 candidate region restriction never removes cross-region fixed appointments',()=>{
@@ -136,6 +136,46 @@ test('R66 backdated manual calls count on the actual local calendar day, never o
   const legacy=normalizeCommunication({id:'legacy',type:'phone',outcome:'reached',createdAt:'2027-01-01T10:00:00Z',employee:'Test',reviewPending:false});
   assert.equal(communicationEventDate(legacy),legacy.createdAt);
   const p=plant('A','52','13',{communications:[entry,missed,legacy]});
-  assert.deepEqual(activityMetrics([p],{from:'2026-12-30',to:'2026-12-30',employeeName:'Test'}),{calls:1,mails:0,unconfirmed:0,requests:0});
-  assert.deepEqual(activityMetrics([p],{from:'2027-01-01',to:'2027-01-01',employeeName:'Test'}),{calls:1,mails:0,unconfirmed:0,requests:0});
+  assert.deepEqual(activityMetrics([p],{from:'2026-12-30',to:'2026-12-30',employeeName:'Test'}),{calls:1,mails:0,receivedMails:0,unconfirmed:0,requests:0});
+  assert.deepEqual(activityMetrics([p],{from:'2027-01-01',to:'2027-01-01',employeeName:'Test'}),{calls:1,mails:0,receivedMails:0,unconfirmed:0,requests:0});
+});
+
+test('R67 received mail is explicit, preserves its real date and subject, and links a single follow-up',()=>{
+  const {entry,task,error}=prepareManualCommunication({...manualRaw,type:'mail',outcome:'received',subject:' Rückfrage zum Angebot ',occurredTime:'09:15'},manualOptions);
+  assert.equal(error,undefined);
+  assert.deepEqual({type:entry.type,source:entry.source,direction:entry.direction,outcome:entry.outcome,subject:entry.subject,createdAt:entry.createdAt,recipient:entry.recipient,reviewPending:entry.reviewPending},{type:'mail',source:'manual',direction:'incoming',outcome:'received',subject:'Rückfrage zum Angebot',createdAt:manualNow.toISOString(),recipient:'',reviewPending:false});
+  assert.equal(communicationLabel(normalizeCommunication(entry)),'E-Mail erhalten');
+  assert.equal(communicationChannelLabel(entry),'E-Mail · Eingehend');
+  assert.equal(communicationEventDate(entry),'2026-12-30T09:15');
+  assert.equal(task.followUpSourceId,entry.id);
+  assert.equal(task.dueDate,'2027-01-04');
+  assert.equal(pendingActivities([plant('A','52','13',{communications:[entry]})]).length,0);
+});
+
+test('R67 outcome domains separate incoming and outgoing mail without changing legacy review or phone',()=>{
+  const raw={...manualRaw,type:'mail',outcome:'received',followUpDate:''};
+  assert.deepEqual(Object.keys(manualCommunicationOutcomes('mail','incoming')),['received']);
+  assert.deepEqual(Object.keys(manualCommunicationOutcomes('mail','outgoing')),['sent','cancelled']);
+  for(const patch of [{type:'fax'},{outcome:'sent'},{outcome:'cancelled'},{outcome:'reached'},{direction:'outgoing'},{subject:'x'.repeat(241)},{occurredOn:'2027-01-02'},{plantId:'B'}]){
+    const rejected=prepareManualCommunication({...raw,...patch},manualOptions);
+    assert.ok(rejected.error,JSON.stringify(patch));assert.equal(rejected.entry,undefined);
+  }
+  for(const outcome of ['sent','cancelled']){
+    const {entry,task}=prepareManualCommunication({...raw,direction:'outgoing',outcome},manualOptions);
+    assert.equal(entry.outcome,outcome);assert.equal(entry.direction,'outgoing');assert.equal(task,null);
+  }
+  assert.equal(normalizeCommunication({type:'mail',outcome:'received',reviewPending:true}).outcome,'');
+  assert.equal(normalizeCommunication({type:'mail',source:'manual',direction:'incoming',outcome:'sent'}).outcome,'');
+  assert.equal(normalizeCommunication({type:'mail',source:'manual',direction:'outgoing',outcome:'received'}).outcome,'');
+  assert.equal(prepareManualCall({...manualRaw,subject:'stale'},manualOptions).entry.subject,'');
+});
+
+test('R67 metrics count confirmed sent and received separately by actual date, employee and plant',()=>{
+  const manual=(id,direction,outcome,overrides={})=>prepareManualCommunication({...manualRaw,type:'mail',direction,outcome,followUpDate:''},{...manualOptions,id,...overrides}).entry;
+  const incoming=manual('rx','incoming','received'),outgoing=manual('tx','outgoing','sent'),cancelled=manual('cancel','outgoing','cancelled'),otherEmployee=manual('o','incoming','received',{employee:'Other'});
+  const legacy=normalizeCommunication({type:'mail',outcome:'sent',createdAt:'2027-01-01T10:00:00Z',employee:'Test'});
+  const p=plant('A','52','13',{communications:[incoming,outgoing,cancelled,otherEmployee,legacy,{...incoming,id:'invalid',outcome:'sent'}]});
+  const q=plant('B','52','13',{communications:[incoming]});
+  assert.deepEqual(activityMetrics([p,q],{from:'2026-12-30',to:'2026-12-30',employeeName:'Test',plantId:'A'}),{calls:0,mails:1,receivedMails:1,unconfirmed:0,requests:0});
+  assert.deepEqual(activityMetrics([p],{from:'2027-01-01',to:'2027-01-01',employeeName:'Test'}),{calls:0,mails:1,receivedMails:0,unconfirmed:0,requests:0});
 });
