@@ -1,5 +1,5 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r57-academy-contrast`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r58-people`;
 const FILES=[
   "./",
   "./index.html",
@@ -31,20 +31,20 @@ const FILES=[
   "./influent-dosing-calculator.css?v=0.11.0-alpha.76-influent-dosing1",
   "./vta-theme.css?v=0.11.0-alpha.71-nano1",
   "./knowledge.css?v=0.11.0-alpha.77-knowledge1",
-  "./demo-organization.css?v=0.11.0-alpha.33",
+  "./demo-organization.css?v=0.12.1-r58-people",
   "./manifest.webmanifest",
   "./icon-192.png",
   "./icon-512.png",
   "./apple-touch-icon.png",
   "./icon-maskable-512.png",
-  "./js/demo-organization-loader.js?v=0.11.0-alpha.83-carbon-nano1",
-  "./js/demo-organization.js?v=0.11.0-alpha.83-carbon-nano1",
+  "./js/demo-organization-loader.js?v=0.12.1-r58-people",
+  "./js/demo-organization.js?v=0.12.1-r58-people",
   "./js/demo-workspace.js?v=0.12.1-r10",
   "./js/demo-i18n.js?v=0.11.0-alpha.82-demo-i18n1",
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/navigation-enhancements.js?v=0.12.1-r56-navigation",
-  "./js/app.js?v=0.12.1-r57-academy-contrast",
+  "./js/app.js?v=0.12.1-r58-people",
   "./js/calendar-core.js?v=0.12.1-r39-ux2-calendar",
   "./js/task-list.js",
   "./js/plant-record.js?v=0.12.1-r38-sx03-record",
@@ -202,4 +202,5 @@ self.addEventListener("fetch",event=>{
     })
   );
 });
+
 

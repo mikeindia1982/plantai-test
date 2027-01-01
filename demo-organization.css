@@ -86,3 +86,37 @@ html[data-demo-role="reader"] #newPlantButton,html[data-demo-role="reader"] #imp
 @media(max-width:1180px){.demo-org-grid-metrics{grid-template-columns:repeat(3,1fr)}.demo-org-employee-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:900px){.demo-org-dashboard-columns{grid-template-columns:1fr}.demo-org-assignment-row{grid-template-columns:1fr 1fr}.demo-org-assignment-row .button{grid-column:1/-1}.demo-org-role-cards{grid-template-columns:repeat(2,1fr)}.demo-employee-detail-grid{grid-template-columns:repeat(2,1fr)}.demo-employee-admin-controls{grid-template-columns:1fr 1fr}.demo-employee-admin-controls .button{grid-column:1/-1}}
 @media(max-width:640px){.demo-org-grid-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.demo-org-metric strong{font-size:1.45rem}.demo-org-employee-grid,.demo-org-role-cards,.demo-user-switch-grid,.demo-employee-detail-grid,.demo-employee-admin-controls{grid-template-columns:1fr}.demo-org-assignment-row{grid-template-columns:1fr}.demo-org-header-actions{width:100%;justify-content:stretch}.demo-org-header-actions .button{flex:1}.demo-org-tabs{display:grid;grid-template-columns:1fr 1fr}.demo-org-tabs button:last-child{grid-column:1/-1}.demo-org-hero-card{align-items:flex-start;flex-direction:column}.demo-org-hero-card .button{width:100%}.demo-org-activity{grid-template-columns:auto 1fr}.demo-org-activity time{grid-column:2}.demo-organization-switcher,.demo-employee-dialog{width:100%;max-height:calc(100dvh - 12px);margin:auto 0 0;border-radius:20px 20px 0 0}.demo-organization-switcher-card,.demo-employee-dialog-card{border-radius:20px 20px 0 0;padding:17px 15px calc(16px + env(safe-area-inset-bottom))}.demo-switch-footer .button,.demo-employee-dialog-actions .button{width:100%}}
+
+/* R58: People extends the existing demo organization and its user records. */
+.demo-people-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0 16px}
+.demo-people-summary strong{font-size:1.15rem;color:var(--text)}
+.demo-people-summary span{font-size:.9rem;color:var(--muted);padding:4px 10px;background:var(--surface-soft,#edf3f3);border-radius:8px}
+.demo-people-filters{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:10px;align-items:end}
+.demo-people-filters label{display:grid;gap:6px;min-width:0;font-size:.82rem;font-weight:650}
+.demo-people-filters :is(input,select){width:100%;min-width:0;min-height:44px;font:inherit}
+.demo-people-result-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:12px 0;flex-wrap:wrap}
+.demo-people-result-bar p{margin:0;color:var(--muted);font-size:.88rem}
+.demo-people-directory .demo-org-employee-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.demo-people-directory .demo-org-employee-card{min-width:0;grid-template-rows:auto 1fr auto}
+.demo-people-directory .demo-org-employee-card[hidden],.demo-people-directory [data-people-empty][hidden]{display:none!important}
+.demo-people-directory .demo-org-employee-main>div{min-width:0;overflow-wrap:anywhere}
+.demo-people-directory .demo-org-employee-main small{display:block;color:var(--muted);margin-top:4px}
+.demo-people-directory .demo-org-employee-card .button{width:100%;min-height:44px}
+.demo-employee-dialog:has(.demo-people-record){width:min(980px,calc(100vw - 28px))}
+.demo-people-record{min-width:0;overflow-wrap:anywhere}
+.demo-people-record-summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.demo-people-record-summary>strong{font-size:.9rem;color:var(--muted)}
+.demo-people-record-section{border-top:1px solid var(--line,#d5dfe5);padding:16px 0 4px;min-width:0}
+.demo-people-record-section h3{margin:0 0 10px;font-size:1.08rem}
+.demo-people-record .demo-employee-detail-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.demo-people-record .demo-employee-detail-grid>div{min-width:0}
+.demo-people-record .demo-employee-detail-grid strong{overflow-wrap:anywhere}
+.demo-people-connections{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.demo-people-connections article{padding:12px;background:var(--surface-soft,#f1f7f7);border:1px solid var(--line,#d5dfe5);border-radius:10px;min-width:0}
+.demo-people-connections h4{margin:0 0 6px}
+.demo-people-connections p{margin:0;color:var(--muted);line-height:1.45;font-size:.9rem}
+.demo-people-permissions{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.demo-people-permissions span{padding:5px 8px;border-radius:6px;background:#e5f0f8;color:#17526d;font-size:.8rem}
+.demo-people-event{border-left:3px solid #08749a;padding-left:10px}
+@media(max-width:900px){.demo-people-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.demo-people-filters,.demo-people-record .demo-employee-detail-grid,.demo-people-connections{grid-template-columns:1fr}.demo-people-record .demo-org-panel-head{align-items:flex-start}.demo-people-record .demo-org-close{flex-shrink:0}}

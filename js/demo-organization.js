@@ -236,10 +236,41 @@
     <article class="demo-org-panel"><div class="demo-org-panel-head"><div><p class="eyebrow">Audit Trail</p><h2>Letzte Aktivitäten</h2></div><button type="button" class="button secondary" data-demo-org-tab="activity">Alle anzeigen</button></div>${renderActivityList(5)}</article>`;
   }
 
+  // People uses the existing USERS identity registry and effective demo role/status.
+  function normalizePeopleSearch(value=''){
+    return String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('de').trim();
+  }
+  function matchesPeopleFilter(member,state,{query='',department='',status='',country=''}={}){
+    const haystack=normalizePeopleSearch([fullName(member),member.employeeNumber,member.department,member.jobTitle,member.region,member.branch,member.country||'Deutschland',member.email,roleFor(member,state).label].join(' '));
+    return normalizePeopleSearch(query).split(/\s+/).every(word=>haystack.includes(word))
+      &&(!department||member.department===department)
+      &&(!status||effectiveStatus(member,state)===status)
+      &&(!country||(member.country||'Deutschland')===country);
+  }
   function renderEmployees(state){
-    return `<article class="demo-org-panel"><div class="demo-org-panel-head"><div><p class="eyebrow">Benutzerverwaltung</p><h2>${USERS.length} Demo-Mitarbeiter</h2><p>Rollen, Status und Regionen der fiktiven Demo-Organisation.</p></div><button type="button" class="button primary" disabled title="In der Demo nur als Vorschau">＋ Mitarbeiter</button></div>
-      <div class="demo-org-employee-grid">${USERS.map(member=>{const role=roleFor(member,state);const status=effectiveStatus(member,state);return `<article class="demo-org-employee-card ${status==='disabled'?'disabled':''}"><div class="demo-org-employee-main"><span class="demo-org-avatar large">${member.firstName[0]}${member.lastName[0]}</span><div><h3>${esc(fullName(member))}</h3><p>${esc(member.jobTitle)}</p></div></div><div class="demo-org-employee-meta">${roleBadge(role)}${statusBadge(status)}<span>${esc(member.region)}</span><span>${esc(member.lastSeen)}</span></div><button type="button" class="button secondary" data-demo-employee="${member.id}">Profil & Rechte</button></article>`}).join('')}</div>
+    const options=values=>[...new Set(values)].sort((a,b)=>a.localeCompare(b,'de')).map(value=>`<option value="${esc(value)}">${esc(value)}</option>`).join('');
+    return `<article class="demo-org-panel demo-people-directory"><div class="demo-org-panel-head"><div><h2>PlantAI People</h2><p>Mitarbeiterübersicht und digitale Mitarbeiterakten · fiktive Präsentationsdaten.</p></div></div>
+      <div class="demo-people-summary"><strong>${USERS.length} Mitarbeiter</strong><span>${USERS.filter(user=>effectiveStatus(user,state)==='active').length} aktiv</span><span>${new Set(USERS.map(user=>user.country||'Deutschland')).size} Länder</span></div>
+      <div class="demo-people-filters"><label>Suche<input type="search" data-people-query placeholder="Name, Personalnummer, Region …" autocomplete="off"></label><label>Land<select data-people-country><option value="">Alle Länder</option>${options(USERS.map(user=>user.country||'Deutschland'))}</select></label><label>Abteilung<select data-people-department><option value="">Alle Abteilungen</option>${options(USERS.map(user=>user.department))}</select></label><label>Status<select data-people-status><option value="">Alle Status</option><option value="active">Aktiv</option><option value="disabled">Deaktiviert</option></select></label></div>
+      <div class="demo-people-result-bar"><p role="status" data-people-count>${USERS.length} von ${USERS.length} Mitarbeitern</p><button class="button secondary" type="button" data-people-reset>Filter zurücksetzen</button></div>
+      <div class="demo-org-employee-grid">${USERS.map(member=>{const role=roleFor(member,state);const status=effectiveStatus(member,state);return `<article class="demo-org-employee-card ${status==='disabled'?'disabled':''}" data-people-member="${esc(member.id)}"><div class="demo-org-employee-main"><span class="demo-org-avatar large">${esc(member.firstName[0]+member.lastName[0])}</span><div><h3>${esc(fullName(member))}</h3><p>${esc(member.jobTitle)}</p><small>${esc(member.employeeNumber)}</small></div></div><div class="demo-org-employee-meta">${roleBadge(role)}${statusBadge(status)}<span>${esc(member.department)}</span><span>${esc(member.region)}</span></div><button type="button" class="button secondary" data-demo-employee="${esc(member.id)}">Mitarbeiterakte öffnen</button></article>`}).join('')}</div>
+      <p data-people-empty hidden>Keine Mitarbeiter mit diesen Filtern gefunden.</p>
     </article>`;
+  }
+  function bindPeopleFilters(root){
+    const query=root.querySelector('[data-people-query]');if(!query)return;
+    const country=root.querySelector('[data-people-country]'),department=root.querySelector('[data-people-department]'),status=root.querySelector('[data-people-status]');
+    const count=root.querySelector('[data-people-count]'),empty=root.querySelector('[data-people-empty]');
+    const apply=()=>{
+      const state=orgState(),filters={query:query.value,country:country.value,department:department.value,status:status.value};
+      let visible=0;
+      root.querySelectorAll('[data-people-member]').forEach(card=>{const member=USERS.find(user=>user.id===card.dataset.peopleMember);card.hidden=!member||!matchesPeopleFilter(member,state,filters);if(!card.hidden)visible++;});
+      count.textContent=`${visible} von ${USERS.length} Mitarbeitern`;empty.hidden=visible!==0;
+    };
+    query.addEventListener('input',apply);
+    [country,department,status].forEach(field=>field.addEventListener('change',apply));
+    root.querySelector('[data-people-reset]').addEventListener('click',()=>{[query,country,department,status].forEach(field=>field.value='');apply();query.focus();});
+    apply();
   }
 
   function renderRoles(state){
@@ -317,55 +348,54 @@
     dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close()});
     return dialog;
   }
+  function canViewDemoEmployee(viewer,member,state){
+    if(!viewer||!member||effectiveStatus(viewer,state)!=='active')return false;
+    const role=roleFor(viewer,state).id;
+    return role==='admin'||viewer.id===member.id||(role==='teamlead'&&viewer.region===member.region);
+  }
+  function renderEmployeeRecord(member,state,viewer){
+    const role=roleFor(member,state),status=effectiveStatus(member,state);
+    const canEdit=roleFor(viewer,state).id==='admin';
+    const assigned=plants().filter(plant=>assignedUserId(plant.id,state)===member.id);
+    const visible=assignedPlants(member,state);
+    const field=(label,value)=>`<div><span>${esc(label)}</span><strong>${esc(value||'Nicht hinterlegt')}</strong></div>`;
+    return `<div class="demo-employee-dialog-card demo-people-record" data-people-record="${esc(member.id)}">
+      <div class="demo-org-panel-head"><div class="demo-org-employee-main"><span class="demo-org-avatar large">${esc(member.firstName[0]+member.lastName[0])}</span><div><p class="eyebrow">Mitarbeiterakte · Demo</p><h2 id="demoEmployeeTitle">${esc(fullName(member))}</h2><p>${esc(member.jobTitle)} · ${esc(member.region)}</p></div></div><button type="button" class="demo-org-close" data-demo-dialog-close aria-label="Schließen">×</button></div>
+      <div class="demo-people-record-summary">${roleBadge(role)}${statusBadge(status)}<strong>${esc(member.employeeNumber)}</strong></div>
+      <section class="demo-people-record-section"><h3>Stammdaten & Kontakt</h3><div class="demo-employee-detail-grid">${field('Vorname',member.firstName)}${field('Nachname',member.lastName)}${field('Personalnummer',member.employeeNumber)}${field('E-Mail',member.email)}${field('Mobiltelefon',member.mobile)}${field('Telefon',member.phone)}</div></section>
+      <section class="demo-people-record-section"><h3>Organisation & Zuständigkeit</h3><div class="demo-employee-detail-grid">${field('Abteilung',member.department)}${field('Position',member.jobTitle)}${field('Land',member.country||'Deutschland')}${field('Standort',member.branch)}${field('Region',member.region)}${field('Eintrittsdatum',member.startDate)}${field('Vorgesetzter',member.managerName)}${field('Direkt zugewiesene Anlagen',String(assigned.length))}${field('Sichtbarer Anlagenbereich',String(visible.length))}</div></section>
+      <section class="demo-people-record-section"><h3>Entwicklung & Ausstattung</h3><div class="demo-people-connections"><article><h4>Academy</h4><p>Die Academy-Demo ist verfügbar. Ein individueller Lernplan ist noch nicht mit dieser Akte verknüpft.</p></article><article><h4>Assets</h4><p>Fahrzeug, IT und Arbeitsmittel sind noch nicht zugeordnet. Die Ausstattungserfassung folgt separat.</p></article><article><h4>Dokumente</h4><p>Keine Personaldokumente im Demo-Modul. Reale Dokumente erfordern ein separates Rechte- und Speicherkonzept.</p></article></div></section>
+      <section class="demo-people-record-section"><h3>Rollen & Rechte</h3><p class="muted-small">Lokale Simulation für den Pitch, keine serverseitige Autorisierung.</p><div class="demo-people-permissions">${role.permissions.map(permission=>`<span>${esc(PERMISSION_LABELS[permission]||permission)}</span>`).join('')}</div>
+      ${canEdit?`<div class="demo-employee-admin-controls"><label>Rolle<select data-demo-role-change>${Object.values(ROLES).map(item=>`<option value="${item.id}" ${item.id===role.id?'selected':''}>${esc(item.label)}</option>`).join('')}</select></label><label>Status<select data-demo-status-change><option value="active" ${status==='active'?'selected':''}>Aktiv</option><option value="disabled" ${status==='disabled'?'selected':''}>Deaktiviert</option></select></label><button type="button" class="button primary" data-demo-save-user>Demo-Änderung speichern</button></div>`:''}</section>
+      <section class="demo-people-record-section"><h3>Demo-Aktivitäten</h3><p class="muted-small">Ausschnitt aus den fiktiven Präsentationsdaten, kein Personal-Audit.</p><p>${esc(member.lastSeen||'Keine Angaben')}</p>${ACTIVITY_SEED.filter(item=>item.userId===member.id).map(item=>`<p class="demo-people-event">${esc(item.text)}</p>`).join('')}</section>
+      <div class="demo-employee-dialog-actions"><button type="button" class="button secondary" data-demo-switch-person ${status==='disabled'?'disabled':''}>Als diesen Benutzer anzeigen</button><button type="button" class="button secondary" data-demo-dialog-close>Schließen</button></div></div>`;
+  }
   function showEmployee(userId){
-    const state=orgState();
-    const member=userById(userId);
-    const role=roleFor(member,state);
-    const status=effectiveStatus(member,state);
-    const assigned=assignedPlants(member,state);
+    if(!isDemo())return;
+    const state=orgState(),member=USERS.find(user=>user.id===userId),viewer=activeUser(state);
+    if(!canViewDemoEmployee(viewer,member,state))return;
     const dialog=employeeDialog();
-    const canEdit=roleFor(activeUser(state),state).id==='admin';
-    dialog.innerHTML=`<div class="demo-employee-dialog-card"><div class="demo-org-panel-head"><div class="demo-org-employee-main"><span class="demo-org-avatar large">${member.firstName[0]}${member.lastName[0]}</span><div><p class="eyebrow">Demo-Mitarbeiter</p><h2>${esc(fullName(member))}</h2><p>${esc(member.jobTitle)} · ${esc(member.region)}</p></div></div><button type="button" class="demo-org-close" data-demo-dialog-close aria-label="Schließen">×</button></div><div class="demo-employee-detail-grid"><div><span>Rolle</span>${roleBadge(role)}</div><div><span>Status</span>${statusBadge(status)}</div><div><span>E-Mail</span><strong>${esc(member.email)}</strong></div><div><span>Personalnummer</span><strong>${esc(member.employeeNumber)}</strong></div><div><span>Zugewiesene Anlagen</span><strong>${assigned.length}</strong></div><div><span>Letzte Aktivität</span><strong>${esc(member.lastSeen)}</strong></div></div>${canEdit?`<div class="demo-employee-admin-controls"><label>Rolle<select data-demo-role-change>${Object.values(ROLES).map(item=>`<option value="${item.id}" ${item.id===role.id?'selected':''}>${esc(item.label)}</option>`).join('')}</select></label><label>Status<select data-demo-status-change><option value="active" ${status==='active'?'selected':''}>Aktiv</option><option value="disabled" ${status==='disabled'?'selected':''}>Deaktiviert</option></select></label><button type="button" class="button primary" data-demo-save-user>Demo-Änderung speichern</button></div>`:''}<div class="demo-employee-dialog-actions"><button type="button" class="button secondary" data-demo-switch-person ${status==='disabled'?'disabled':''}>Als diesen Benutzer anzeigen</button><button type="button" class="button secondary" data-demo-dialog-close>Schließen</button></div></div>`;
+    dialog.setAttribute('aria-labelledby','demoEmployeeTitle');
+    dialog.innerHTML=renderEmployeeRecord(member,state,viewer);
     dialog.querySelectorAll('[data-demo-dialog-close]').forEach(button=>button.addEventListener('click',()=>dialog.close()));
     dialog.querySelector('[data-demo-switch-person]')?.addEventListener('click',()=>switchUser(member.id));
     dialog.querySelector('[data-demo-save-user]')?.addEventListener('click',()=>{
-      const next=orgState();
-      next.roleOverrides[member.id]=dialog.querySelector('[data-demo-role-change]').value;
-      next.statusOverrides[member.id]=dialog.querySelector('[data-demo-status-change]').value;
-      if(member.id==='julia'&&next.statusOverrides[member.id]==='disabled'){
-        alert('Der Demo-Admin Julia Schneider bleibt für den Pitch aktiv.');
-        next.statusOverrides[member.id]='active';
+      if(!isDemo())return;
+      const next=orgState(),current=activeUser(next);
+      if(roleFor(current,next).id!=='admin')return;
+      const requestedRole=dialog.querySelector('[data-demo-role-change]').value,requestedStatus=dialog.querySelector('[data-demo-status-change]').value;
+      if(!Object.hasOwn(ROLES,requestedRole)||!['active','disabled'].includes(requestedStatus))return;
+      // Preserve the established demo administrator so that the pitch can always switch back.
+      if(member.id==='julia'&&(requestedStatus!=='active'||requestedRole!=='admin')){
+        alert('Der Demo-Admin Julia Schneider bleibt für den Pitch aktiv und in der Admin-Rolle.');
+        return;
       }
+      next.roleOverrides[member.id]=requestedRole;
+      next.statusOverrides[member.id]=requestedStatus;
       saveState(next);
       dialog.close();
       renderOrgView('employees');
       decorateDemoChrome();
-    });
-    if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
-  }
-
-  function switcherDialog(){
-    let dialog=document.querySelector('#demoOrganizationSwitcher');
-    if(dialog)return dialog;
-    dialog=document.createElement('dialog');
-    dialog.id='demoOrganizationSwitcher';
-    dialog.className='demo-organization-switcher';
-    document.body.appendChild(dialog);
-    dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close()});
-    return dialog;
-  }
-  function showUserSwitcher(){
-    const state=orgState();
-    const current=activeUser(state);
-    const dialog=switcherDialog();
-    dialog.innerHTML=`<div class="demo-organization-switcher-card"><div class="demo-org-panel-head"><div><p class="eyebrow">Demo-Organisation</p><h2>Benutzer wechseln</h2><p>Wechsle die Rolle und Perspektive für den Pitch.</p></div><button type="button" class="demo-org-close" data-demo-switch-close aria-label="Schließen">×</button></div><div class="demo-user-switch-grid">${USERS.map(member=>{const role=roleFor(member,state);const status=effectiveStatus(member,state);const active=member.id===current.id;return `<button type="button" class="demo-user-switch-card ${active?'active':''} ${status==='disabled'?'disabled':''}" data-demo-switch-user="${member.id}" ${status==='disabled'?'disabled':''}><span class="demo-org-avatar large">${member.firstName[0]}${member.lastName[0]}</span><span><strong>${esc(fullName(member))}</strong><small>${esc(role.label)} · ${esc(member.region)}</small></span><b>${status==='disabled'?'Gesperrt':active?'Aktiv':'Wechseln'}</b></button>`}).join('')}</div><div class="demo-switch-footer"><button type="button" class="button secondary" data-demo-reset-org>Demo-Organisation zurücksetzen</button><button type="button" class="button secondary" data-demo-switch-close>Schließen</button></div></div>`;
-    dialog.querySelectorAll('[data-demo-switch-close]').forEach(button=>button.addEventListener('click',()=>dialog.close()));
-    dialog.querySelectorAll('[data-demo-switch-user]').forEach(button=>button.addEventListener('click',()=>{if(button.dataset.demoSwitchUser!==current.id)switchUser(button.dataset.demoSwitchUser)}));
-    dialog.querySelector('[data-demo-reset-org]')?.addEventListener('click',()=>{
-      if(!confirm('Demo-Organisation inklusive Rollen und Anlagenzuordnungen zurücksetzen?'))return;
-      resetOrganizationState();
-      const reset=document.querySelector('[data-demo-reset]');
-      if(reset)reset.click();else location.reload();
     });
     if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
   }
@@ -401,6 +431,7 @@
   }
 
   function bindOrgView(root){
+    bindPeopleFilters(root);
     root.querySelectorAll('[data-demo-org-tab]').forEach(button=>button.addEventListener('click',()=>renderOrgView(button.dataset.demoOrgTab)));
     root.querySelectorAll('[data-demo-employee]').forEach(button=>button.addEventListener('click',()=>showEmployee(button.dataset.demoEmployee)));
     root.querySelectorAll('[data-demo-open-plant]').forEach(button=>button.addEventListener('click',()=>openPlant(button.dataset.demoOpenPlant)));

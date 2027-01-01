@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const endpoint=process.env.VTA_TEST_CDP;
+const base=process.env.VTA_LAYOUT_TEST_URL||'http://localhost:5501/';
+test('People in the existing isolated demo organization: search, employee record, responsive view and dashboard return',{skip:!endpoint,timeout:120000},async()=>{
+  // Separate incognito context so the demo workspace switches cannot affect any other regression test.
+  const info=await (await fetch(endpoint+'/json/version')).json();
+  const socket=new WebSocket(info.webSocketDebuggerUrl);
+  await new Promise((resolve,reject)=>{socket.onopen=resolve;socket.onerror=reject;});
+  let id=0,contextId,sessionId;const pending=new Map();
+  socket.onmessage=({data})=>{const message=JSON.parse(data);const request=pending.get(message.id);if(!request)return;pending.delete(message.id);message.error?request.reject(new Error(message.error.message)):request.resolve(message.result);};
+  const command=(method,params={},session)=>new Promise((resolve,reject)=>{const key=++id;pending.set(key,{resolve,reject});socket.send(JSON.stringify({id:key,method,params,...(session?{sessionId:session}:{})}));setTimeout(()=>{if(pending.delete(key))reject(new Error(method+' timeout'));},15000).unref();});
+  const call=(method,params={})=>command(method,params,sessionId);
+  const evaluate=async expression=>{const result=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(result.exceptionDetails)throw new Error(result.exceptionDetails.exception?.description||result.exceptionDetails.text);return result.result.value;};
+  const until=async expression=>{let last;for(let i=0;i<150;i++){try{if(await evaluate(expression))return;}catch(error){last=error.message;}await new Promise(r=>setTimeout(r,150));}throw new Error('Timed out: '+expression+(last?'; '+last:''));};
+  const ready="document.readyState==='complete' && document.querySelector('#activePlantSelect')?.options.length>0 && Boolean(document.querySelector('#profileButton'))";
+  try{
+    ({browserContextId:contextId}=await command('Target.createBrowserContext'));
+    const {targetId}=await command('Target.createTarget',{url:'about:blank',browserContextId:contextId});
+    ({sessionId}=await command('Target.attachToTarget',{targetId,flatten:true}));
+    await call('Page.enable');await call('Runtime.enable');
+    await call('Emulation.setDeviceMetricsOverride',{width:1365,height:800,deviceScaleFactor:1,mobile:false});
+    await call('Page.navigate',{url:base});
+    await until(ready);
+    assert.equal(await evaluate("Boolean(document.querySelector('[data-demo-org-nav]'))"),false);
+    await evaluate("document.querySelector('#profileButton').click()");
+    await until("Boolean(document.querySelector('#workspaceSwitcher[open] [data-workspace=demo]'))");
+    await evaluate("document.querySelector('#workspaceSwitcher [data-workspace=demo]').click()");
+    await until(ready+" && localStorage.getItem('vta-workspace-mode-v01')==='demo' && Boolean(document.querySelector('#demoWorkspaceBanner'))");
+    await evaluate("document.querySelector('#profileButton').click()");
+    await until("Boolean(document.querySelector('#workspaceSwitcher[open] #demoOrganizationLauncher'))");
+    await evaluate("document.querySelector('#demoOrganizationLauncher').click()");
+    await until(ready+" && localStorage.getItem('vta-demo-organization-active-v01')==='1' && Boolean(document.querySelector('#demoOrganizationView:not(.hidden) [data-demo-org-tab=employees]'))");
+    assert.ok(await evaluate("document.querySelectorAll('#demoOrganizationView .demo-org-metric').length>=4"));
+    await evaluate("document.querySelector('#demoOrganizationView [data-demo-org-tab=employees]').click()");
+    await until("document.querySelectorAll('[data-people-member]').length===36");
+    await evaluate("(()=>{const q=document.querySelector('[data-people-query]');q.value='DEMO-4711';q.dispatchEvent(new Event('input',{bubbles:true}));})()");
+    assert.equal(await evaluate("document.querySelectorAll('[data-people-member]:not([hidden])').length"),1);
+    await evaluate("document.querySelector('[data-people-member]:not([hidden]) [data-demo-employee]').click()");
+    await until("Boolean(document.querySelector('#demoEmployeeDialog[open] [data-people-record=lukas]'))");
+    assert.equal(await evaluate("document.querySelector('#demoEmployeeTitle').textContent"),'Lukas Beispiel');
+    assert.ok(await evaluate("document.querySelector('[data-people-record]').textContent.includes('DEMO-4711')"));
+    assert.ok(await evaluate("document.querySelector('[data-people-record]').textContent.includes('noch nicht mit dieser Akte verknüpft')"));
+    assert.ok(await evaluate("Boolean(document.querySelector('[data-demo-save-user]'))"));
+    await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+    assert.ok(await evaluate("(()=>{const d=document.querySelector('#demoEmployeeDialog');return d.scrollWidth<=d.clientWidth+2})()"),'Employee modal overflows horizontally on mobile');
+    await evaluate("document.querySelector('#demoEmployeeDialog [data-demo-dialog-close]').click()");
+    await evaluate("document.querySelector('[data-people-reset]').click()");
+    assert.equal(await evaluate("document.querySelectorAll('[data-people-member]:not([hidden])').length"),36);
+    await evaluate("document.querySelector('#demoOrganizationView [data-demo-org-tab=dashboard]').click()");
+    await until("document.querySelectorAll('#demoOrganizationView .demo-org-metric').length>=4");
+    assert.ok(await evaluate("Boolean(document.querySelector('#demoOrganizationView [data-demo-user-switch]'))"));
+  }finally{if(contextId)await command('Target.disposeBrowserContext',{browserContextId:contextId}).catch(()=>{});socket.close();}
+});
