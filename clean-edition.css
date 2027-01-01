@@ -1296,6 +1296,8 @@ input:is([type="date"],[type="time"],[type="datetime-local"])::-webkit-date-and-
 .r62-master-disclosure[open]>summary::after{transform:rotate(225deg)}
 .r62-master-disclosure>summary:focus-visible{outline:2px solid var(--primary);outline-offset:-3px;border-radius:12px}
 .r62-master-content{display:grid;gap:12px;padding:0 16px 16px;min-width:0}
+/* Explicitly remove closed content from layout, including Chromium details content boxes. */
+.r62-master-disclosure:not([open])>.r62-master-content{display:none}
 .r62-master-content .form-grid>*{min-width:0}
 .r62-master-content :is(input,select){width:100%;min-height:44px;font-size:16px;box-sizing:border-box}
 .r62-master-content .plant-import-pagination{flex-wrap:wrap}

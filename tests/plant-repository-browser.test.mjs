@@ -452,6 +452,7 @@ test('direct master stores 10000 spreadsheet rows under localStorage quota, pers
   assert.ok(await evaluate("document.querySelector('[data-plant-row]').getClientRects().length>0"));
   await evaluate("document.querySelector('.r62-master-disclosure summary').click()");
   assert.equal(await evaluate("document.querySelector('.r62-master-disclosure').open"),true);
+  assert.ok(await evaluate("document.querySelector('[data-master-search]').getClientRects().length>0"));
   for(const width of [1363,768,390,320]){
     await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});
     assert.ok(await evaluate("(()=>{const e=document.querySelector('#centralMasterOverview');return e.scrollWidth<=e.clientWidth+2&&document.querySelector('[data-master-search]').getBoundingClientRect().height>=44})()"),`catalog fit ${width}px`);
@@ -464,6 +465,7 @@ test('direct master stores 10000 spreadsheet rows under localStorage quota, pers
   assert.match(await evaluate("document.querySelector('[data-master-count]').textContent"),/^1 von 10000/);
   await evaluate("document.querySelector('.r62-master-disclosure summary').click()");
   assert.equal(await evaluate("document.querySelector('.r62-master-disclosure').open"),false);
+  assert.equal(await evaluate("document.querySelector('[data-master-search]').getClientRects().length"),0);
  });
 });
 
