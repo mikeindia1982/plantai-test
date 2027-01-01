@@ -856,3 +856,70 @@ test('R68 saved report survives visit completion, discard refusal, revision conf
   assert.equal(await evaluate(field+".value"),'R68 Neuerer Bericht');assert.equal(await evaluate(report+".revision"),4);assert.deepEqual(await evaluate(other),otherBefore);
  });
 });
+
+test('R69 approved report opens an isolated printable A4 document offline with only its saved revision and photos',{skip:!endpoint,timeout:120000},async()=>{
+ await isolatedBrowser(async(evaluate,navigate,send,url)=>{
+  await evaluate(`(()=>{
+    const raster='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0ioAAAAASUVORK5CYII=';
+    const visit={id:'r69-visit',title:'R69 Besuch',appointmentType:'visit',start:'2026-12-30T09:00',end:'2026-12-30T10:00',status:'done',modeStatus:'completed',completedAt:'2026-12-30T10:00:00Z',initialSituation:'R69 Nicht freigegebene Besuchsdaten',photos:[{id:'selected',name:'Ausgewähltes Foto.png',dataUrl:raster},{id:'other',name:'Nicht ausgewähltes Foto.png',dataUrl:raster}]};
+    const plant=(id,name)=>({id,master:{name,type:'municipal'},address:{state:'Brandenburg'},contacts:[{name:'R69 Kontakt'}],visits:[visit],actions:[]});
+    const report=(plantId,text)=>({id:'report-r69-visit',plantId,visitId:'r69-visit',type:'visit-report',title:'R69 Freigegebener Bericht <Probe>',plantName:plantId==='r69-a'?'R69 Gespeicherter Anlagenname':'R69 Fremdanlage',plantNumber:'4711',operator:'R69 Zweckverband',employee:'R69 Mitarbeiter',contact:'R69 Ansprechpartner',visitDate:'2026-12-30',status:'approved',revision:1,sections:[{id:'findings',title:'Feststellungen',text}],photoIds:['selected','missing'],createdAt:'2026-12-30T10:00:00Z',updatedAt:'2026-12-30T10:00:00Z'});
+    localStorage.setItem('vta-workspace-mode-v01','demo');
+    localStorage.setItem('vta-demo-workspace-version-v01','3');
+    localStorage.setItem('abwasser-plants-v07',JSON.stringify([plant('r69-a','R69 Anlage A'),plant('r69-b','R69 Anlage B')]));
+    localStorage.setItem('abwasser-active-plant-v07','r69-a');
+    localStorage.setItem('vta-visit-reports-v01',JSON.stringify({'r69-a:r69-visit':report('r69-a','R69 Gespeicherter Text'),'r69-b:r69-visit':report('r69-b','R69 Fremdbericht')}));
+  })()`);
+  await send('Page.navigate',{url:url.href});
+  const wait=async expression=>{for(let i=0;i<150;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,150));}throw Error('Missing UI '+expression);};
+  await wait("document.documentElement.dataset.plantaiReady==='true' && typeof document.querySelector('[data-primary-view=plants]')?.onclick==='function'");
+  await evaluate("document.querySelector('[data-primary-view=plants]').click()");
+  await wait("!!document.querySelector('[data-open-plant=r69-a]')");
+  await evaluate("document.querySelector('[data-open-plant=r69-a]').click()");
+  await wait("!!document.querySelector('[data-plant-page=visits]')");
+  await evaluate("document.querySelector('[data-plant-page=visits]').click()");
+  await wait("!!document.querySelector('[data-history-report=r69-visit]')");
+  const open=async()=>{await evaluate("document.querySelector('[data-history-report=r69-visit]').click()");await wait("!!document.querySelector('#visitReportDialog[open] [data-report-print]')");};
+  const all="JSON.parse(localStorage.getItem('vta-visit-reports-v01'))",report=all+"['r69-a:r69-visit']",other=all+"['r69-b:r69-visit']";
+  const original=await evaluate(report),otherBefore=await evaluate(other);
+  await open();
+  // Capture the requested local preview URL without opening a second target.
+  await evaluate("window.open=(url,target)=>{window.__r69Opened={url,target};return {opener:window,location:{replace(value){window.__r69BlobUrl=value}},close(){}}};window.confirm=()=>true");
+  await evaluate("(()=>{const e=document.querySelector('[data-report-section-text]');e.value='R69 Nicht gespeicherter Entwurf';e.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('[data-report-print]').click()})()");
+  assert.match(await evaluate("document.querySelector('[data-report-message]').textContent"),/zuerst speichern/);
+  assert.equal(await evaluate("Boolean(window.__r69BlobUrl)"),false);
+  assert.deepEqual(await evaluate(report),original);
+  await evaluate("document.querySelector('[data-report-close]').click()");
+  await open();
+  await evaluate("localStorage.setItem('vta-workspace-mode-v01','production');document.querySelector('[data-report-print]').click()");
+  assert.match(await evaluate("document.querySelector('[data-report-message]').textContent"),/Arbeitsbereich/);
+  assert.equal(await evaluate("Boolean(window.__r69BlobUrl)"),false);
+  await evaluate("localStorage.setItem('vta-workspace-mode-v01','demo')");
+  await evaluate(`(()=>{const data=${all};data['r69-a:r69-visit'].revision=2;data['r69-a:r69-visit'].sections[0].text='R69 Neuer gespeicherter Text <Probe>';localStorage.setItem('vta-visit-reports-v01',JSON.stringify(data))})()`);
+  await evaluate("document.querySelector('[data-report-print]').click()");
+  assert.match(await evaluate("document.querySelector('[data-report-message]').textContent"),/zwischenzeitlich/);
+  assert.equal(await evaluate("Boolean(window.__r69BlobUrl)"),false);
+  await evaluate("document.querySelector('[data-report-close]').click()");await open();
+  const newest=await evaluate(report);
+  await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+  try{
+    await evaluate("document.querySelector('[data-report-print]').click()");
+    const previewUrl=await evaluate("window.__r69BlobUrl");
+    assert.match(previewUrl,/^blob:/);
+    assert.deepEqual(await evaluate("window.__r69Opened"),{url:'about:blank',target:'_blank'});
+    const preview=await evaluate(`(async()=>{const html=await (await fetch(window.__r69BlobUrl)).text();const doc=new DOMParser().parseFromString(html,'text/html');return {title:doc.title,text:doc.querySelector('.paper').textContent,imgs:Array.from(doc.querySelectorAll('.photos img'),e=>e.getAttribute('src')),missing:doc.querySelectorAll('.photos .missing').length,revision:doc.querySelector('.paper').dataset.reportRevision,foreign:html.includes('Nicht ausgewähltes Foto.png')};})()`);
+    assert.equal(preview.revision,'2');
+    for(const text of ['R69 Neuer gespeicherter Text <Probe>','R69 Gespeicherter Anlagenname','R69 Ansprechpartner','TEST-/DEMO-DATEN','4711','r69-a / r69-visit'])assert.ok(preview.text.includes(text),text);
+    for(const text of ['R69 Fremdbericht','R69 Nicht freigegebene Besuchsdaten','R69 Nicht gespeicherter Entwurf'])assert.ok(!preview.text.includes(text),text);
+    assert.equal(preview.imgs.length,1);assert.match(preview.imgs[0],/^data:image\/png;base64,/);assert.equal(preview.missing,1);assert.equal(preview.foreign,false);
+    assert.deepEqual(await evaluate(report),newest);assert.deepEqual(await evaluate(other),otherBefore);
+    // Render the actual report-only preview as a valid browser PDF, with no network.
+    await send('Page.navigate',{url:previewUrl});
+    await wait("document.readyState==='complete' && document.querySelector('.paper')?.dataset.reportRevision==='2' && !!document.querySelector('#printReport')");
+    await wait("Array.from(document.images).every(img=>img.complete && img.naturalWidth>0)");
+    const pdf=await send('Page.printToPDF',{preferCSSPageSize:true,printBackground:true});
+    const bytes=Buffer.from(pdf.data,'base64');
+    assert.equal(bytes.subarray(0,5).toString(),'%PDF-');assert.ok(bytes.length>1000);
+  }finally{await send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1}).catch(()=>{});}
+ });
+});

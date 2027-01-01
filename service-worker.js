@@ -1,5 +1,5 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r68-report-revision-fix`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r69-report-print`;
 const FILES=[
   "./",
   "./index.html",
@@ -44,7 +44,7 @@ const FILES=[
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/navigation-enhancements.js?v=0.12.1-r56-navigation",
-  "./js/app.js?v=0.12.1-r68-report-revision-fix",
+  "./js/app.js?v=0.12.1-r69-report-print",
   "./js/communication-policy.js?v=0.12.1-r65-communication",
   "./js/calendar-core.js?v=0.12.1-r39-ux2-calendar",
   "./js/task-list.js",
@@ -104,7 +104,8 @@ const FILES=[
   "./js/document-review-enhancements.js?v=0.11.0-alpha.23",
   "./js/visit-guide-enhancements.js?v=0.12.1-r23-visit-trials",
   "./js/newsletter-consent.js?v=0.11.0-alpha.74-newsletter-consent1",
-  "./js/visit-report-enhancements.js?v=0.12.1-r68-report-revision",
+  "./js/visit-report-enhancements.js?v=0.12.1-r69-report-print",
+  "./js/visit-report-print.js?v=0.12.1-r69-report-print",
   "./js/visit-report-core.js?v=0.12.1-r68-report-revision",
   "./js/visit-trials.js?v=0.12.1-r23-visit-trials",
   "./js/visit-trials.js",

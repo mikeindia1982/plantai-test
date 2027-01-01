@@ -1,6 +1,7 @@
 import {trialReportLines} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
-import {registerFieldEditor,discardFieldEdits} from "./field-edit-guard.js";
+import {registerFieldEditor,discardFieldEdits,hasFieldEdits} from "./field-edit-guard.js";
 import {visitReportScope,readVisitReportMap,reportEntry,sameReport,saveVisitReport} from "./visit-report-core.js?v=0.12.1-r68-report-revision";
+import {buildVisitReportPrintHtml} from "./visit-report-print.js?v=0.12.1-r69-report-print";
 (()=>{
   const STORAGE_PLANTS='abwasser-plants-v07';
   const STORAGE_ACTIVE_PLANT='abwasser-active-plant-v07';
@@ -278,7 +279,7 @@ import {visitReportScope,readVisitReportMap,reportEntry,sameReport,saveVisitRepo
       <p class="visit-report-note">${useSaved?'Die gespeicherte Fassung bleibt Grundlage. Nur auf ausdrücklichen Wunsch wird sie aus aktuellen Besuchsdaten neu erstellt.':'Der Entwurf wird aus erfassten Besuchsdaten und festen Textbausteinen erzeugt. Nicht ausgefüllte Bereiche erscheinen nicht.'}</p>
       <div class="visit-report-sections">${(draft.sections||[]).map(section=>`<section data-report-section="${esc(section.id)}"><input data-report-section-title value="${esc(section.title)}" aria-label="Abschnittstitel"><textarea data-report-section-text rows="${Math.max(3,Math.min(8,clean(section.text).split('\n').length+1))}">${esc(section.text)}</textarea></section>`).join('')}</div>
       ${reportPhotosHtml(visit,{photoIds:draft.photoIds})}
-      <p role="status" class="form-note" data-report-message></p><div class="visit-report-actions">${existing?'<button type="button" class="button secondary" data-report-regenerate>Aus Besuchsdaten neu erstellen</button>':''}<button type="button" class="button secondary" data-report-close>${finishAfter?'Zurück zum Besuch':'Schließen'}</button><button type="button" class="button secondary" data-report-copy>Text kopieren</button><button type="button" class="button primary" data-report-approve>${finishAfter?'Bericht freigeben & Besuch beenden':'Änderungen speichern'}</button></div>
+      <p role="status" class="form-note" data-report-message></p><div class="visit-report-actions">${existing?'<button type="button" class="button secondary" data-report-regenerate>Aus Besuchsdaten neu erstellen</button>':''}<button type="button" class="button secondary" data-report-close>${finishAfter?'Zurück zum Besuch':'Schließen'}</button><button type="button" class="button secondary" data-report-copy>Text kopieren</button>${useSaved&&existing.status==='approved'&&Number.isSafeInteger(existing.revision)&&existing.revision>0?'<button type="button" class="button secondary" data-report-print>PDF / Drucken</button>':''}<button type="button" class="button primary" data-report-approve>${finishAfter?'Bericht freigeben & Besuch beenden':'Änderungen speichern'}</button></div>
     </div>`;
     document.body.appendChild(dialog);
     const close=()=>{try{dialog.close()}catch{}dialog.remove()};
@@ -298,6 +299,30 @@ import {visitReportScope,readVisitReportMap,reportEntry,sameReport,saveVisitRepo
       if(failure||latest.error||!sameReport(latest.report,existing)){message.textContent=failure||latest.error||'Der Bericht wurde zwischenzeitlich geändert. Bitte erneut öffnen.';return;}
       if(!confirm('Bericht aus Besuchsdaten neu erstellen? Manuell bearbeitete Texte werden im Entwurf ersetzt. Die gespeicherte Fassung bleibt bis zum Speichern unverändert.'))return;
       guard.clean();close();showReportDialog({plant,visit,finishAfter,regenerate:true});
+    };
+    const printButton=dialog.querySelector('[data-report-print]');
+    if(printButton)printButton.onclick=()=>{
+      const failure=validateContext();
+      if(failure){message.textContent=failure;return;}
+      if(hasFieldEdits(dialog)){message.textContent='Bitte Änderungen zuerst speichern und die freigegebene Fassung erneut öffnen.';return;}
+      const latest=readReport(plant.id,visit.id),current=matchingVisit(plant.id,visit.id);
+      if(!current||latest.error||!sameReport(latest.report,existing)){message.textContent=latest.error||'Der Bericht wurde zwischenzeitlich geändert. Bitte erneut öffnen.';return;}
+      const result=buildVisitReportPrintHtml(latest.report,current.visit,{plantId:current.plant.id,scope});
+      if(result.error){message.textContent=result.error;return;}
+      const blobUrl=URL.createObjectURL(new Blob([result.html],{type:'text/html;charset=utf-8'}));
+      let tab;
+      try{
+        tab=window.open('about:blank','_blank');
+        if(!tab)throw Error('Druckansicht blockiert');
+        tab.opener=null;
+        tab.location.replace(blobUrl);
+        message.textContent='';
+        setTimeout(()=>URL.revokeObjectURL(blobUrl),300000);
+      }catch{
+        URL.revokeObjectURL(blobUrl);
+        try{tab?.close()}catch{}
+        message.textContent='Druckansicht konnte nicht geöffnet werden. Bitte neue Tabs für diese Seite erlauben und erneut versuchen.';
+      }
     };
     dialog.querySelector('[data-report-copy]').onclick=async()=>{
       const failure=validateContext();if(failure){message.textContent=failure;return;}
