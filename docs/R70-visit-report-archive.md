@@ -1,0 +1,10 @@
+# R70 – lokales PDF-Archiv für Besuchsberichte
+
+Basis R69, Workflow #94 (338/338, isoliertes Testdeployment). PC-A06 / RP-07 / RP-15.
+
+- Im freigegebenen Besuchsbericht PDF über R69 drucken/als Datei sichern, anschließend PDF-Datei auswählen und ausdrücklich der angezeigten Revision zuordnen. Browser-Druckdialog stellt der PWA keine erzeugten Bytes bereit. Kein automatischer Import oder Versand; Nutzer bestätigt die Inhaltszuordnung selbst, keine automatische Inhalts-/Malwareprüfung.
+- Maximal 8 MiB je Datei; plausibler PDF-Kopf und -Ende, SHA-256, unveränderte Bytes. Eine archivierte PDF pro Revision, kein Überschreiben; beim Speichern einer neuen Berichtsfassung ältere Referenzen behalten. PDF über dieselbe Anlagenakte/den Besuch wieder öffnen (Browser-PDF-Ansicht). Demo und persönlicher Bereich getrennt über explizite Berichtreferenz und Scope; Organisation und R44 bleiben gesperrt.
+- Binärdatei und Metadaten in einem bestehenden IndexedDB-Dateidatensatz mit reservierter ID; keine neue DB, kein Schemawechsel. Dokumentenzentrale kann reservierte IDs nicht über ihren gewöhnlichen Dateipfad lesen/überschreiben/entfernen. Archivverweis im bestehenden Berichtsdatensatz, erst nach bestätigtem Binärspeichern. Bei Fehlschlag nur den neu erzeugten BLOB zurückrollen. Keine storeübergreifende atomare Transaktion; falls Rollback scheitert, verwaiste Datei ohne UI-Zugriff möglich. Demo-Reset entfernt Referenzen, nicht automatisch Binärdateien.
+- Experimenteller Backup-Validator erkennt Archive in aktiver und inaktiver Workspace-Berichtsmap, prüft Binär-/Metadatenreferenz, meldet abgehängte Dateien; keine Restore-/Vollbackup-Freigabe. Bestehende Gesamtlimits gelten weiterhin und sind keine Gerätequotagarantie.
+- Tests: drei Unit-Tests, ein zusätzlicher Backup-Validatorfall und ein isolierter Browserfall (reale synthetische PDF, Quota-Rollback, historische Revision, Reload, offline Bytegleichheit, Scope). Benutzer startet Tests/Deployment. Safari/iOS, echte Kundenfälle und Backup-Restore bleiben offen.
+

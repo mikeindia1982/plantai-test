@@ -70,3 +70,19 @@ test('R44 active workspace is authoritative; staged or synthetic IDs never satis
  for(const id of ['p1','demo1','test1']){active[1]=id;await check(f.a,'ACTIVE_PLANT_REFERENCE');}
  active[1]='new';f.store('settings').records.shift();f.sync();await check(f.a,'PLANT_WORKSPACE_RECORD');
 });
+
+test('R70 backup recognizes linked report PDFs in the inactive workspace, reports detached rows and rejects wrong scope or missing binary',async()=>{
+ const f=await withDb(),raw=new TextEncoder().encode('%PDF-1.4\n%%EOF\n'),sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw)),b=>b.toString(16).padStart(2,'0')).join('');
+ const ref={id:'plantai:visit-report-pdf:v1:12345678-1234-4234-8234-123456789abc',revision:1,fileName:'Bericht.pdf',size:raw.length,sha256,archivedAt:'2027-01-01T10:00:00.000Z'};
+ const report={id:'report-V',plantId:'demo-plant',visitId:'V',revision:2,pdfArchives:[ref]};
+ const snapshot={schema:'vta-workspace-snapshot-v01',values:{'vta-visit-reports-v01':JSON.stringify({'demo-plant:V':report})}};
+ const binary={kind:'Blob',type:'application/pdf',name:null,lastModified:null,size:raw.length,sha256,base64:Buffer.from(raw).toString('base64')};
+ const metadata={...ref,schema:'plantai-visit-report-pdf-v1',scope:'demo',plantId:report.plantId,visitId:report.visitId,reportId:report.id,mimeType:'application/pdf'};
+ const tagged=Object.fromEntries(Object.entries(metadata).filter(([k])=>k!=='id').map(([k,v])=>[k,typeof v==='number'?['number',String(v)]:scalar(v)]));
+ f.store('files').records.push(row(ref.id,{...tagged,blob:['binary',binary]}));f.sync();
+ const local=f.a.payload.local.entries;local.push(['vta-demo-workspace-snapshot-v01',JSON.stringify(snapshot)]);f.a.manifest.localKeys=local.length;
+ const initial=await validateBackup(await rehash(f.a));assert.equal(initial.valid,true,JSON.stringify(initial));assert.ok(!initial.warnings.includes('ORPHAN_DOCUMENT_FILE'));assert.ok(!initial.warnings.includes('ORPHAN_VISIT_REPORT_PDF'));assert.equal(initial.restoreReady,false);
+ const tag=f.store('files').records[0][1][1].find(([k])=>k==='scope')[1];tag[1]='production';await check(f.a,'VISIT_REPORT_PDF_REFERENCE');tag[1]='demo';
+ const binaryRow=f.store('files').records.shift();f.sync();await check(f.a,'VISIT_REPORT_PDF_REFERENCE');f.store('files').records.push(binaryRow);f.sync();
+ local.pop();f.a.manifest.localKeys=local.length;const detached=await validateBackup(await rehash(f.a));assert.equal(detached.valid,true);assert.ok(detached.warnings.includes('ORPHAN_VISIT_REPORT_PDF'));
+});

@@ -2,6 +2,8 @@ import {trialReportLines} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
 import {registerFieldEditor,discardFieldEdits,hasFieldEdits} from "./field-edit-guard.js";
 import {visitReportScope,readVisitReportMap,reportEntry,sameReport,saveVisitReport} from "./visit-report-core.js?v=0.12.1-r68-report-revision";
 import {buildVisitReportPrintHtml} from "./visit-report-print.js?v=0.12.1-r69-report-print";
+import {archiveRefs} from "./visit-report-archive-core.js?v=0.12.1-r70-report-archive";
+import {archiveVisitReportPdf,readArchivedVisitReportPdf} from "./repositories/visit-report-archive.js?v=0.12.1-r70-report-archive";
 (()=>{
   const STORAGE_PLANTS='abwasser-plants-v07';
   const STORAGE_ACTIVE_PLANT='abwasser-active-plant-v07';
@@ -243,7 +245,8 @@ import {buildVisitReportPrintHtml} from "./visit-report-print.js?v=0.12.1-r69-re
       employee:[profile?.firstName,profile?.lastName].map(clean).filter(Boolean).join(' ')||clean(profile?.jobTitle),
       sections,
       photoIds:draft.photoIds,
-      guideSnapshot:draft.guideSnapshot
+      guideSnapshot:draft.guideSnapshot,
+      ...(existing?.pdfArchives!==undefined?{pdfArchives:existing.pdfArchives}:{})
     };
   }
   function reportPhotosHtml(visit,report){
@@ -270,6 +273,8 @@ import {buildVisitReportPrintHtml} from "./visit-report-print.js?v=0.12.1-r69-re
     // Preserve the approved, user-edited version even when finishing the visit.
     const useSaved=Boolean(existing&&!regenerate);
     const draft=useSaved?{type:existing.type,title:existing.title,sections:existing.sections||[],photoIds:existing.photoIds||[],guideSnapshot:existing.guideSnapshot||null}:buildDraft(context.plant,context.visit);
+    const archived=useSaved&&existing.status==='approved'?archiveRefs(existing):{refs:[]};
+    const archiveMarkup=useSaved&&existing.status==='approved'?`<section class="visit-report-archive" data-report-archive><h3>PDF-Archiv</h3>${archived.error?'<p class="form-note">'+esc(archived.error)+'</p>':(archived.refs.length?'<div class="visit-report-archive-list">'+archived.refs.map((ref,index)=>'<article><div><strong>Revision '+ref.revision+' · '+esc(ref.fileName)+'</strong><small>Archiviert '+esc(formatDate(ref.archivedAt))+' · '+Math.ceil(ref.size/1024)+' KB</small></div><button type="button" class="button secondary" data-report-archive-open="'+index+'">PDF öffnen</button></article>').join('')+'</div>':'<p class="form-note">Noch keine PDF archiviert.</p>')+(archived.refs.some(ref=>ref.revision===existing.revision)?'':'<p class="form-note">Über „PDF / Drucken“ erzeugte Datei auswählen und Revision '+existing.revision+' zuordnen. Dateiinhalte werden nicht automatisch abgeglichen. Maximal 8 MiB.</p><div class="visit-report-archive-controls"><label class="field-label">PDF-Datei<input type="file" data-report-archive-file accept="application/pdf,.pdf"></label><button type="button" class="button secondary" data-report-archive-save disabled>PDF archivieren</button></div>')}</section>`:'';
     const dialog=document.createElement('dialog');
     dialog.id='visitReportDialog';
     dialog.className='visit-report-dialog';
@@ -279,11 +284,15 @@ import {buildVisitReportPrintHtml} from "./visit-report-print.js?v=0.12.1-r69-re
       <p class="visit-report-note">${useSaved?'Die gespeicherte Fassung bleibt Grundlage. Nur auf ausdrücklichen Wunsch wird sie aus aktuellen Besuchsdaten neu erstellt.':'Der Entwurf wird aus erfassten Besuchsdaten und festen Textbausteinen erzeugt. Nicht ausgefüllte Bereiche erscheinen nicht.'}</p>
       <div class="visit-report-sections">${(draft.sections||[]).map(section=>`<section data-report-section="${esc(section.id)}"><input data-report-section-title value="${esc(section.title)}" aria-label="Abschnittstitel"><textarea data-report-section-text rows="${Math.max(3,Math.min(8,clean(section.text).split('\n').length+1))}">${esc(section.text)}</textarea></section>`).join('')}</div>
       ${reportPhotosHtml(visit,{photoIds:draft.photoIds})}
+      ${archiveMarkup}
       <p role="status" class="form-note" data-report-message></p><div class="visit-report-actions">${existing?'<button type="button" class="button secondary" data-report-regenerate>Aus Besuchsdaten neu erstellen</button>':''}<button type="button" class="button secondary" data-report-close>${finishAfter?'Zurück zum Besuch':'Schließen'}</button><button type="button" class="button secondary" data-report-copy>Text kopieren</button>${useSaved&&existing.status==='approved'&&Number.isSafeInteger(existing.revision)&&existing.revision>0?'<button type="button" class="button secondary" data-report-print>PDF / Drucken</button>':''}<button type="button" class="button primary" data-report-approve>${finishAfter?'Bericht freigeben & Besuch beenden':'Änderungen speichern'}</button></div>
     </div>`;
     document.body.appendChild(dialog);
     const close=()=>{try{dialog.close()}catch{}dialog.remove()};
-    const guard=registerFieldEditor(dialog,{onDiscard:close});
+    const guard=registerFieldEditor(dialog,{onDiscard:close,watch:false});
+    // File selection is an independent explicit attachment, not a report edit.
+    for(const event of ['input','change'])dialog.addEventListener(event,e=>{if(e.target.matches('[data-report-title],[data-report-section-title],[data-report-section-text]'))guard.mark();});
+    let archiveBusy=false;
     const message=dialog.querySelector('[data-report-message]');
     const requestClose=()=>{if(discardFieldEdits(dialog)){guard.clean();close();}};
     const validateContext=()=>{
@@ -293,6 +302,48 @@ import {buildVisitReportPrintHtml} from "./visit-report-print.js?v=0.12.1-r69-re
     };
     dialog.querySelector('[data-report-close]').onclick=requestClose;
     dialog.addEventListener('cancel',event=>{event.preventDefault();requestClose();});
+    const archiveOptions={storage:localStorage,scope,runtimeTest:runtimeTest(),canAccess:()=>!validateContext()&&!hasFieldEdits(dialog)};
+    const fileInput=dialog.querySelector('[data-report-archive-file]'),archiveSave=dialog.querySelector('[data-report-archive-save]');
+    if(fileInput&&archiveSave){
+      fileInput.onchange=()=>{archiveSave.disabled=archiveBusy||!fileInput.files?.length;};
+      archiveSave.onclick=async()=>{
+        const failure=validateContext();
+        if(failure||hasFieldEdits(dialog)){message.textContent=failure||'Bitte Änderungen zuerst speichern und die freigegebene Fassung erneut öffnen.';return;}
+        if(archiveBusy||!fileInput.files?.length)return;
+        if(!confirm('Diese Datei als PDF zu Revision '+existing.revision+' archivieren? Bitte bestätige, dass sie genau zu dieser Berichtsfassung gehört. Eine Inhaltsprüfung findet nicht statt.'))return;
+        archiveBusy=true;archiveSave.disabled=true;fileInput.disabled=true;message.textContent='';
+        let result;
+        try{result=await archiveVisitReportPdf(fileInput.files[0],existing,archiveOptions);}
+        catch{result={error:'PDF konnte nicht lokal archiviert werden.'};}
+        archiveBusy=false;
+        if(!dialog.isConnected)return;
+        if(!result.ok){fileInput.disabled=false;archiveSave.disabled=false;message.textContent=result.error;return;}
+        guard.clean();close();showReportDialog({plant,visit,finishAfter});
+      };
+    }
+    dialog.querySelectorAll('[data-report-archive-open]').forEach(button=>button.onclick=async()=>{
+      const failure=validateContext();
+      if(failure||hasFieldEdits(dialog)){message.textContent=failure||'Bitte Änderungen zuerst speichern und die freigegebene Fassung erneut öffnen.';return;}
+      if(archiveBusy)return;
+      const ref=archived.refs?.[Number(button.dataset.reportArchiveOpen)];
+      if(!ref)return;
+      let tab;
+      try{tab=window.open('about:blank','_blank');if(!tab)throw Error('blockiert');tab.opener=null;}
+      catch{message.textContent='PDF-Ansicht konnte nicht geöffnet werden. Bitte neue Tabs erlauben.';return;}
+      archiveBusy=true;button.disabled=true;
+      let result;
+      try{result=await readArchivedVisitReportPdf(existing,ref,archiveOptions);}
+      catch{result={error:'PDF konnte nicht lokal gelesen werden.'};}
+      archiveBusy=false;button.disabled=false;
+      if(!result.blob||validateContext()){
+        try{tab.close()}catch{}
+        if(dialog.isConnected)message.textContent=result.error||'Arbeitsbereich oder Besuch geändert. Bitte erneut öffnen.';
+        return;
+      }
+      const blobUrl=URL.createObjectURL(result.blob);
+      try{tab.location.replace(blobUrl);message.textContent='';setTimeout(()=>URL.revokeObjectURL(blobUrl),300000);}
+      catch{URL.revokeObjectURL(blobUrl);try{tab.close()}catch{}message.textContent='PDF konnte nicht angezeigt werden.';}
+    });
     const regenerateButton=dialog.querySelector('[data-report-regenerate]');
     if(regenerateButton)regenerateButton.onclick=()=>{
       const failure=validateContext(),latest=readReport(plant.id,visit.id);
@@ -330,6 +381,7 @@ import {buildVisitReportPrintHtml} from "./visit-report-print.js?v=0.12.1-r69-re
       try{await navigator.clipboard.writeText(reportText(preview));const button=dialog.querySelector('[data-report-copy]');button.textContent='Kopiert';setTimeout(()=>{if(button)button.textContent='Text kopieren'},1200)}catch{alert('Der Berichtstext konnte nicht in die Zwischenablage kopiert werden.')}
     };
     dialog.querySelector('[data-report-approve]').onclick=()=>{
+      if(archiveBusy){message.textContent='Bitte warten, bis der PDF-Archivvorgang abgeschlossen ist.';return;}
       const failure=validateContext();
       if(failure){message.textContent=failure;return;}
       if(finishAfter){

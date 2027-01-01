@@ -2,6 +2,7 @@
 // No storage APIs, restore, migration, or authentication of the archive.
 import {classify,schemas,verifySnapshot} from './backup-service.js';
 import {LIMITS} from './backup-limits.js';
+import {isReportPdfId,validArchiveMetadata,matchesArchive,archiveRefs} from '../visit-report-archive-core.js?v=0.12.1-r70-report-archive';
 export {LIMITS} from './backup-limits.js';
 const hex=/^[a-f0-9]{64}$/;
 const object=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -174,12 +175,42 @@ export async function validateBackup(input){
   const files=get('files'),oldFiles=byStore.get(legacy+'/files')||new Map();
   const blob=v=>v?.[0]==='binary'?v:field(v,'blob');
   for(const [id,r] of get('documents')){
+   requireThat(!isReportPdfId(id),'VISIT_REPORT_PDF_NAMESPACE');
    requireThat(blob(files.get(id))?.[0]==='binary'||blob(oldFiles.get(id))?.[0]==='binary','MISSING_DOCUMENT_BINARY');
    const plant=scalar(field(r,'plantId'));requireThat(!plant||plantIds.has(plant)||!indexedAuthority&&get('plants').has(plant),'DOCUMENT_PLANT_REFERENCE');
    const ps=field(r,'productIds');
    if(ps!==undefined){requireThat(ps[0]==='array'&&ps[1]===ps[2].length,'DOCUMENT_PRODUCT_SCHEMA');for(const [,v] of ps[2]){const k=scalar(v);requireThat(str(k)&&(productIds.has(k)||get('products').has(k)),'DOCUMENT_PRODUCT_REFERENCE');}}
   }
-  for(const [id,r] of files){requireThat(blob(r)?.[0]==='binary','MISSING_FILE_BINARY');if(!get('documents').has(id))warnings.push('ORPHAN_DOCUMENT_FILE');}
+  const reportPdfs=new Map();
+  for(const [id,r] of files){
+   requireThat(blob(r)?.[0]==='binary','MISSING_FILE_BINARY');
+   if(isReportPdfId(id)){
+    const row={id,...Object.fromEntries(['schema','scope','plantId','visitId','reportId','fileName','sha256','archivedAt','mimeType'].map(key=>[key,scalar(field(r,key))])),revision:num(field(r,'revision')),size:num(field(r,'size'))};
+    const binary=blob(r)[1];
+    requireThat(validArchiveMetadata(row)&&binary.kind==='Blob'&&binary.type==='application/pdf'&&binary.size===row.size&&binary.sha256===row.sha256,'VISIT_REPORT_PDF_METADATA');
+    reportPdfs.set(id,row);
+   }else if(!get('documents').has(id))warnings.push('ORPHAN_DOCUMENT_FILE');
+  }
+  // Archived PDFs have explicit references inside report records, not in the
+  // ordinary document center. Check active and inactive snapshot scopes
+  // separately; detached files (e.g. demo reset) remain hidden and are reported.
+  const parseMap=raw=>{try{const value=JSON.parse(raw);return object(value)?value:null;}catch{return null;}};
+  const inactiveScope=activeScope==='demo'?'production':'demo';
+  const inactiveSnapshot=parseMap(local.get('vta-'+inactiveScope+'-workspace-snapshot-v01'));
+  const scopedReports=[[activeScope,parseMap(local.get('vta-visit-reports-v01'))],[inactiveScope,inactiveSnapshot?.schema==='vta-workspace-snapshot-v01'?parseMap(inactiveSnapshot.values?.['vta-visit-reports-v01']):null]];
+  const linked=new Set();
+  for(const [scope,map] of scopedReports){
+   for(const [key,report] of Object.entries(map||{})){
+    if(report?.pdfArchives===undefined)continue;
+    const refs=archiveRefs(report);
+    requireThat(!refs.error&&str(report.plantId)&&str(report.visitId)&&key===report.plantId+':'+report.visitId,'VISIT_REPORT_PDF_REFERENCE');
+    for(const ref of refs.refs){
+     requireThat(!linked.has(ref.id)&&matchesArchive(reportPdfs.get(ref.id),report,ref,scope),'VISIT_REPORT_PDF_REFERENCE');
+     linked.add(ref.id);
+    }
+   }
+  }
+  for(const id of reportPdfs.keys())if(!linked.has(id))warnings.push('ORPHAN_VISIT_REPORT_PDF');
   for(const [,r] of oldFiles)requireThat(blob(r)?.[0]==='binary','MISSING_FILE_BINARY');
   for(const [from,key,to] of [['knowledgeEntryTags','knowledgeEntryId','knowledgeEntries'],['knowledgeEntryTags','tagId','knowledgeTags'],['knowledgeLinks','knowledgeEntryId','knowledgeEntries'],['knowledgeSources','knowledgeEntryId','knowledgeEntries'],['tenderMatches','tenderNoticeId','tenderNotices'],['tenderFeedback','tenderMatchId','tenderMatches']]){
    for(const [,r] of get(from)){const id=scalar(field(r,key));requireThat(str(id)&&get(to).has(id),'BROKEN_RELATION');}

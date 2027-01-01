@@ -923,3 +923,69 @@ test('R69 approved report opens an isolated printable A4 document offline with o
   }finally{await send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1}).catch(()=>{});}
  });
 });
+
+test('R70 PDF archive preserves original bytes and historical revisions, isolates scope and rolls back an unlinked file',{skip:!endpoint,timeout:120000},async()=>{
+ await isolatedBrowser(async(evaluate,navigate,send,url)=>{
+  await evaluate(`(()=>{
+    const visit={id:'r70-visit',title:'R70 Besuch',appointmentType:'visit',start:'2026-12-30T09:00',end:'2026-12-30T10:00',status:'done',modeStatus:'completed',completedAt:'2026-12-30T10:00:00Z'};
+    const plant=(id,name)=>({id,master:{name,type:'municipal'},address:{state:'Brandenburg'},visits:[visit],actions:[]});
+    const report=(plantId,text)=>({id:'report-r70-visit',plantId,visitId:'r70-visit',type:'visit-report',title:'R70 Bericht',plantName:plantId,status:'approved',revision:1,sections:[{id:'findings',title:'Feststellungen',text}],photoIds:[],createdAt:'2026-12-30T10:00:00Z',updatedAt:'2026-12-30T10:00:00Z'});
+    localStorage.setItem('vta-workspace-mode-v01','demo');localStorage.setItem('vta-demo-workspace-version-v01','3');
+    localStorage.setItem('abwasser-plants-v07',JSON.stringify([plant('r70-a','R70 Anlage A'),plant('r70-b','R70 Anlage B')]));
+    localStorage.setItem('abwasser-active-plant-v07','r70-a');
+    localStorage.setItem('vta-visit-reports-v01',JSON.stringify({'r70-a:r70-visit':report('r70-a','R70 Fassung 1'),'r70-b:r70-visit':report('r70-b','R70 Fremdbericht')}));
+  })()`);
+  await send('Page.navigate',{url:url.href});
+  const wait=async expression=>{for(let i=0;i<150;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,150));}throw Error('Missing UI '+expression);};
+  const goReport=async()=>{
+    await wait("document.documentElement.dataset.plantaiReady==='true' && typeof document.querySelector('[data-primary-view=plants]')?.onclick==='function'");
+    await evaluate("document.querySelector('[data-primary-view=plants]').click()");
+    await wait("!!document.querySelector('[data-open-plant=r70-a]')");
+    await evaluate("document.querySelector('[data-open-plant=r70-a]').click()");
+    await wait("!!document.querySelector('[data-plant-page=visits]')");
+    await evaluate("document.querySelector('[data-plant-page=visits]').click()");
+    await wait("!!document.querySelector('[data-history-report=r70-visit]')");
+    await evaluate("document.querySelector('[data-history-report=r70-visit]').click()");
+    await wait("!!document.querySelector('#visitReportDialog[open] [data-report-archive]')");
+  };
+  await goReport();
+  const report="JSON.parse(localStorage.getItem('vta-visit-reports-v01'))['r70-a:r70-visit']",other="JSON.parse(localStorage.getItem('vta-visit-reports-v01'))['r70-b:r70-visit']";
+  const original=await evaluate(report),otherBefore=await evaluate(other);
+  const pdf=await send('Page.printToPDF',{preferCSSPageSize:true,printBackground:true});
+  const bytes=Buffer.from(pdf.data,'base64');assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+  const select=async()=>evaluate(`(()=>{const e=document.querySelector('[data-report-archive-file]'),dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob(${JSON.stringify(pdf.data)}),c=>c.charCodeAt(0))],'R70-Testbericht.pdf',{type:'application/pdf'}));e.files=dt.files;e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  const count=()=>evaluate("(async()=>{const {getAll,STORES}=await import('./js/db/database.js');return (await getAll(STORES.files)).filter(row=>row.id.startsWith('plantai:visit-report-pdf:v1:')).length})()");
+  await select();
+  await evaluate("window.confirm=()=>false;document.querySelector('[data-report-archive-save]').click()");
+  assert.equal(await count(),0);
+  assert.deepEqual(await evaluate(report),original);
+  // A localStorage quota failure after the binary add must roll back only the new file.
+  await evaluate("window.confirm=()=>true;window.__r70Set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='vta-visit-reports-v01')throw new DOMException('Synthetic quota','QuotaExceededError');return window.__r70Set.call(this,k,v)};document.querySelector('[data-report-archive-save]').click()");
+  await wait("document.querySelector('[data-report-message]')?.textContent.includes('nicht verknüpft')");
+  await evaluate("Storage.prototype.setItem=window.__r70Set");
+  assert.equal(await count(),0);assert.deepEqual(await evaluate(report),original);
+  await evaluate("document.querySelector('[data-report-archive-save]').click()");
+  await wait("!!document.querySelector('[data-report-archive-open]') && !document.querySelector('[data-report-archive-file]')");
+  const saved=await evaluate(report);assert.equal(saved.revision,1);assert.equal(saved.pdfArchives.length,1);assert.equal(saved.pdfArchives[0].revision,1);assert.equal(saved.pdfArchives[0].size,bytes.length);assert.equal(await count(),1);assert.deepEqual(await evaluate(other),otherBefore);
+  // A new report revision retains the archived prior version, byte for byte.
+  await evaluate("(()=>{const e=document.querySelector('[data-report-section-text]');e.value='R70 Fassung 2';e.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('[data-report-approve]').click()})()");
+  await wait("!document.querySelector('#visitReportDialog')");
+  assert.equal(await evaluate(report+".revision"),2);assert.deepEqual(await evaluate(report+".pdfArchives"),saved.pdfArchives);
+  await evaluate("window.__r70BeforeReload=true");await send('Page.reload',{ignoreCache:true});
+  await wait("window.__r70BeforeReload!==true && document.documentElement.dataset.plantaiReady==='true'");await goReport();
+  assert.ok(await evaluate("document.querySelector('[data-report-archive]').textContent.includes('Revision 1') && !!document.querySelector('[data-report-archive-file]')"));
+  await evaluate("window.open=()=>({opener:window,location:{replace(value){window.__r70Blob=value}},close(){}})");
+  await evaluate("localStorage.setItem('vta-workspace-mode-v01','production');document.querySelector('[data-report-archive-open]').click()");
+  assert.match(await evaluate("document.querySelector('[data-report-message]').textContent"),/Arbeitsbereich/);
+  assert.equal(await evaluate("Boolean(window.__r70Blob)"),false);
+  await evaluate("localStorage.setItem('vta-workspace-mode-v01','demo')");
+  await send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+  try{
+    await evaluate("document.querySelector('[data-report-archive-open]').click()");
+    await wait("typeof window.__r70Blob==='string'");
+    const returned=await evaluate("(async()=>{const response=await fetch(window.__r70Blob);const bytes=new Uint8Array(await response.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=16000)binary+=String.fromCharCode(...bytes.slice(i,i+16000));return {mime:response.headers.get('content-type'),base64:btoa(binary)};})()");
+    assert.equal(returned.mime,'application/pdf');assert.equal(returned.base64,pdf.data);
+    assert.deepEqual(await evaluate(other),otherBefore);assert.equal(await count(),1);
+  }finally{await send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1}).catch(()=>{});}
+ });
+});
