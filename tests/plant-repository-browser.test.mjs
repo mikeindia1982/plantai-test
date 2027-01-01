@@ -989,3 +989,83 @@ test('R70 PDF archive preserves original bytes and historical revisions, isolate
   }finally{await send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1}).catch(()=>{});}
  });
 });
+
+test('R71 approved report and visit history open linked follow-ups; failed writes, duplicates and foreign visits remain isolated',{skip:!endpoint,timeout:120000},async()=>{
+ await isolatedBrowser(async(evaluate,navigate,send,url)=>{
+  await evaluate(`(()=>{
+    const visit={id:'r71-visit',title:'R71 Besuch',appointmentType:'visit',contact:'R71 Kontakt',start:'2026-12-30T09:00',end:'2026-12-30T10:00',status:'done',modeStatus:'completed',completedAt:'2026-12-30T10:00:00Z'};
+    const plant=(id,name,actions)=>({id,master:{name,type:'municipal'},address:{state:'Brandenburg'},visits:[visit],actions});
+    const report=(plantId,text)=>({id:'report-r71-visit',plantId,visitId:'r71-visit',type:'visit-report',title:'R71 Bericht',plantName:plantId,status:'approved',revision:1,sections:[{id:'findings',title:'Feststellungen',text}],photoIds:[],createdAt:'2026-12-30T10:00:00Z',updatedAt:'2026-12-30T10:00:00Z'});
+    localStorage.setItem('vta-workspace-mode-v01','demo');localStorage.setItem('vta-demo-workspace-version-v01','3');
+    localStorage.setItem('abwasser-plants-v07',JSON.stringify([plant('r71-a','R71 Anlage A',[{id:'r71-done',title:'R71 Bereits erledigt',status:'done',sourceVisitId:'r71-visit'}]),plant('r71-b','R71 Anlage B',[{id:'r71-foreign',title:'R71 Fremdaufgabe',status:'open',sourceVisitId:'r71-visit'}])]));
+    localStorage.setItem('abwasser-active-plant-v07','r71-a');
+    localStorage.setItem('vta-visit-reports-v01',JSON.stringify({'r71-a:r71-visit':report('r71-a','R71 Freigegebene Fassung'),'r71-b:r71-visit':report('r71-b','R71 Fremdbericht')}));
+  })()`);
+  await send('Page.navigate',{url:url.href});
+  const wait=async expression=>{for(let i=0;i<150;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,150));}throw Error('Missing UI '+expression);};
+  const goHistory=async()=>{
+    await wait("document.documentElement.dataset.plantaiReady==='true' && typeof document.querySelector('[data-primary-view=plants]')?.onclick==='function'");
+    await evaluate("document.querySelector('[data-primary-view=plants]').click()");
+    await wait("!!document.querySelector('[data-open-plant=r71-a]')");
+    await evaluate("document.querySelector('[data-open-plant=r71-a]').click()");
+    await wait("!!document.querySelector('[data-plant-page=visits]')");
+    await evaluate("document.querySelector('[data-plant-page=visits]').click()");
+    await wait("!!document.querySelector('[data-history-report=r71-visit]') && typeof document.querySelector('[data-visit-followup=r71-visit]')?.onclick==='function'");
+  };
+  await goHistory();
+  const openReport=async()=>{await evaluate("document.querySelector('[data-history-report=r71-visit]').click()");await wait("!!document.querySelector('#visitReportDialog[open] [data-report-followups]')");};
+  const openFollowUp=async()=>{await evaluate("document.querySelector('[data-visit-followup=r71-visit]').click()");await wait("!!document.querySelector('.completion-followup-dialog[open]')");};
+  const plant="JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id==='r71-a')";
+  const foreign="JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id==='r71-b')";
+  const savedReports=await evaluate("localStorage.getItem('vta-visit-reports-v01')");
+  await openReport();
+  await evaluate("(()=>{const e=document.querySelector('[data-report-section-text]');e.value='R71 Nicht gespeichert';e.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('[data-report-followups]').click()})()");
+  assert.match(await evaluate("document.querySelector('[data-report-message]').textContent"),/zuerst speichern/);
+  assert.equal(await evaluate("!!document.querySelector('.completion-followup-dialog[open]')"),false);
+  await evaluate("window.confirm=()=>true;document.querySelector('[data-report-close]').click()");
+  await openReport();
+  await evaluate("document.querySelector('[data-report-followups]').click()");
+  await wait("!!document.querySelector('.completion-followup-dialog[open]') && !document.querySelector('#visitReportDialog')");
+  assert.match(await evaluate("document.querySelector('[data-followup-linked]').textContent"),/R71 Bereits erledigt/);
+  assert.doesNotMatch(await evaluate("document.querySelector('[data-followup-linked]').textContent"),/Fremdaufgabe/);
+  const original=await evaluate(plant);
+  // A changed workspace must be refused without touching the old plant.
+  await evaluate("localStorage.setItem('vta-workspace-mode-v01','production');document.querySelector('[data-outcome-select=followup-needed]').click()");
+  assert.match(await evaluate("document.querySelector('[data-followup-message]').textContent"),/Arbeitsbereich/);
+  assert.deepEqual(await evaluate(plant),original);
+  await evaluate("localStorage.setItem('vta-workspace-mode-v01','demo')");
+  // Simulate storage failure, including in-memory rollback and a safe retry.
+  await evaluate("window.__r71Set=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='abwasser-plants-v07')throw new DOMException('Synthetic quota','QuotaExceededError');return window.__r71Set.call(this,k,v)};document.querySelector('[data-outcome-select=followup-needed]').click()");
+  await wait("document.querySelector('[data-followup-message]')?.textContent.includes('Nicht gespeichert')");
+  assert.equal(await evaluate("!!document.querySelector('[data-outcome-select=followup-needed].active')"),false);
+  assert.deepEqual(await evaluate(plant),original);
+  await evaluate("Storage.prototype.setItem=window.__r71Set;document.querySelector('[data-outcome-select=followup-needed]').click()");
+  await wait("!!document.querySelector('[data-outcome-select=followup-needed].active')");
+  assert.equal(await evaluate(plant+".visits[0].completionOutcome"),'followup-needed');
+  const fill="document.querySelector('[data-followup-custom-title]').value='R71 Rückruf <Probe>';document.querySelector('[data-followup-custom-due]').value='2027-01-15'";
+  await evaluate(fill+";Storage.prototype.setItem=function(k,v){if(k==='abwasser-plants-v07')throw new DOMException('Synthetic quota','QuotaExceededError');return window.__r71Set.call(this,k,v)};document.querySelector('[data-followup-custom-submit]').click()");
+  await wait("document.querySelector('[data-followup-message]')?.textContent.includes('Nicht gespeichert')");
+  assert.equal(await evaluate(plant+".actions.length"),1);
+  assert.equal(await evaluate("document.querySelector('[data-followup-custom-title]').value"),'R71 Rückruf <Probe>');
+  await evaluate("Storage.prototype.setItem=window.__r71Set;(()=>{const b=document.querySelector('[data-followup-custom-submit]');b.click();b.click()})()");
+  await wait("!document.querySelector('.completion-followup-dialog') && document.querySelector('[data-visit-followup-summary]')?.textContent.includes('1 offen')");
+  const action=await evaluate(plant+".actions.find(a=>a.title==='R71 Rückruf <Probe>')");
+  assert.equal(action.sourceVisitId,'r71-visit');assert.equal(action.followUpSourceId,'r71-visit');
+  assert.equal(action.contactName,'R71 Kontakt');assert.equal(action.dueDate,'2027-01-15');assert.equal(action.status,'open');
+  assert.equal(await evaluate(plant+".actions.length"),2);
+  assert.equal(await evaluate(foreign+".actions.length"),1);
+  assert.equal(await evaluate(foreign+".actions[0].title"),'R71 Fremdaufgabe');
+  await openFollowUp();
+  await evaluate(fill+";document.querySelector('[data-followup-custom-submit]').click()");
+  await wait("document.querySelector('[data-followup-message]')?.textContent.includes('bereits vorhanden')");
+  assert.equal(await evaluate(plant+".actions.length"),2);
+  await evaluate("document.querySelector('[data-followup-none]').click()");
+  await wait("!document.querySelector('.completion-followup-dialog')");
+  await evaluate("window.__r71BeforeReload=true");await send('Page.reload',{ignoreCache:true});
+  await wait("window.__r71BeforeReload!==true && document.documentElement.dataset.plantaiReady==='true'");await goHistory();
+  assert.match(await evaluate("document.querySelector('[data-visit-followup-summary]').textContent"),/1 offen · 1 erledigt/);
+  await openFollowUp();
+  assert.match(await evaluate("document.querySelector('[data-followup-linked]').textContent"),/R71 Rückruf <Probe>/);
+  assert.equal(await evaluate("localStorage.getItem('vta-visit-reports-v01')"),savedReports);
+ });
+});

@@ -272,6 +272,9 @@ import {archiveVisitReportPdf,readArchivedVisitReportPdf} from "./repositories/v
     if(finishAfter&&(!finishControl||finishWorkspace?.dataset.visitId!==visit.id))return alert('Besuch nicht mehr geöffnet.');
     // Preserve the approved, user-edited version even when finishing the visit.
     const useSaved=Boolean(existing&&!regenerate);
+    // Reuse the native plant workflow, not a second task storage path.
+    const followUpControl=()=>document.querySelector(`[data-visit-followup="${CSS.escape(visit.id)}"]`);
+    const showFollowUps=useSaved&&existing.status==='approved'&&!finishAfter&&context.visit.status==='done'&&Boolean(followUpControl());
     const draft=useSaved?{type:existing.type,title:existing.title,sections:existing.sections||[],photoIds:existing.photoIds||[],guideSnapshot:existing.guideSnapshot||null}:buildDraft(context.plant,context.visit);
     const archived=useSaved&&existing.status==='approved'?archiveRefs(existing):{refs:[]};
     const archiveMarkup=useSaved&&existing.status==='approved'?`<section class="visit-report-archive" data-report-archive><h3>PDF-Archiv</h3>${archived.error?'<p class="form-note">'+esc(archived.error)+'</p>':(archived.refs.length?'<div class="visit-report-archive-list">'+archived.refs.map((ref,index)=>'<article><div><strong>Revision '+ref.revision+' · '+esc(ref.fileName)+'</strong><small>Archiviert '+esc(formatDate(ref.archivedAt))+' · '+Math.ceil(ref.size/1024)+' KB</small></div><button type="button" class="button secondary" data-report-archive-open="'+index+'">PDF öffnen</button></article>').join('')+'</div>':'<p class="form-note">Noch keine PDF archiviert.</p>')+(archived.refs.some(ref=>ref.revision===existing.revision)?'':'<p class="form-note">Über „PDF / Drucken“ erzeugte Datei auswählen und Revision '+existing.revision+' zuordnen. Dateiinhalte werden nicht automatisch abgeglichen. Maximal 8 MiB.</p><div class="visit-report-archive-controls"><label class="field-label">PDF-Datei<input type="file" data-report-archive-file accept="application/pdf,.pdf"></label><button type="button" class="button secondary" data-report-archive-save disabled>PDF archivieren</button></div>')}</section>`:'';
@@ -285,7 +288,7 @@ import {archiveVisitReportPdf,readArchivedVisitReportPdf} from "./repositories/v
       <div class="visit-report-sections">${(draft.sections||[]).map(section=>`<section data-report-section="${esc(section.id)}"><input data-report-section-title value="${esc(section.title)}" aria-label="Abschnittstitel"><textarea data-report-section-text rows="${Math.max(3,Math.min(8,clean(section.text).split('\n').length+1))}">${esc(section.text)}</textarea></section>`).join('')}</div>
       ${reportPhotosHtml(visit,{photoIds:draft.photoIds})}
       ${archiveMarkup}
-      <p role="status" class="form-note" data-report-message></p><div class="visit-report-actions">${existing?'<button type="button" class="button secondary" data-report-regenerate>Aus Besuchsdaten neu erstellen</button>':''}<button type="button" class="button secondary" data-report-close>${finishAfter?'Zurück zum Besuch':'Schließen'}</button><button type="button" class="button secondary" data-report-copy>Text kopieren</button>${useSaved&&existing.status==='approved'&&Number.isSafeInteger(existing.revision)&&existing.revision>0?'<button type="button" class="button secondary" data-report-print>PDF / Drucken</button>':''}<button type="button" class="button primary" data-report-approve>${finishAfter?'Bericht freigeben & Besuch beenden':'Änderungen speichern'}</button></div>
+      <p role="status" class="form-note" data-report-message></p><div class="visit-report-actions">${existing?'<button type="button" class="button secondary" data-report-regenerate>Aus Besuchsdaten neu erstellen</button>':''}<button type="button" class="button secondary" data-report-close>${finishAfter?'Zurück zum Besuch':'Schließen'}</button><button type="button" class="button secondary" data-report-copy>Text kopieren</button>${showFollowUps?'<button type="button" class="button secondary" data-report-followups>Folgeaufgaben</button>':''}${useSaved&&existing.status==='approved'&&Number.isSafeInteger(existing.revision)&&existing.revision>0?'<button type="button" class="button secondary" data-report-print>PDF / Drucken</button>':''}<button type="button" class="button primary" data-report-approve>${finishAfter?'Bericht freigeben & Besuch beenden':'Änderungen speichern'}</button></div>
     </div>`;
     document.body.appendChild(dialog);
     const close=()=>{try{dialog.close()}catch{}dialog.remove()};
@@ -344,6 +347,13 @@ import {archiveVisitReportPdf,readArchivedVisitReportPdf} from "./repositories/v
       try{tab.location.replace(blobUrl);message.textContent='';setTimeout(()=>URL.revokeObjectURL(blobUrl),300000);}
       catch{URL.revokeObjectURL(blobUrl);try{tab.close()}catch{}message.textContent='PDF konnte nicht angezeigt werden.';}
     });
+    const followUpsButton=dialog.querySelector('[data-report-followups]');
+    if(followUpsButton)followUpsButton.onclick=()=>{
+      const failure=validateContext(),latest=readReport(plant.id,visit.id),current=matchingVisit(plant.id,visit.id),control=followUpControl();
+      if(failure||latest.error||!sameReport(latest.report,existing)||current?.visit.status!=='done'||!control?.isConnected){message.textContent=failure||latest.error||'Bericht oder Besuch wurde geändert. Bitte erneut öffnen.';return;}
+      if(archiveBusy||hasFieldEdits(dialog)){message.textContent='Bitte Änderungen zuerst speichern und die freigegebene Fassung erneut öffnen.';return;}
+      guard.clean();close();control.click();
+    };
     const regenerateButton=dialog.querySelector('[data-report-regenerate]');
     if(regenerateButton)regenerateButton.onclick=()=>{
       const failure=validateContext(),latest=readReport(plant.id,visit.id);

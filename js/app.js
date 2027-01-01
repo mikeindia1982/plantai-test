@@ -3687,7 +3687,23 @@ function getCompletionFollowUpSuggestions(sourceType,source){
   }
   return genericFollowUpFallback();
 }
+function linkedVisitActions(plant,visitId){
+  return (plant.actions||[]).filter(action=>visitId&&action.sourceVisitId===visitId);
+}
+function visitFollowUpSummary(plant,visitId){
+  const actions=linkedVisitActions(plant,visitId),done=actions.filter(action=>action.status==="done").length;
+  return actions.length?`<details data-visit-followup-summary><summary>${actions.length-done} offen · ${done} erledigt</summary><ul>${actions.map(action=>`<li>${esc(action.title)} · ${action.status==="done"?"Erledigt":"Offen"}${action.dueDate?` · Fällig: ${esc(formatShortDate(action.dueDate))}`:""}</li>`).join("")}</ul></details>`:'<small data-visit-followup-summary>Noch keine verknüpfte Aufgabe.</small>';
+}
 function showCompletionFollowUpDialog({plant,sourceType,source,onClose}){
+  // Existing completion remains available in the isolated R44 test harness.
+  // Never write a follow-up against a stale source object or changed workspace.
+  const scope=currentManualCommunicationScope();
+  if(!source||(!scope&&!r44RuntimeTest)||document.querySelector(".completion-followup-dialog[open]"))return;
+  const sourceCollection=()=>sourceType==="visit"?plant.visits:plant.actions;
+  const validSource=()=>plants.includes(plant)&&(r44RuntimeTest||currentManualCommunicationScope()===scope)&&(sourceCollection()||[]).includes(source)&&source.status==="done";
+  if(!validSource())return;
+  const sourceVisitId=sourceType==="visit"?source.id:source.sourceVisitId||"";
+  const contactName=sourceType==="visit"?source.contact||"":source.contactName||"";
   const intro=sourceType==="visit"?"Der Termin wurde abgeschlossen.":"Die Aufgabe wurde abgeschlossen.";
   const outcomeOptions=getCompletionOutcomeOptions(sourceType,source);
   const dialog=document.createElement("dialog");
@@ -3695,14 +3711,16 @@ function showCompletionFollowUpDialog({plant,sourceType,source,onClose}){
   dialog.innerHTML=`<div class="completion-followup-content">
     <button type="button" class="completion-followup-close" data-followup-close aria-label="Schließen">×</button>
     <h2>Erledigt – was kommt als Nächstes?</h2>
-    <p>${esc(intro)}</p>
+    <p>${esc(intro)} ${esc(plant.master?.name||"")} · ${esc(source.title||"")}</p>
+    ${sourceVisitId?`<div data-followup-linked>${visitFollowUpSummary(plant,sourceVisitId)}</div>`:""}
+    <p class="form-note" role="status" data-followup-message></p>
     <div class="completion-outcome-section">
       <h3>Ergebnis</h3>
       <div class="completion-outcome-list" data-outcome-list></div>
     </div>
     <h3>Sinnvolle Folgeaktivitäten</h3>
     <div data-followup-body></div>
-    <div class="completion-followup-custom" data-followup-custom hidden>
+    <div class="completion-followup-custom" data-followup-custom ${sourceType==="visit"?"":"hidden"}>
       <label class="field-label">Titel der Folgeaufgabe<input type="text" data-followup-custom-title placeholder="z. B. Rückruf beim Kunden"></label>
       <label class="field-label">Fällig am<input type="date" data-followup-custom-due></label>
       <button type="button" class="button primary" data-followup-custom-submit>Aufgabe anlegen</button>
@@ -3712,8 +3730,40 @@ function showCompletionFollowUpDialog({plant,sourceType,source,onClose}){
     </div>
   </div>`;
   document.body.appendChild(dialog);
-  const close=()=>dialog.close();
-  dialog.addEventListener("close",()=>{dialog.remove();onClose?.();});
+  let busy=false,changed=false;
+  const message=dialog.querySelector("[data-followup-message]");
+  const close=()=>{if(!busy)dialog.close();};
+  const canEdit=()=>{
+    if(busy)return false;
+    if(!validSource()){message.textContent="Arbeitsbereich oder Vorgang geändert. Bitte erneut öffnen.";return false;}
+    return true;
+  };
+  const setBusy=value=>{
+    busy=value;
+    dialog.querySelectorAll("button,input").forEach(control=>control.disabled=value);
+  };
+  // Outcome and each task are independently saved in the existing plant
+  // record. A failed write must never leave a phantom task in the live view.
+  const saveChange=async mutate=>{
+    if(!canEdit())return false;
+    const beforeActions=plant.actions,beforeOutcome=source.completionOutcome,beforeUpdated=plant.updatedAt;
+    setBusy(true);message.textContent="";
+    let saved=false;
+    try{
+      if(mutate()===false){message.textContent="Diese Folgeaufgabe ist bereits vorhanden.";return false;}
+      plant.updatedAt=new Date().toISOString();
+      saved=await persistPlants({quiet:true});
+    }catch(error){console.warn("Folgeaktivität konnte nicht gespeichert werden",error);}
+    finally{
+      if(!saved){plant.actions=beforeActions;source.completionOutcome=beforeOutcome;plant.updatedAt=beforeUpdated;}
+      setBusy(false);
+    }
+    if(!saved){message.textContent="Nicht gespeichert. Bitte erneut versuchen oder den Arbeitsbereich prüfen.";return false;}
+    changed=true;
+    return true;
+  };
+  dialog.addEventListener("cancel",event=>{if(busy)event.preventDefault();});
+  dialog.addEventListener("close",()=>{dialog.remove();onClose?.(changed);});
   dialog.querySelector("[data-followup-close]").onclick=close;
   dialog.querySelector("[data-followup-none]").onclick=close;
   const renderOutcomeOptions=()=>{
@@ -3724,9 +3774,8 @@ function showCompletionFollowUpDialog({plant,sourceType,source,onClose}){
       </button>`).join("");
     dialog.querySelectorAll("[data-outcome-select]").forEach(button=>{
       button.onclick=async ()=>{
-        source.completionOutcome=button.dataset.outcomeSelect;
-        plant.updatedAt=new Date().toISOString();
-        if(!await persistPlants())return;
+        if(source.completionOutcome===button.dataset.outcomeSelect)return;
+        if(!await saveChange(()=>{source.completionOutcome=button.dataset.outcomeSelect;}))return;
         renderOutcomeOptions();
         renderFollowUpSuggestions();
       };
@@ -3748,21 +3797,20 @@ function showCompletionFollowUpDialog({plant,sourceType,source,onClose}){
     body.querySelectorAll("[data-followup-select]").forEach((btn,i)=>{
       btn.onclick=async ()=>{
         const suggestion=suggestions[i];
-        if(!suggestion)return;
+        if(!suggestion||!canEdit())return;
         if(suggestion.actionType==="task"){
           const fallbackTitle=sourceType==="visit"?`Nachkontrolle: ${String(source?.title||"Termin").trim()}`:`Wirksamkeit prüfen: ${String(source?.title||"Aufgabe").trim()}`;
-          createFollowUpAction(plant,{
+          if(await saveChange(()=>createFollowUpAction(plant,{
             title:suggestion.taskTitle||fallbackTitle,
             priority:"normal",
             dueDate:isoDateOffset(suggestion.offsetDays),
-            sourceVisitId:sourceType==="visit"?(source?.id||""):(source?.sourceVisitId||""),
+            sourceVisitId,
             autoGenerated:false,
             followUpType:suggestion.followUpType||(sourceType==="visit"?"visit-review":"task-review"),
-            followUpSourceId:source?.id||"",
-            taskType:suggestion.taskType||"general"
-          });
-          await persistPlants();
-          close();
+            followUpSourceId:source.id,
+            taskType:suggestion.taskType||"general",
+            contactName
+          })))close();
         }else if(suggestion.actionType==="appointment"){
           close();
           if(!selectPlantForNavigation(plant.id))return;
@@ -3787,28 +3835,22 @@ function showCompletionFollowUpDialog({plant,sourceType,source,onClose}){
   renderOutcomeOptions();
   renderFollowUpSuggestions();
   dialog.querySelector("[data-followup-custom-submit]").onclick=async ()=>{
+    if(!canEdit())return;
     const titleInput=dialog.querySelector("[data-followup-custom-title]");
     const dueInput=dialog.querySelector("[data-followup-custom-due]");
-    const title=String(titleInput.value||"").trim();
+    const title=String(titleInput.value||"").trim(),dueDate=dueInput.value||"";
     if(!title){titleInput.focus();return;}
-    plant.actions=[...(plant.actions||[]),{
-      id:makeId(),
-      title,
-      status:"open",
-      priority:"normal",
-      dueDate:dueInput.value||"",
-      component:"",
-      sourceVisitId:sourceType==="visit"?(source?.id||""):"",
-      createdAt:new Date().toISOString(),
-      completedAt:"",
-      autoGenerated:false,
-      followUpType:"manual-follow-up",
-      followUpSourceId:source?.id||"",
-      taskType:"general",
-      contactName:sourceType==="visit"?(source?.contact||""):""
-    }];
-    await persistPlants();
-    close();
+    if(await saveChange(()=>{
+      // Multiple different tasks are allowed; a repeat click or identical open
+      // manual follow-up for this source is not a second task.
+      if((plant.actions||[]).some(a=>a.status!=="done"&&a.followUpType==="manual-follow-up"&&a.followUpSourceId===source.id&&a.sourceVisitId===sourceVisitId&&String(a.title).trim().toLowerCase()===title.toLowerCase()&&a.dueDate===dueDate))return false;
+      plant.actions=[...(plant.actions||[]),{
+        id:makeId(),title,status:"open",priority:"normal",dueDate,component:"",
+        sourceVisitId,createdAt:new Date().toISOString(),completedAt:"",
+        autoGenerated:false,followUpType:"manual-follow-up",followUpSourceId:source.id,taskType:"general",contactName
+      }];
+      return true;
+    }))close();
   };
   dialog.showModal();
 }
@@ -3939,6 +3981,7 @@ function renderVisitCards(plant,visits){
         <p><strong>Anlass:</strong> ${esc(v.purpose||"Nicht hinterlegt")}</p>
         ${v.notes?`<p class="visit-notes"><strong>Informationen und Notizen:</strong><br>${esc(v.notes)}</p>`:""}
         <small>${v.contact?`Ansprechpartner: ${esc(v.contact)}`:"Kein Ansprechpartner hinterlegt"}</small>
+        ${v.status==="done"&&(v.appointmentType||"visit")==="visit"&&currentManualCommunicationScope()?`<div data-visit-followup-context>${visitFollowUpSummary(plant,v.id)}<button type="button" class="button secondary" data-visit-followup="${esc(v.id)}">Folgeaufgaben</button></div>`:""}
       </div>
       <div class="visit-actions">
         <button type="button" class="visit-open-button" data-open-visit="${v.id}">${v.modeStatus==="completed"?"Dokumentation öffnen":v.modeStatus==="active"?"Besuch fortsetzen":"Besuch öffnen"}</button>
@@ -4003,7 +4046,7 @@ async function showVisitMode(visitId=null){
   const render=()=>{
     const done=VISIT_CHECKLIST.filter(([key])=>visit.checklist[key]).length;
     setView("plantDashboard");setBreadcrumb(`Anlagen › ${plant.master.name||"Unbenannte Anlage"} › Besuch`);
-    appView.innerHTML=`<section class="page-header visit-mode-header"><div><p class="eyebrow">Besuchsmodus</p><h1>${esc(plant.master.name||"Unbenannte Anlage")}</h1><p class="subtitle">${visit.modeStatus==="completed"?"Besuch abgeschlossen":`Gestartet ${formatDateTime(visit.startedAt)}`}</p></div><div class="visit-header-actions"><button class="button secondary" id="leaveVisit" type="button">Zur Anlagenakte</button><button class="button primary" id="finishVisit" type="button">${visit.modeStatus==="completed"?"Besuch wieder öffnen":"Besuch beenden"}</button></div></section>
+    appView.innerHTML=`<section class="page-header visit-mode-header"><div><p class="eyebrow">Besuchsmodus</p><h1>${esc(plant.master.name||"Unbenannte Anlage")}</h1><p class="subtitle">${visit.modeStatus==="completed"?"Besuch abgeschlossen":`Gestartet ${formatDateTime(visit.startedAt)}`}</p></div><div class="visit-header-actions"><button class="button secondary" id="leaveVisit" type="button">Zur Anlagenakte</button>${visit.status==="done"&&currentManualCommunicationScope()?`<button class="button secondary" type="button" data-visit-followup="${esc(visit.id)}">Folgeaufgaben</button>`:""}<button class="button primary" id="finishVisit" type="button">${visit.modeStatus==="completed"?"Besuch wieder öffnen":"Besuch beenden"}</button></div></section>
     <section class="visit-overview"><article><span>Fortschritt</span><strong>${done}/${VISIT_CHECKLIST.length}</strong><div class="visit-progress large"><span style="width:${Math.round(done/VISIT_CHECKLIST.length*100)}%"></span></div></article><article><span>Ansprechpartner</span><strong>${esc(visit.contact||"Nicht gewählt")}</strong></article><article><span>Beginn</span><strong>${formatDateTime(visit.startedAt||visit.start)}</strong></article></section>
     <div class="visit-workspace" data-visit-id="${esc(visit.id)}">
       <section class="visit-panel span-full"><div class="section-heading"><div><p class="eyebrow">Bedarfsermittlung</p><h2>Anlagenrundgang</h2><p class="form-note">Beobachtungen aufnehmen, ohne eine Ursache vorwegzunehmen. Nur tatsächlich geprüfte Bereiche bewerten.</p></div></div><div class="form-grid">${selectField("vw.status","Gesamteindruck beim Rundgang",visit.walkthrough.status,[["","Noch nicht beurteilt"],["normal","Unauffällig"],["attention","Auffälligkeiten"],["critical","Akute Störung / Havarie"],["limited","Nicht oder nur teilweise möglich"]])}<div class="span-2 check-grid">${VISIT_SYMPTOMS.map(([id,label])=>checkboxField(`vw.symptom.${id}`,label,visit.walkthrough.symptoms.includes(id))).join("")}</div>${field("vw.since","Seit wann besteht die Auffälligkeit?",visit.walkthrough.since)}<label class="field-label span-2">Bisherige Maßnahmen / Wirkung<textarea name="vw.measures">${esc(visit.walkthrough.measures)}</textarea></label><label class="field-label span-2">Beobachtungen / Hinweise<textarea name="vw.notes">${esc(visit.walkthrough.notes)}</textarea></label><p class="form-note span-2">Bei akuter Störung oder Havarie: zuständiges Betriebspersonal informieren, örtliche Sicherheitsvorgaben beachten. Keine automatische Dosierempfehlung.</p></div></section>
@@ -4060,7 +4103,16 @@ async function showVisitMode(visitId=null){
     workspace.addEventListener("change",event=>{if(isDraftField(event.target))saveDraft();});
     visitDraftGuard=()=>!workspace.isConnected||(!pending&&!failed);
     $("#leaveVisit").onclick=()=>{if(!pending&&!failed){showPlantDashboard("overview");return;}if(!pending)void saveDraft().then(ok=>{if(ok)showPlantDashboard("overview");});};
-    $("#finishVisit").onclick=async ()=>{if(pending)return;const wasDone=visit.status==="done";visit.modeStatus=visit.modeStatus==="completed"?"active":"completed";visit.status=visit.modeStatus==="completed"?"done":"planned";visit.completedAt=visit.modeStatus==="completed"?new Date().toISOString():"";if(!await persist())return;render();if(visit.status==="done"&&!wasDone)showCompletionFollowUpDialog({plant,sourceType:"visit",source:plant.visits.find(x=>x.id===visit.id)});};
+    const openVisitFollowUps=()=>{
+      const source=plant.visits.find(x=>x.id===visit.id&&x.status==="done");
+      if(!source||pending||failed)return;
+      showCompletionFollowUpDialog({plant,sourceType:"visit",source,onClose:()=>{
+        // Keep the editable visit clone synchronized with the saved outcome.
+        if(plant.visits.includes(source))visit.completionOutcome=source.completionOutcome;
+      }});
+    };
+    $("[data-visit-followup]")?.addEventListener("click",openVisitFollowUps);
+    $("#finishVisit").onclick=async ()=>{if(pending)return;const wasDone=visit.status==="done";visit.modeStatus=visit.modeStatus==="completed"?"active":"completed";visit.status=visit.modeStatus==="completed"?"done":"planned";visit.completedAt=visit.modeStatus==="completed"?new Date().toISOString():"";if(!await persist())return;render();if(visit.status==="done"&&!wasDone)openVisitFollowUps();};
     $$('[data-check]').forEach(el=>el.onchange=async ()=>{if(pending)return;visit.checklist[el.dataset.check]=el.checked;if(await persist())render();});
     $("#saveMeasurements").onclick=async ()=>{for(const key of ["flow","pOut","nh4Out","cakeTs","polymer","custom"]){const el=appView.querySelector(`[name="vm.${key}"]`);visit.measurements[key]=el?.value||"";}visit.checklist.measurements=true;if(await persist())render();};
     $("#saveVisitReport").onclick=async ()=>{for(const key of ["initialSituation","workPerformed","chemistryChanges","settingChanges","result","recommendation","nextSteps"]){visit[key]=appView.querySelector(`[name="vr.${key}"]`)?.value.trim()||"";}if(await persist())alert("Besuchsbericht gespeichert.");};
@@ -5101,6 +5153,11 @@ function showPlantDashboard(page){
   $$(`[data-delete-action]`).forEach(b=>b.onclick=async ()=>{if(!confirm("Aufgabe wirklich löschen?"))return;if(await commitPlantOperationAsync(plant,{kind:"task.delete",id:b.dataset.deleteAction},persistPlants))showPlantDashboard("tasks");});
   bindTaskActions();
   $$('[data-open-visit]').forEach(b=>b.onclick=()=>showVisitMode(b.dataset.openVisit));$$('[data-edit-visit]').forEach(b=>b.onclick=()=>showVisitForm(b.dataset.editVisit));
+  $$('[data-visit-followup]').forEach(button=>button.onclick=()=>{
+    if(!currentManualCommunicationScope()||activePlant()!==plant)return;
+    const source=(plant.visits||[]).find(v=>v.id===button.dataset.visitFollowup&&v.status==="done");
+    if(source)showCompletionFollowUpDialog({plant,sourceType:"visit",source,onClose:changed=>{if(changed&&button.isConnected&&activePlant()===plant&&currentManualCommunicationScope())showPlantDashboard("visits");}});
+  });
   $$('[data-ics-visit]').forEach(b=>b.onclick=()=>{const v=(plant.visits||[]).find(x=>x.id===b.dataset.icsVisit);if(v)exportVisitIcs(plant,v)});
   $$('[data-delete-visit]').forEach(b=>b.onclick=async ()=>{const v=(plant.visits||[]).find(x=>x.id===b.dataset.deleteVisit);if(v&&confirm(`Termin „${v.title||"Besuch"}“ wirklich löschen?`)&&await commitPlantOperationAsync(plant,{kind:"visit.delete",id:v.id},persistPlants))showPlantDashboard("visits");});
   if(page==="overview"){bindCommercialMailActions(plant);bindRhythm(appView,plant,{save:async ()=>await persistPlants(),onChange:()=>showPlantDashboard("overview"),openTour:()=>showGlobalPage("tour")});}
