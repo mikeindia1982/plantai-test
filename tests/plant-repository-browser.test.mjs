@@ -446,9 +446,24 @@ test('direct master stores 10000 spreadsheet rows under localStorage quota, pers
   await evaluate("document.querySelector('[data-primary-view=plants]').click()");
   await wait("document.querySelector('#centralMasterOverview [data-master-count]')?.textContent.includes('10000 von 10000')");
   assert.equal(await evaluate("document.querySelectorAll('#centralMasterOverview [data-master-rows] article').length"),50);
+  assert.equal(await evaluate("document.querySelector('.r62-master-disclosure').open"),false);
+  assert.equal(await evaluate("document.querySelector('[data-master-search]').getClientRects().length"),0);
+  assert.match(await evaluate("document.querySelector('.r62-master-disclosure summary').textContent"),/10[. ]000 Anlagen/);
+  assert.ok(await evaluate("document.querySelector('[data-plant-row]').getClientRects().length>0"));
+  await evaluate("document.querySelector('.r62-master-disclosure summary').click()");
+  assert.equal(await evaluate("document.querySelector('.r62-master-disclosure').open"),true);
+  for(const width of [1363,768,390,320]){
+    await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<600});
+    assert.ok(await evaluate("(()=>{const e=document.querySelector('#centralMasterOverview');return e.scrollWidth<=e.clientWidth+2&&document.querySelector('[data-master-search]').getBoundingClientRect().height>=44})()"),`catalog fit ${width}px`);
+  }
   await evaluate("(()=>{const el=document.querySelector('[data-master-search]');el.value='Fiktive Anlage 9999';el.dispatchEvent(new Event('input',{bubbles:true}))})()");
   assert.match(await evaluate("document.querySelector('[data-master-count]').textContent"),/^1 von 10000/);
   assert.equal(await evaluate("document.querySelector('[data-master-rows] article').textContent.includes('Fiktive Anlage 9999')"),true);
+  await evaluate("(()=>{const el=document.querySelector('#plantListSearch');el.value='R62-absent-fixture';el.dispatchEvent(new Event('input',{bubbles:true}))})()");
+  assert.equal(await evaluate("document.querySelectorAll('[data-plant-row]:not([hidden])').length"),0);
+  assert.match(await evaluate("document.querySelector('[data-master-count]').textContent"),/^1 von 10000/);
+  await evaluate("document.querySelector('.r62-master-disclosure summary').click()");
+  assert.equal(await evaluate("document.querySelector('.r62-master-disclosure').open"),false);
  });
 });
 
