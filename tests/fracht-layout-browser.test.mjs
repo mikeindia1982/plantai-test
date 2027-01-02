@@ -37,14 +37,29 @@ test('module focus layout fits desktop, tablet and phone in an isolated browser'
     if(result.exceptionDetails)throw new Error(result.exceptionDetails.exception?.description||result.exceptionDetails.text);
     return result.result.value;
   };
+  // Only retry read-only readiness probes during an actual navigation.
+  // Never retry business assertions, clicks, writes, or arbitrary CDP errors.
+  const navigationTransition=error=>/Inspected target navigated or closed|Execution context was destroyed|Cannot find (?:default execution )?context with (?:specified )?id|Cannot find default execution context/i.test(String(error?.message||error));
+  const until=async(expression,label)=>{
+    let lastTransition='';
+    for(let i=0;i<100;i++){
+      try{if(await evaluate(expression))return;}catch(error){
+        if(!navigationTransition(error))throw error;
+        lastTransition=String(error?.message||error);
+      }
+      await sleep(100);
+    }
+    throw new Error(label+' did not complete'+(lastTransition?'; last context transition: '+lastTransition:'')+'; runtime exceptions: '+JSON.stringify(exceptions));
+  };
+  const appReady=`document.readyState==='complete'&&document.documentElement.dataset.plantaiReady==='true'&&Boolean(history.state?.appNav)&&document.querySelector('#activePlantSelect')?.options.length>0&&Boolean(document.querySelector('[data-primary-view="calculators"]'))`;
   try{
     await call('Page.enable');await call('Runtime.enable');
     await call('Network.enable');await call('Network.setBypassServiceWorker',{bypass:true});
     await call('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
     await call('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false});
     await call('Page.navigate',{url:baseUrl});
-    for(let i=0;i<100&&!await evaluate(`document.readyState==='complete'&&document.querySelector('#activePlantSelect').options.length>0`);i++)await sleep(100);
-    assert.ok(await evaluate(`document.querySelector('#activePlantSelect').options.length>0`),'App startup did not complete: '+JSON.stringify(exceptions));
+    await until(appReady,'App startup');
+    assert.ok(await evaluate(appReady),'App startup did not complete: '+JSON.stringify(exceptions));
     await sleep(250);
     await evaluate(`document.querySelector('[data-primary-view="calculators"]').click()`);
     const catalog=await evaluate(`({ids:Array.from(document.querySelectorAll('.calculator-card'),el=>el.dataset.id),count:document.querySelector('#calculatorCount').textContent})`);
@@ -147,8 +162,8 @@ test('module focus layout fits desktop, tablet and phone in an isolated browser'
     await call('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
     await evaluate(`window.__moduleTestBeforeReload=true`);
     await call('Page.reload');
-    const offlineReady=`window.__moduleTestBeforeReload!==true&&document.readyState==='complete'&&document.querySelector('#activePlantSelect')?.options.length>0`;
-    for(let i=0;i<100&&!await evaluate(offlineReady);i++)await sleep(100);
+    const offlineReady=`window.__moduleTestBeforeReload!==true&&(${appReady})`;
+    await until(offlineReady,'Offline startup');
     assert.ok(await evaluate(offlineReady),'Offline startup did not complete');
     await sleep(250);
     await evaluate(`document.querySelector('[data-primary-view="calculators"]').click();document.querySelector('[data-id="frachtbilanz"]').click();document.querySelector('[data-load]').click()`);
