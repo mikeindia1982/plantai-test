@@ -1,5 +1,5 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r73b-encrypted-backup`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r73-b-encrypted-backup`;
 const FILES=[
   "./",
   "./index.html",
@@ -10,9 +10,9 @@ const FILES=[
   "./clean-edition.css?v=0.12.1-r67-manual-mail",
   "./sales-ux.css?v=0.12.1-r72-draft-recovery",
   "./storage-diagnostics.css?v=0.12.1-r73-storage-diagnostics",
-  "./encrypted-backup.css?v=0.12.1-r73b-encrypted-backup",
-  "./js/components/storage-diagnostics.js?v=0.12.1-r73b-encrypted-backup",
-  "./js/services/storage-diagnostics.js?v=0.12.1-r73b-encrypted-backup",
+  "./encrypted-backup.css?v=0.12.1-r73-b-encrypted-backup",
+  "./js/components/storage-diagnostics.js?v=0.12.1-r73-b-encrypted-backup",
+  "./js/services/storage-diagnostics.js?v=0.12.1-r73-b-encrypted-backup",
   "./images/vta-logo.png",
   "./images/products/chemical/lab-bottle-base.png",
   "./document-fixes.css?v=0.11.0-alpha.23",
@@ -49,7 +49,7 @@ const FILES=[
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/navigation-enhancements.js?v=0.12.1-r56-navigation",
-  "./js/app.js?v=0.12.1-r73b-encrypted-backup",
+  "./js/app.js?v=0.12.1-r73-b-encrypted-backup",
   "./js/communication-policy.js?v=0.12.1-r65-communication",
   "./js/calendar-core.js?v=0.12.1-r39-ux2-calendar",
   "./js/task-list.js",
@@ -126,8 +126,8 @@ const FILES=[
   "./js/repositories/operator-repository.js",
   "./js/services/audit-service.js",
   "./js/components/backup-review.js",
-  "./js/components/encrypted-backup-ui.js?v=0.12.1-r73b-encrypted-backup",
-  "./js/services/encrypted-backup.js?v=0.12.1-r73b-encrypted-backup",
+  "./js/components/encrypted-backup-ui.js?v=0.12.1-r73-b-encrypted-backup",
+  "./js/services/encrypted-backup.js?v=0.12.1-r73-b-encrypted-backup",
   "./js/services/backup-service.js",
   "./js/services/backup-validator.js",
   "./js/services/backup-limits.js",

@@ -1,4 +1,4 @@
-import {createEncryptedBackup,inspectEncryptedBackup,validBackupPassword,MAX_ENCRYPTED_BYTES} from '../services/encrypted-backup.js?v=0.12.1-r73b-encrypted-backup';
+import {createEncryptedBackup,inspectEncryptedBackup,validBackupPassword,MAX_ENCRYPTED_BYTES} from '../services/encrypted-backup.js?v=0.12.1-r73-b-encrypted-backup';
 
 const messages={
  PASSWORD_LENGTH:'Bitte ein Sicherungspasswort mit mindestens 12 Zeichen verwenden.',

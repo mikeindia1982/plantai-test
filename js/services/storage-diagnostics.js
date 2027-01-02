@@ -1,7 +1,7 @@
 // R73a: metadata only. Never call the application's creating/upgrading DB helper.
 import {DB_NAME,STORES} from '../db/database.js';
 
-export const DIAGNOSTICS_BUILD='0.12.1-r73b-encrypted-backup';
+export const DIAGNOSTICS_BUILD='0.12.1-r73-b-encrypted-backup';
 const LEGACY='abwasser-product-documents-v1';
 const RECOVERY='request-draft-recovery-v1:production:';
 const PDF='plantai:visit-report-pdf:v1:';
