@@ -1,5 +1,5 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r72-draft-recovery`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r73-storage-diagnostics`;
 const FILES=[
   "./",
   "./index.html",
@@ -9,6 +9,9 @@ const FILES=[
   "./styles.css?v=0.12.1-r28-field-usability",
   "./clean-edition.css?v=0.12.1-r67-manual-mail",
   "./sales-ux.css?v=0.12.1-r72-draft-recovery",
+  "./storage-diagnostics.css?v=0.12.1-r73-storage-diagnostics",
+  "./js/components/storage-diagnostics.js?v=0.12.1-r73-storage-diagnostics",
+  "./js/services/storage-diagnostics.js?v=0.12.1-r73-storage-diagnostics",
   "./images/vta-logo.png",
   "./images/products/chemical/lab-bottle-base.png",
   "./document-fixes.css?v=0.11.0-alpha.23",
@@ -45,7 +48,7 @@ const FILES=[
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/navigation-enhancements.js?v=0.12.1-r56-navigation",
-  "./js/app.js?v=0.12.1-r72-draft-recovery",
+  "./js/app.js?v=0.12.1-r73-storage-diagnostics",
   "./js/communication-policy.js?v=0.12.1-r65-communication",
   "./js/calendar-core.js?v=0.12.1-r39-ux2-calendar",
   "./js/task-list.js",

@@ -1,0 +1,25 @@
+.storage-diagnostics { display:grid; gap:12px; min-width:0; }
+.storage-diagnostics > h2,.storage-diagnostics > p { margin:0; }
+.storage-diagnostics [data-diagnose] { justify-self:start; min-height:44px; }
+.storage-diagnostics [data-diagnose-result] { display:grid;gap:12px;min-width:0; }
+.storage-diag-metrics { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px; }
+.storage-diag-metrics article,.storage-diag-primary,.storage-diagnostics details { padding:12px;border:1px solid #d5dfe5;border-radius:10px;background:var(--surface,#fff);min-width:0; }
+.storage-diag-metrics article { display:grid;gap:4px; }
+.storage-diag-metrics article strong { font-size:1.35rem;overflow-wrap:anywhere; }
+.storage-diag-metrics article small,.storage-diagnostics td small { display:block;color:#526675; }
+.storage-diagnostics details summary { cursor:pointer;font-weight:650;padding:4px 0;min-height:32px;overflow-wrap:anywhere; }
+.storage-diag-primary h3,.storage-diag-db h3 { margin:0 0 8px;overflow-wrap:anywhere; }
+.storage-diag-primary dl { display:grid;gap:8px;margin:0; }
+.storage-diag-primary dl div { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;border-bottom:1px solid #e4ebef;padding:5px 0; }
+.storage-diag-primary dd { margin:0;text-align:right;font-weight:650;overflow-wrap:anywhere; }
+.storage-diag-table { width:100%;min-width:0; }
+.storage-diag-table table { width:100%;table-layout:fixed;border-collapse:collapse;font-size:.88rem; }
+.storage-diag-table td,.storage-diag-table th { padding:8px 4px;white-space:normal;overflow-wrap:anywhere;border-bottom:1px solid #e4ebef;text-align:left;vertical-align:top; }
+.storage-diag-table th:first-child { width:40%; }
+.storage-diag-db { margin-top:14px; }
+.storage-diag-report textarea { display:block;width:100%;box-sizing:border-box;font:inherit;min-height:130px;margin:8px 0; }
+@media(max-width:500px){
+  .storage-diag-table table { font-size:.78rem; }
+  .storage-diag-table td,.storage-diag-table th { padding:7px 3px; }
+  .storage-diagnostics [data-diagnose] { width:100%; }
+}

@@ -1178,3 +1178,38 @@ test('R72c request drafts survive localStorage quota failure in the production I
   assert.deepEqual(buffer,[]);
  });
 });
+
+test('R73a reads real IndexedDB metadata and local storage without creating or changing any stores or keys',{skip:!endpoint,timeout:120000},async()=>{
+  await isolatedBrowser(async evaluate=>{
+    const result=await evaluate(`(async()=>{
+      const {collectStorageDiagnostics}=await import('../../js/services/storage-diagnostics.js');
+      const {putOne,STORES,openDatabase}=await import('../../js/db/database.js');
+      const absent=await collectStorageDiagnostics({idb:indexedDB});
+      const namesAfterAbsent=(await indexedDB.databases()).map(x=>x.name);
+      const db=await openDatabase();
+      await putOne(STORES.files,{id:'plantai:visit-report-pdf:v1:PRIVATE-ID',blob:new Blob(['abcdef'])});
+      await putOne(STORES.settings,{id:'request-draft-recovery-v1:production:PRIVATE-ID:PRIVATE-DRAFT',record:{status:'draft'}});
+      localStorage.setItem('abwasser-plants-v07',JSON.stringify([{id:'PRIVATE-ID',visits:[],productRequests:[{status:'draft'}]}]));
+      localStorage.setItem('abwasser-plants-backup-v087','[]');
+      localStorage.setItem('vta-google-maps-api-key-v01','PRIVATE-SECRET');
+      const before=JSON.stringify(Object.entries(localStorage)),namesBefore=JSON.stringify(await indexedDB.databases());
+      const orig=Storage.prototype.setItem,remove=Storage.prototype.removeItem,clear=Storage.prototype.clear;
+      const transaction=IDBDatabase.prototype.transaction,create=IDBDatabase.prototype.createObjectStore;
+      Storage.prototype.setItem=Storage.prototype.removeItem=Storage.prototype.clear=function(){throw Error('Unexpected storage write');};
+      IDBDatabase.prototype.transaction=function(stores,mode,...rest){if(mode!=='readonly')throw Error('Unexpected database write');return transaction.call(this,stores,mode,...rest);};
+      IDBDatabase.prototype.createObjectStore=function(){throw Error('Unexpected schema change');};
+      let report;
+      try{report=await collectStorageDiagnostics({storage:localStorage,session:sessionStorage,idb:indexedDB,manager:navigator.storage,cacheStorage:caches,scope:'production'});}
+      finally{Storage.prototype.setItem=orig;Storage.prototype.removeItem=remove;Storage.prototype.clear=clear;IDBDatabase.prototype.transaction=transaction;IDBDatabase.prototype.createObjectStore=create;}
+      const core=report.idb.databases.find(d=>d.name==='abwasser-rechner-v011'),files=core.stores.find(s=>s.name==='files'),settings=core.stores.find(s=>s.name==='settings');
+      const demo=await collectStorageDiagnostics({storage:localStorage,idb:indexedDB,scope:'demo-organization'});
+      const demoSettings=demo.idb.databases.find(d=>d.name==='abwasser-rechner-v011').stores.find(s=>s.name==='settings');
+      return {absent:absent.idb.databases.find(d=>d.name==='abwasser-rechner-v011').status,namesAfterAbsent,files,settings,primary:report.local.primary,secret:JSON.stringify(report).includes('PRIVATE-'),same:before===JSON.stringify(Object.entries(localStorage))&&namesBefore===JSON.stringify(await indexedDB.databases()),demoRecovery:'recoveryKeys' in demoSettings,version:db.version};
+    })()`);
+    assert.equal(result.absent,'Nicht vorhanden');
+    assert.ok(!result.namesAfterAbsent.includes('abwasser-rechner-v011'));
+    assert.equal(result.files.count,1);assert.equal(result.files.blobBytes,6);assert.equal(result.files.archivePdfCount,1);
+    assert.equal(result.settings.recoveryKeys,1);assert.equal(result.primary.drafts,1);
+    assert.equal(result.secret,false);assert.equal(result.same,true);assert.equal(result.demoRecovery,false);assert.equal(result.version,4);
+  });
+});
