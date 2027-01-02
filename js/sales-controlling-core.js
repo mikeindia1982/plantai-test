@@ -12,6 +12,30 @@ export function weekRange(date=new Date()){
   const d=new Date(date);d.setHours(12,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);
   const from=localDay(d);d.setDate(d.getDate()+4);return {from,to:localDay(d)};
 }
+// Shared calendar periods for both the cockpit and printable report.
+// Friday reporting remains the existing Monday-Friday workweek preset.
+export function salesPeriodRange(period,date=new Date()){
+  const d=new Date(date);if(!Number.isFinite(d.getTime()))return null;
+  d.setHours(12,0,0,0);
+  if(period==='week'||period==='workweek'){
+    const range=weekRange(d);if(period==='workweek')return range;
+    d.setDate(d.getDate()-(d.getDay()+6)%7+6);
+    return {from:range.from,to:localDay(d)};
+  }
+  if(period==='month'){
+    const from=localDay(new Date(d.getFullYear(),d.getMonth(),1,12));
+    return {from,to:localDay(new Date(d.getFullYear(),d.getMonth()+1,0,12))};
+  }
+  if(period==='year')return {from:localDay(new Date(d.getFullYear(),0,1,12)),to:localDay(new Date(d.getFullYear(),11,31,12))};
+  return null;
+}
+export function salesReportAllowed(storage,runtimeTest=false){
+  if(runtimeTest)return false;
+  try{
+    const mode=storage.getItem('vta-workspace-mode-v01'),org=storage.getItem('vta-demo-organization-active-v01');
+    return (mode===null||mode==='production')&&(org===null||org==='0');
+  }catch{return false;}
+}
 export function employeeKey(profile={}){
   const number=clean(profile.employeeNumber),email=clean(profile.email).toLowerCase(),name=[clean(profile.firstName),clean(profile.lastName)].filter(Boolean).join(' ');
   return {id:number?'employee:'+number:email?'email:'+email:name?'name:'+name:'',name};
@@ -45,16 +69,18 @@ export function salesReport({offers=[],plants=[],from,to,employeeId='',plantId='
   from=dayKey(from);to=dayKey(to);
   if(!from||!to||from>to)return null;
   const plantMap=new Map(plants.map(p=>[p.id,p]));
-  const rows=[],offerKeys=new Set(),orderKeys=new Set(),unverified=[],seen=new Set(),seenOrders=new Set(),warnings=[];
+  const rows=[],offerDocuments=new Map(),offerKeys=new Set(),orderKeys=new Set(),unverified=[],seen=new Set(),seenOrders=new Set(),warnings=[];
   const match=(o,emp,prod)=> (!employeeId||emp===employeeId)&&(!plantId||o.plantId===plantId)&&(!productId||prod===productId);
-  let kg=0,tankers=0,tankerUnknown=0,pricedKg=0,knownValue=0,cancelledKg=0,cancelledTankers=0,unpricedCount=0,missingEmployee=0;
+  let kg=0,tankers=0,tankerUnknown=0,pricedKg=0,knownValue=0,grossKg=0,grossTankers=0,cancelledKg=0,cancelledTankers=0,unpricedCount=0,missingEmployee=0;
   for(const o of offers){
     if(!o?.id||seen.has(o.id)){if(o?.id)warnings.push('Doppelte Angebots-ID: '+o.id);continue;}seen.add(o.id);
     const order=normalizeConfirmedOrder(o.confirmedOrder);
     const emp=clean(o.employeeId),prod=clean(o.productId)||'name:'+clean(o.productName);
     // A customer offer is explicitly dated and numbered; multiple positions of one offer count once.
-    if(o.kind!=='direct-order'&&match(o,emp,prod)&&inRange(dayKey(o.offerDate),from,to)&&clean(o.offerNumber)){
-      offerKeys.add(JSON.stringify([o.plantId,clean(o.offerNumber)]));
+    if(o.kind!=='direct-order'&&(!plantId||o.plantId===plantId)&&inRange(dayKey(o.offerDate),from,to)&&clean(o.offerNumber)){
+      const key=JSON.stringify([o.plantId,clean(o.offerNumber)]);
+      const doc=offerDocuments.get(key)||{owners:new Map(),products:new Set()};
+      doc.owners.set(emp,clean(o.employeeName)||doc.owners.get(emp)||"");doc.products.add(prod);offerDocuments.set(key,doc);
     }
     if(!order){
       if(['ordered','delivered'].includes(o.status)&&match(o,emp,prod)&&inRange(dayKey(o.orderedAt||o.deliveredAt),from,to))unverified.push(o.id);
@@ -71,16 +97,42 @@ export function salesReport({offers=[],plants=[],from,to,employeeId='',plantId='
       if(value===null||!Number.isFinite(value))unpricedCount++;else{knownValue+=value;pricedKg+=quantity;}
       if(!order.employeeId)missingEmployee++;
     };
-    if(inRange(order.date,from,to)){add(order.date,1);orderKeys.add(JSON.stringify([o.plantId,order.reference||order.id,order.date]));}
+    if(inRange(order.date,from,to)){add(order.date,1);grossKg+=order.kg;grossTankers+=order.tankerCount||0;orderKeys.add(JSON.stringify([o.plantId,order.reference||order.id,order.date]));}
     if(order.cancelledAt&&inRange(order.cancelledDate,from,to)){add(order.cancelledDate,-1);cancelledKg+=order.kg;cancelledTankers+=order.tankerCount||0;}
   }
   rows.sort((a,b)=>a.date.localeCompare(b.date)||a.orderId.localeCompare(b.orderId)||a.kind.localeCompare(b.kind));
-  const groups=new Map();
-  for(const r of rows){
-    const key=JSON.stringify([r.employeeId,r.productId]),g=groups.get(key)||{employeeId:r.employeeId,employeeName:r.employeeName,productId:r.productId,productName:r.productName,kg:0,tankers:0,knownValue:0,missingPrices:0};
-    g.kg+=r.kg;g.tankers+=r.tankerCount||0;if(r.value===null)g.missingPrices++;else g.knownValue+=r.value;groups.set(key,g);
+  const groups=new Map(),employees=new Map();
+  const employeeGroup=(id,name)=>{
+    const g=employees.get(id)||{employeeId:id,employeeName:id?(name||id):'Nicht zugeordnet / uneindeutig',offerCount:0,kg:0,grossKg:0,cancelledKg:0,tankers:0,grossTankers:0,cancelledTankers:0,tankerUnknown:0,knownValue:0,pricedCount:0,missingPrices:0};
+    if(id&&g.employeeName===id&&name)g.employeeName=name;
+    employees.set(id,g);
+    return g;
+  };
+  // One numbered offer belongs to exactly one employee bucket. Conflicting
+  // position owners (including an unknown owner) stay explicitly unassigned.
+  let ambiguousOffers=0,unassignedOffers=0;
+  for(const [key,doc] of offerDocuments){
+    if(productId&&!doc.products.has(productId))continue;
+    const owner=doc.owners.size===1?[...doc.owners][0]:['',''];
+    if(employeeId&&owner[0]!==employeeId)continue;
+    offerKeys.add(key);employeeGroup(...owner).offerCount++;
+    if(doc.owners.size>1)ambiguousOffers++;
+    else if(!owner[0])unassignedOffers++;
   }
-  return {from,to,offerCount:offerKeys.size,orderCount:orderKeys.size,cancellationCount:rows.filter(r=>r.kind==='cancellation').length,kg,tankers,tankerUnknown,pricedKg,knownValue,unpricedCount,missingEmployee,cancelledKg,cancelledTankers,unverified,rows,groups:[...groups.values()],warnings};
+  for(const r of rows){
+    const key=JSON.stringify([r.employeeId,r.productId]),g=groups.get(key)||{employeeId:r.employeeId,employeeName:r.employeeId?r.employeeName:'Nicht zugeordnet / uneindeutig',productId:r.productId,productName:r.productName,kg:0,grossKg:0,cancelledKg:0,tankers:0,tankerUnknown:0,knownValue:0,pricedCount:0,missingPrices:0};
+    const emp=employeeGroup(r.employeeId,r.employeeName);
+    for(const entry of [g,emp]){
+      entry.kg+=r.kg;entry.tankers+=r.tankerCount||0;
+      if(r.kind==='order')entry.grossKg+=r.kg;else entry.cancelledKg-=r.kg;
+      if(r.tankerCount===null)entry.tankerUnknown++;
+      if(r.value===null)entry.missingPrices++;else{entry.knownValue+=r.value;entry.pricedCount++;}
+    }
+    if(r.kind==='order')emp.grossTankers+=r.tankerCount||0;else emp.cancelledTankers-=r.tankerCount||0;
+    groups.set(key,g);
+  }
+  const byEmployee=[...employees.values()].sort((a,b)=>a.employeeName.localeCompare(b.employeeName,'de')||a.employeeId.localeCompare(b.employeeId));
+  return {from,to,offerCount:offerKeys.size,orderCount:orderKeys.size,cancellationCount:rows.filter(r=>r.kind==='cancellation').length,kg,grossKg,grossTankers,tankers,tankerUnknown,pricedKg,knownValue,unpricedCount,pricedCount:rows.length-unpricedCount,missingEmployee,ambiguousOffers,unassignedOffers,cancelledKg,cancelledTankers,unverified,rows,groups:[...groups.values()],employees:byEmployee,warnings};
 }
 export function contractForecast(contracts,offers,{employeeId='',plantId='',productId='',asOf=localDay()}={}){
   const seen=new Set(),result=[];

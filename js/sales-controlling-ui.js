@@ -1,6 +1,6 @@
 import {registerFieldEditor,discardFieldEdits} from './field-edit-guard.js';
 import {activityMetrics} from './field-planning-ui.js?v=0.12.1-r67-manual-mail';
-import {salesReport,contractForecast,employeeKey,weekRange,localDay,normalizeContract,validContract} from './sales-controlling-core.js';
+import {salesReport,contractForecast,employeeKey,weekRange,salesPeriodRange,localDay,normalizeContract,validContract,salesReportAllowed} from './sales-controlling-core.js?v=0.12.1-r72-sales-report';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=(n,d=2)=>Number.isFinite(n)?new Intl.NumberFormat('de-DE',{maximumFractionDigits:d}).format(n):'–';
 const kg=n=>fmt(n/1000,3)+' t';
@@ -9,12 +9,40 @@ const date=v=>v?String(v).split('-').reverse().join('.'):'–';
 const option=(id,label,selected='')=>'<option value="'+esc(id)+'"'+(id===selected?' selected':'')+'>'+esc(label)+'</option>';
 const readOffers=()=>{try{const v=JSON.parse(localStorage.getItem('vta-sales-offers-v01')||'[]');if(!Array.isArray(v)||v.some(o=>!o||typeof o!=='object'||Array.isArray(o)))throw Error('Ungültiger Angebotsbestand');return v;}catch{return null;}};
 const input=(name,label,type='text',value='',attrs='')=>'<label class="field-label">'+esc(label)+'<input name="'+esc(name)+'" type="'+type+'" value="'+esc(value)+'" '+attrs+'></label>';
+const metric=(label,value)=>'<article><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></article>';
+const table=(headers,rows,kind='')=>'<div class="sales-report-table"'+(kind?' data-sales-table="'+esc(kind)+'"':'')+'><table><thead><tr>'+headers.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(cell=>'<td>'+esc(cell)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+const valueText=(known,priced,missing)=>priced?(missing?'Teilwert ':'')+money(known):missing?'Unbekannt':'–';
+const tankerText=(known,missing)=>fmt(known,0)+(missing?' + unbekannt':'');
+function salesSummaryMarkup(report){
+  const employeeRows=report.employees.map(g=>[g.employeeName,g.offerCount,kg(g.grossKg),kg(g.cancelledKg),kg(g.kg),tankerText(g.tankers,g.tankerUnknown),valueText(g.knownValue,g.pricedCount,g.missingPrices),g.missingPrices]);
+  const productRows=report.groups.map(g=>[g.employeeName,g.productName,kg(g.grossKg),kg(g.cancelledKg),kg(g.kg),valueText(g.knownValue,g.pricedCount,g.missingPrices),g.missingPrices]);
+  return '<div class="sales-offer-kpis" data-sales-summary>'+metric('Erstellte Kundenangebote',report.offerCount)+metric('Bestellt vor Storno',kg(report.grossKg))+metric('Storniert',kg(report.cancelledKg))+metric('Bestellt nach Storno',kg(report.kg))+metric('Tankwagen nach Storno',tankerText(report.tankers,report.tankerUnknown))+metric('Bestellwert nach Storno',valueText(report.knownValue,report.pricedCount,report.unpricedCount))+'</div>'+
+    '<p class="form-note">Bestellwert aus gespeicherten Preisen je kg, kein fakturierter Umsatz. Fehlende Preise sind unbekannt. Bestellmengen und Stornos werden am jeweiligen Buchungsdatum gezählt; Lieferungen zählen nicht erneut. Angebote werden nach Anlage und Angebotsnummer dedupliziert.</p>'+
+    (report.unpricedCount?'<p role="status">'+report.unpricedCount+' Buchungen ohne Preis; bekannte Mengen mit Preis: '+kg(report.pricedKg)+'.</p>':'')+
+    (report.unverified.length?'<p role="status">'+report.unverified.length+' ältere Bestell-/Lieferpositionen ohne bestätigte Bestellmenge sind ausgeschlossen.</p>':'')+
+    (report.missingEmployee?'<p>'+report.missingEmployee+' Bestellbuchungen ohne Mitarbeiterzuordnung.</p>':'')+
+    (report.ambiguousOffers||report.unassignedOffers?'<p>'+report.ambiguousOffers+' Angebote mit widersprüchlicher und '+report.unassignedOffers+' ohne Mitarbeiterzuordnung sind nicht einem Mitarbeiter zugerechnet.</p>':'')+
+    (report.warnings.length?'<p role="alert">'+esc(report.warnings.join(' · '))+'</p>':'')+
+    '<h3>Vertriebsleistung je Mitarbeiter</h3>'+(employeeRows.length?table(['Mitarbeiter','Angebote','Bestellt','Storniert','Netto bestellt','Tankwagen netto','Bestellwert','Ohne Preis'],employeeRows,'employees'):'<p>Keine passenden Kundenangebote oder bestätigten Bestellungen.</p>')+
+    '<h3>Bestellte Produkte je Mitarbeiter</h3>'+(productRows.length?table(['Mitarbeiter','Produkt','Bestellt','Storniert','Netto bestellt','Bestellwert','Ohne Preis'],productRows,'products'):'<p>Keine bestätigten Produkte im Zeitraum.</p>');
+}
+// A4 overview, generated only from the same filtered aggregate as the screen.
+// No customer references, line-level prices, network assets or automatic send.
+export function buildSalesReportPrintHtml(report,metadata,createdAt=new Date()){
+  if(!report)return '';
+  return '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'"><title>PlantAI Vertriebsbericht</title><style>'+
+    '@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font:12px/1.45 Arial,sans-serif;color:#142d40;margin:20px auto;max-width:1100px;padding:12px}h1{font-size:23px;margin:0}h3{margin:18px 0 7px;font-size:15px}.meta,.form-note{color:#415267}.sales-offer-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.sales-offer-kpis article{padding:9px;border:1px solid #d5e0e6;border-radius:4px;break-inside:avoid}.sales-offer-kpis span,.sales-offer-kpis strong{display:block}.sales-offer-kpis strong{font-size:19px;color:#0b5475}table{width:100%;border-collapse:collapse;font-size:11px}thead{display:table-header-group}th,td{text-align:left;padding:7px;border-bottom:1px solid #d5e0e6;overflow-wrap:anywhere;vertical-align:top}th{background:#e8eff3}tr{break-inside:avoid}button{padding:10px 18px;font:inherit;cursor:pointer;margin-bottom:12px}@media print{body{margin:0;padding:0;max-width:none}button{display:none}h3{break-after:avoid}}'+
+    '</style></head><body><button type="button" id="printSalesReport" onclick="window.print()">Drucken / als PDF speichern</button><main data-sales-print><h1>PlantAI · Vertriebsbericht</h1><p class="meta">'+esc(date(report.from))+' – '+esc(date(report.to))+' · '+esc(metadata)+'<br>Lokaler Datenbestand · erstellt '+esc(createdAt.toLocaleString('de-DE'))+'</p>'+salesSummaryMarkup(report)+'</main></body></html>';
+}
 export function renderSalesControlling(host,plants,profile,{scopeLabel="",restrictToPlants=false}={}){
-  if(localStorage.getItem('vta-workspace-mode-v01')==='demo'){host.innerHTML='<p class="form-note">Vertriebsdaten sind im Demo-Modus nicht verfügbar.</p>';return;}
+  host.salesReportCleanup?.();
+  const allowed=()=>salesReportAllowed(localStorage,document.documentElement.dataset.r44StorageTest==='true');
+  if(!allowed()){host.innerHTML='<p class="form-note">Vertriebsdaten sind nur im persönlichen lokalen Arbeitsbereich verfügbar. Keine echten Vertriebsdaten in der Demo oder im Speichertest.</p>';return;}
   const allOffers=readOffers();
   if(!allOffers){host.innerHTML='<p role="alert">Angebotsbestand konnte nicht gelesen werden. Keine Auswertung möglich.</p>';return;}
   const ids=new Set(plants.map(p=>p.id));
-  const offers=restrictToPlants?allOffers.filter(o=>ids.has(o.plantId)):allOffers;
+  const selectOffers=list=>restrictToPlants?list.filter(o=>ids.has(o.plantId)):list;
+  const offers=selectOffers(allOffers);
   const employee=employeeKey(profile),range=weekRange();
   const contracts=plants.flatMap(p=>(p.salesContracts||[]).map(c=>({...c,plantId:p.id})));
   const employees=new Map(),products=new Map();
@@ -23,43 +51,61 @@ export function renderSalesControlling(host,plants,profile,{scopeLabel="",restri
     for(const entry of [o,o.confirmedOrder])if(entry){if(entry.employeeId)employees.set(entry.employeeId,entry.employeeName||entry.employeeId);if(entry.productName)products.set(entry.productId||'name:'+entry.productName,entry.productName);}
   }
   for(const c of contracts){if(c.employeeId)employees.set(c.employeeId,c.employeeName||c.employeeId);if(c.productName)products.set(c.productId||'name:'+c.productName,c.productName);}
-  host.innerHTML='<section class="form-section sales-report-filter"><h2>Freitagsauswertung</h2><p class="form-note">Montag bis Freitag als Voreinstellung. Auswertung aus lokal bestätigten Bestellungen. Kein automatischer Versand.</p><div class="form-grid">'+
+  host.innerHTML='<section class="form-section sales-report-filter"><h2>Vertriebscontrolling</h2><p class="form-note">Freitagsauswertung (Montag bis Freitag) als Voreinstellung. Auswertung aus lokal bestätigten Bestellungen und erstellten, nummerierten Angeboten.</p><div class="form-grid">'+
     input('from','Von','date',range.from)+input('to','Bis','date',range.to)+
     '<label class="field-label">Mitarbeiter (lokale Daten)<select name="employeeId">'+option('','Alle lokal vorhandenen',employee.id)+[...employees].map(([id,name])=>option(id,name,employee.id)).join('')+'</select></label>'+
     '<label class="field-label">Anlage<select name="plantId">'+option('','Alle Anlagen')+plants.map(p=>option(p.id,p.master?.name||'Kläranlage')).join('')+'</select></label>'+
     '<label class="field-label">Produkt<select name="productId">'+option('','Alle Produkte')+[...products].map(([id,name])=>option(id,name)).join('')+'</select></label></div>'+
-    '<div class="section-actions"><button type="button" class="button secondary" data-week="previous">Vorige Arbeitswoche</button><button type="button" class="button secondary" data-week="current">Diese Arbeitswoche</button><button type="button" class="button primary" data-print-report>Bericht drucken / als PDF sichern</button></div><p class="form-note">Mitarbeiterfilter sind keine Zugriffsrechte. Kein zentraler Teamdatenbestand und keine Synchronisierung.</p></section>'+
+    '<div class="section-actions"><button type="button" class="button secondary" data-period="previous">Vorige Arbeitswoche</button><button type="button" class="button secondary" data-period="workweek">Diese Arbeitswoche</button><button type="button" class="button secondary" data-period="week">Kalenderwoche</button><button type="button" class="button secondary" data-period="month">Monat</button><button type="button" class="button secondary" data-period="year">Jahr</button><button type="button" class="button primary" data-print-report>Vertriebsbericht drucken / PDF</button></div><p class="form-note">Mitarbeiterfilter sind keine Zugriffsrechte. Kein zentraler Teamdatenbestand und keine Synchronisierung.</p><p role="status" data-sales-report-message></p></section>'+
     '<section class="form-section" data-sales-report-results></section>';
   const get=key=>host.querySelector('[name="'+key+'"]').value;
+  const filterLabel=()=>[scopeLabel,...['employeeId','plantId','productId'].map(key=>host.querySelector('[name="'+key+'"]').selectedOptions[0]?.textContent||'')].filter(Boolean).join(' · ');
   const refresh=()=>{
+    const out=host.querySelector('[data-sales-report-results]'),message=host.querySelector('[data-sales-report-message]');
+    if(!allowed()){out.textContent='Arbeitsbereich geändert. Bitte Auswertung erneut öffnen.';return null;}
+    const latest=readOffers();
+    if(!latest){out.innerHTML='<p role="alert">Angebotsbestand konnte nicht gelesen werden.</p>';return null;}
+    const visibleOffers=selectOffers(latest);
     const filter={from:get('from'),to:get('to'),employeeId:get('employeeId'),plantId:get('plantId'),productId:get('productId')};
-    const report=salesReport({offers,plants,...filter}),out=host.querySelector('[data-sales-report-results]');
-    if(!report){out.innerHTML='<p role="alert">Bitte gültigen Zeitraum auswählen.</p>';return;}
-    const forecast=contractForecast(contracts,offers,{...filter,asOf:localDay()});
+    const report=salesReport({offers:visibleOffers,plants,...filter});
+    if(!report){out.innerHTML='<p role="alert">Bitte gültigen Zeitraum auswählen.</p>';return null;}
+    message.textContent='';
+    const forecast=contractForecast(contracts,visibleOffers,{...filter,asOf:localDay()});
     const selectedEmployee=filter.employeeId?employees.get(filter.employeeId):'';
     const activity=filter.employeeId&&!selectedEmployee?null:activityMetrics(plants,{from:report.from,to:report.to,employeeName:selectedEmployee||'',plantId:filter.plantId});
-    const metric=(label,value)=>'<article><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong></article>';
-    const headings=['Datum','Anlage','Mitarbeiter','Produkt','Bestellmenge','Tankwagen','Nachweis'];
-    const table=(headers,rows)=>'<div class="sales-report-table"><table><thead><tr>'+headers.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(cell=>'<td>'+esc(cell)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
-    out.innerHTML='<h2>Vertriebsbericht · '+esc(date(report.from))+' – '+esc(date(report.to))+'</h2><p class="form-note">Erstellt '+esc(new Date().toLocaleString('de-DE'))+(scopeLabel?' · '+esc(scopeLabel):'')+' · '+esc(host.querySelector('[name="employeeId"]').selectedOptions[0]?.textContent||'')+' · '+esc(host.querySelector('[name="plantId"]').selectedOptions[0]?.textContent||'')+' · '+esc(host.querySelector('[name="productId"]').selectedOptions[0]?.textContent||'')+'</p>'+
-      '<div class="sales-offer-kpis">'+metric('Erstellte Kundenangebote',report.offerCount)+metric('Bestätigte Nettobestellmenge',kg(report.kg))+metric('Tankwagen netto',fmt(report.tankers,0))+metric('Bestellungen',report.orderCount)+'</div>'+
-      '<p class="form-note">Angebote werden nach Angebotsnummer und Anlage dedupliziert. Bestellungen zählen nach tatsächlichem Bestelldatum; Stornierungen werden am Stornodatum abgezogen. Lieferungen zählen nicht erneut.</p>'+
-      (report.cancellationCount?'<p>Stornierungen: '+report.cancellationCount+' · '+kg(report.cancelledKg)+' · '+fmt(report.cancelledTankers,0)+' Tankwagen</p>':'')+
-      (report.unverified.length?'<p role="status">'+report.unverified.length+' ältere Bestell-/Lieferpositionen ohne bestätigte Bestellmenge sind ausgeschlossen.</p>':'')+
-      (report.missingEmployee?'<p>'+report.missingEmployee+' Buchungen ohne Mitarbeiterzuordnung.</p>':'')+
-      (report.tankerUnknown?'<p>'+report.tankerUnknown+' Buchungen ohne bekannte Tankwagenanzahl.</p>':'')+
-      (report.warnings.length?'<p role="alert">'+esc(report.warnings.join(' · '))+'</p>':'')+
-      '<h3>Kommunikationsaktivität</h3>'+(activity?'<div class="sales-offer-kpis">'+metric('Gespräche bestätigt',activity.calls)+metric('E-Mails gesendet',activity.mails)+metric('E-Mails erhalten',activity.receivedMails)+metric('Anfragen bestätigt',activity.requests)+metric('Kontakte ohne Ergebnis',activity.unconfirmed)+'</div><p class="form-note">Lokale manuelle Bestätigungen nach Aktivitätsdatum und gespeichertem Mitarbeiternamen. Produktfilter gilt hier nicht; keine Telefonüberwachung oder Postfachanbindung. Gleichnamige Mitarbeiter sind nicht trennbar.</p>':'<p>Keine eindeutige Mitarbeiterzuordnung für Kommunikationsdaten.</p>')+
-      '<h3>Bestellte Produkte</h3>'+(report.rows.length?table(headings,report.rows.map(r=>[date(r.date)+(r.kind==='cancellation'?' (Storno)':''),r.plantName,r.employeeName,r.productName,kg(r.kg),r.tankerCount===null?'Unbekannt':fmt(r.tankerCount,0),r.reference])):'<p>Keine bestätigten Bestellungen im Zeitraum.</p>')+
-      '<details><summary>Detaillierte Mengen- und Wertauswertung (optional)</summary><p class="form-note">Interne Auswertung; Bestellwert, kein realisierter Umsatz. Fehlende Preise werden nicht als 0 gewertet.</p><div class="sales-offer-kpis">'+metric(report.unpricedCount?'Bekannter Teilbestellwert':'Nettobestellwert',report.rows.length&&report.unpricedCount===report.rows.length?'Nicht bekannt':money(report.knownValue))+metric('Menge mit bekanntem Preis',kg(report.pricedKg))+metric('Buchungen ohne Preis',report.unpricedCount)+'</div>'+
-      (report.groups.length?table(['Mitarbeiter','Produkt','Netto bestellt','Bekannter Wert','Fehlende Preise'],report.groups.map(g=>[g.employeeName,g.productName,kg(g.kg),g.missingPrices&&g.knownValue===0?'Nicht vollständig bekannt':money(g.knownValue),String(g.missingPrices)])):'')+
-      (report.rows.length?table(['Datum','Produkt','Menge','Verkaufspreis €/kg','Bestellwert'],report.rows.map(r=>[date(r.date),r.productName,kg(r.kg),r.pricePerKg===null?'Unbekannt':fmt(r.pricePerKg,4),r.value===null?'Unbekannt':money(r.value)])):'')+'</details>'+
+    out.innerHTML='<h2>Vertriebsbericht · '+esc(date(report.from))+' – '+esc(date(report.to))+'</h2><p class="form-note">Erstellt '+esc(new Date().toLocaleString('de-DE'))+' · '+esc(filterLabel())+'</p>'+
+      salesSummaryMarkup(report)+
+      '<details><summary>Einzelne Bestellungen und Stornos ('+report.orderCount+' Bestellungen)</summary>'+
+      (report.rows.length?table(['Datum','Anlage','Mitarbeiter','Produkt','Bestellmenge','Tankwagen','Nachweis','Preis €/kg','Bestellwert'],report.rows.map(r=>[date(r.date)+(r.kind==='cancellation'?' (Storno)':''),r.plantName,r.employeeName,r.productName,kg(r.kg),r.tankerCount===null?'Unbekannt':fmt(r.tankerCount,0),r.reference,r.pricePerKg===null?'Unbekannt':fmt(r.pricePerKg,4),r.value===null?'Unbekannt':money(r.value)]),'orders'):'<p>Keine bestätigten Bestellungen im Zeitraum.</p>')+'</details>'+
+      '<details><summary>Kommunikationsaktivität</summary>'+(activity?'<div class="sales-offer-kpis">'+metric('Gespräche bestätigt',activity.calls)+metric('E-Mails gesendet',activity.mails)+metric('E-Mails erhalten',activity.receivedMails)+metric('Anfragen bestätigt',activity.requests)+metric('Kontakte ohne Ergebnis',activity.unconfirmed)+'</div><p class="form-note">Lokale manuelle Bestätigungen nach Aktivitätsdatum und gespeichertem Mitarbeiternamen. Produktfilter gilt hier nicht; keine Telefonüberwachung oder Postfachanbindung. Gleichnamige Mitarbeiter sind nicht trennbar.</p>':'<p>Keine eindeutige Mitarbeiterzuordnung für Kommunikationsdaten.</p>')+'</details>'+
       '<details><summary>Liefervertrags-Forecast – getrennt von Bestellungen</summary><p class="form-note">Stand '+esc(date(localDay()))+'. Offene Vertragsmengen sind weder verkauft noch geliefert. Nur verknüpfte, bestätigte und nicht stornierte Abrufe werden abgezogen.</p>'+
       (forecast.length?table(['Anlage','Produkt','Mitarbeiter','Vertragsart','Laufzeit','Vertragsmenge','Abgerufen','Restmenge'],forecast.map(c=>[plants.find(p=>p.id===c.plantId)?.master?.name||'Anlage',c.productName,c.employeeName||'Nicht zugeordnet',c.kind==='binding'?'Verbindlich':'Geschätzt',date(c.from)+' – '+date(c.to),kg(c.kg),kg(c.orderedKg),kg(c.remainingKg)+(c.excessKg?' · Überhang '+kg(c.excessKg):'')])):'<p>Keine passenden laufenden Lieferverträge.</p>')+'</details>';
+    return report;
   };
   host.querySelectorAll('input,select').forEach(el=>el.addEventListener('change',refresh));
-  host.querySelectorAll('[data-week]').forEach(b=>b.onclick=()=>{const d=new Date();if(b.dataset.week==='previous')d.setDate(d.getDate()-7);const r=weekRange(d);host.querySelector('[name="from"]').value=r.from;host.querySelector('[name="to"]').value=r.to;refresh();});
-  host.querySelector('[data-print-report]').onclick=()=>{if(!salesReport({offers,plants,from:get('from'),to:get('to')}))return;window.print();};
+  host.querySelectorAll('[data-period]').forEach(button=>button.onclick=()=>{
+    const d=new Date();let period=button.dataset.period;
+    if(period==='previous'){d.setDate(d.getDate()-7);period='workweek';}
+    const r=salesPeriodRange(period,d);if(!r)return;
+    host.querySelector('[name="from"]').value=r.from;host.querySelector('[name="to"]').value=r.to;refresh();
+  });
+  host.querySelector('[data-print-report]').onclick=()=>{
+    const report=refresh();if(!report)return;
+    const message=host.querySelector('[data-sales-report-message]');
+    const html=buildSalesReportPrintHtml(report,filterLabel());
+    const url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
+    let tab;
+    try{tab=window.open('about:blank','_blank');if(!tab)throw Error('blockiert');tab.opener=null;tab.location.replace(url);setTimeout(()=>URL.revokeObjectURL(url),300000);}
+    catch{URL.revokeObjectURL(url);try{tab?.close()}catch{}message.textContent='Druckansicht konnte nicht geöffnet werden. Bitte neue Tabs erlauben.';}
+  };
+  // Scope switches ordinarily reload the app; do not retain real output if
+  // another tab changes that workspace while this report is still mounted.
+  const scopeListener=event=>{
+    if(!host.isConnected){window.removeEventListener('storage',scopeListener);return;}
+    if(event.key==='vta-workspace-mode-v01'||event.key==='vta-demo-organization-active-v01'||event.key===null)refresh();
+  };
+  window.addEventListener('storage',scopeListener);
+  host.salesReportCleanup=()=>window.removeEventListener('storage',scopeListener);
   refresh();
 }
 export function contractSection(plant,products,profile){

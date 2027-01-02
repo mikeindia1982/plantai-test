@@ -1069,3 +1069,56 @@ test('R71 approved report and visit history open linked follow-ups; failed write
   assert.equal(await evaluate("localStorage.getItem('vta-visit-reports-v01')"),savedReports);
  });
 });
+
+test('R72 cockpit and management print use the same local confirmed orders, with unknown prices and scope protection',{skip:!endpoint,timeout:120000},async()=>{
+ await isolatedBrowser(async(evaluate,navigate,send,url)=>{
+  await evaluate(`(()=>{
+    const d=new Date(),day=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+    const plant=(id,name)=>({id,master:{name,type:'municipal'},address:{state:'Brandenburg'},visits:[],actions:[]});
+    const snapshot=(id,kg,pricePerKg,employeeId,employeeName,productId,productName,tankerCount=0)=>({id:'order:'+id,date:day,kg,tankerCount,pricePerKg,reference:'R72 geheim '+id,productId,productName,employeeId,employeeName,confirmedAt:d.toISOString()});
+    const order=(id,plantId,record,extra={})=>({id,plantId,kind:'direct-order',status:'ordered',productId:record.productId,productName:record.productName,employeeId:record.employeeId,employeeName:record.employeeName,confirmedOrder:record,orderedAt:day,...extra});
+    const e1='employee:72a',e2='employee:72b';
+    const a=order('r72-a1','r72-a',snapshot('r72-a1',23000,0.3,e1,'R72 Anna','r72-product','R72 Fällmittel',1),{kind:'offer',offerDate:day,offerNumber:'R72-O1',status:'delivered',actualDeliveredKg:777,deliveredAt:day});
+    const second={...a,id:'r72-a2',status:'open',productId:'r72-extra',productName:'R72 Weitere Position',confirmedOrder:null,actualDeliveredKg:0};
+    const b=order('r72-b1','r72-b',snapshot('r72-b1',1000,null,e2,'R72 Ben','r72-polymer','R72 Polymer'));
+    const c=order('r72-a3','r72-a',{...snapshot('r72-a3',2000,0.5,e1,'R72 Anna','r72-product','R72 Fällmittel'),cancelledDate:day,cancelledAt:d.toISOString(),cancellationReason:'synthetic'});
+    const legacy={id:'r72-legacy',plantId:'r72-a',kind:'direct-order',status:'delivered',productName:'R72 Legacy',orderedAt:day,actualDeliveredKg:88888};
+    localStorage.setItem('vta-workspace-mode-v01','production');
+    localStorage.setItem('vta-demo-organization-active-v01','0');
+    localStorage.setItem('abwasser-plants-v07',JSON.stringify([plant('r72-a','R72 Anlage A'),plant('r72-b','R72 Anlage B')]));
+    localStorage.setItem('abwasser-active-plant-v07','r72-a');
+    localStorage.setItem('vta-demo-workspace-version-v01','3');
+    localStorage.setItem('vta-field-sales-period-v01','year');
+    localStorage.setItem('vta-sales-offers-v01',JSON.stringify([a,second,b,c,legacy]));
+  })()`);
+  await send('Page.navigate',{url:url.href});
+  const wait=async expression=>{for(let i=0;i<150;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,150));}throw Error('Missing UI '+expression);};
+  await wait("document.documentElement.dataset.plantaiReady==='true' && Boolean(document.querySelector('[data-global-view=today]')?.onclick)");
+  await evaluate("document.querySelector('[data-global-view=today]').click()");
+  await wait("!!document.querySelector('#dashboard:not(.hidden) [data-confirmed-order-volume]')");
+  const cockpit=await evaluate("document.querySelector('[data-confirmed-order-volume]').textContent");
+  assert.match(cockpit,/24 t/);assert.match(cockpit,/26 t bestellt/);assert.match(cockpit,/2 t storniert/);
+  assert.doesNotMatch(cockpit,/777|88888/);
+  await evaluate("document.querySelector('#dashboard [data-dashboard-action=\"global:reports\"]').click()");
+  await wait("!!document.querySelector('#salesControllingReport [data-period=year]')");
+  await evaluate("document.querySelector('#salesControllingReport [name=employeeId]').value='';document.querySelector('#salesControllingReport [data-period=year]').click()");
+  await wait("!!document.querySelector('[data-sales-table=employees]')");
+  const summary=await evaluate("document.querySelector('[data-sales-summary]').textContent");
+  assert.match(summary,/24 t/);assert.match(summary,/26 t/);assert.match(summary,/Teilwert/);
+  const employeeRows=await evaluate("Array.from(document.querySelectorAll('[data-sales-table=employees] tbody tr'),tr=>Array.from(tr.cells,td=>td.textContent))");
+  assert.deepEqual(employeeRows.map(row=>row.slice(0,5)),[['R72 Anna','1','25 t','2 t','23 t'],['R72 Ben','0','1 t','0 t','1 t']]);
+  assert.match(employeeRows[0][6],/6.900/);assert.equal(employeeRows[1][6],'Unbekannt');
+  const offersBefore=await evaluate("localStorage.getItem('vta-sales-offers-v01')");
+  await evaluate("window.open=()=>({opener:window,location:{replace(value){window.__r72Print=value}},close(){}});document.querySelector('[data-print-report]').click()");
+  const pdfPage=await evaluate("(async()=>{const html=await (await fetch(window.__r72Print)).text();const doc=new DOMParser().parseFromString(html,'text/html');return {text:doc.querySelector('[data-sales-print]').textContent,employees:doc.querySelectorAll('[data-sales-table=employees] tbody tr').length,products:doc.querySelectorAll('[data-sales-table=products] tbody tr').length,refs:html.includes('R72 geheim'),legacy:html.includes('R72 Legacy')}})()");
+  assert.match(pdfPage.text,/R72 Anna/);assert.match(pdfPage.text,/R72 Polymer/);assert.match(pdfPage.text,/Unbekannt/);assert.equal(pdfPage.employees,2);assert.equal(pdfPage.products,2);assert.equal(pdfPage.refs,false);assert.equal(pdfPage.legacy,false);
+  await evaluate("document.querySelector('#salesControllingReport [name=employeeId]').value='employee:72b';document.querySelector('#salesControllingReport [name=employeeId]').dispatchEvent(new Event('change',{bubbles:true}))");
+  assert.equal(await evaluate("document.querySelectorAll('[data-sales-table=employees] tbody tr').length"),1);
+  assert.match(await evaluate("document.querySelector('[data-sales-table=employees]').textContent"),/R72 Ben/);
+  // Switching scope in place must refuse another print and clear the real results.
+  await evaluate("window.__r72Print=null;localStorage.setItem('vta-workspace-mode-v01','demo');document.querySelector('[data-print-report]').click()");
+  assert.equal(await evaluate("window.__r72Print"),null);
+  assert.match(await evaluate("document.querySelector('[data-sales-report-results]').textContent"),/Arbeitsbereich geändert/);
+  assert.equal(await evaluate("localStorage.getItem('vta-sales-offers-v01')"),offersBefore);
+ });
+});

@@ -1,5 +1,5 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r71-visit-followups`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r72-sales-report`;
 const FILES=[
   "./",
   "./index.html",
@@ -44,7 +44,7 @@ const FILES=[
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/navigation-enhancements.js?v=0.12.1-r56-navigation",
-  "./js/app.js?v=0.12.1-r71-visit-followups",
+  "./js/app.js?v=0.12.1-r72-sales-report",
   "./js/communication-policy.js?v=0.12.1-r65-communication",
   "./js/calendar-core.js?v=0.12.1-r39-ux2-calendar",
   "./js/task-list.js",
@@ -87,14 +87,15 @@ const FILES=[
   "./js/firebase-config.js?v=0.11.0-alpha.42",
   "./js/firebase-auth.js?v=0.11.0-alpha.42",
   "./js/sales-workspace-ui.js?v=0.11.0-alpha.52",
-  "./js/sales-offers-ui.js?v=0.12.1-r51-storage-release-check",
+  "./js/sales-offers-ui.js?v=0.12.1-r72-sales-report",
   "./js/sales-controlling-core.js",
+  "./js/sales-controlling-core.js?v=0.12.1-r72-sales-report",
   "./js/field-planning-core.js",
   "./js/field-planning-core.js?v=0.12.1-r67-manual-mail",
   "./js/field-planning-ui.js",
   "./js/field-planning-ui.js?v=0.12.1-r67-manual-mail",
-  "./js/sales-controlling-ui.js?v=0.12.1-r67-manual-mail",
-  "./js/field-sales-dashboard.js?v=0.12.1-r51-storage-release-check",
+  "./js/sales-controlling-ui.js?v=0.12.1-r72-sales-report",
+  "./js/field-sales-dashboard.js?v=0.12.1-r72-sales-report",
   "./js/customer-supply-intelligence.js?v=0.12.1-r51-storage-release-check",
   "./js/supply-forecast-core.js",
   "./js/field-edit-guard.js",

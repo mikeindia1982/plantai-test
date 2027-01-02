@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {weekRange,employeeKey,confirmOrder,cancelOrder,createDirectOrder,duplicateOrder,salesReport,contractForecast,normalizeContract,validContract} from '../js/sales-controlling-core.js';
+import {weekRange,salesPeriodRange,salesReportAllowed,employeeKey,confirmOrder,cancelOrder,createDirectOrder,duplicateOrder,salesReport,contractForecast,normalizeContract,validContract} from '../js/sales-controlling-core.js';
 const employee={id:'employee:1',name:'Test'};
 const offer={id:'a',plantId:'p',productId:'chem',productName:'Testchemie',packageType:'tanker',offerDate:'2026-12-28',offerNumber:'A1',status:'open',packageCount:1,packageSizeKg:25000,employeeId:employee.id};
 const input={date:'2026-12-29',kg:'23000',tankerCount:'1',reference:'B1',pricePerKg:'0.3',contractId:'c'};
@@ -55,4 +55,61 @@ test('R26 employee and product filters and duplicate snapshot IDs',()=>{
   assert.equal(salesReport({offers:[o],...range,employeeId:'other'}).kg,0);
   assert.equal(salesReport({offers:[o],...range,productId:'other'}).kg,0);
   assert.equal(salesReport({offers:[o],...range,plantId:'p',employeeId:employee.id}).kg,23000);
+});
+
+test('R72 calendar periods preserve Friday workweek and handle leap years and year rollover',()=>{
+  const d=new Date(2027,0,1,12);
+  assert.deepEqual(salesPeriodRange('workweek',d),{from:'2026-12-28',to:'2027-01-01'});
+  assert.deepEqual(salesPeriodRange('week',d),{from:'2026-12-28',to:'2027-01-03'});
+  assert.deepEqual(salesPeriodRange('month',new Date(2028,1,15,12)),{from:'2028-02-01',to:'2028-02-29'});
+  assert.deepEqual(salesPeriodRange('year',d),{from:'2027-01-01',to:'2027-12-31'});
+  assert.equal(salesPeriodRange('unknown',d),null);
+  assert.equal(salesPeriodRange('year',new Date(NaN)),null);
+});
+test('R72 employee summary deduplicates numbered offers, includes offer-only staff and flags conflicting owners',()=>{
+  const e2={id:'employee:2',name:'Zweite Person'};
+  const a={...offer,employeeName:employee.name,confirmedOrder:confirmed};
+  const b={...offer,id:'a2',productId:'chem2',productName:'Chemie 2',employeeName:employee.name};
+  const c={...offer,id:'b1',offerNumber:'B2',employeeId:e2.id,employeeName:e2.name};
+  const d={...offer,id:'c1',offerNumber:'C3',employeeName:employee.name};
+  const e={...d,id:'c2',employeeId:e2.id,employeeName:e2.name,productId:'chem2'};
+  const r=salesReport({offers:[a,b,c,d,e],...range});
+  assert.equal(r.offerCount,3);
+  assert.equal(r.employees.find(x=>x.employeeId===employee.id).offerCount,1);
+  assert.equal(r.employees.find(x=>x.employeeId===employee.id).grossKg,23000);
+  assert.equal(r.employees.find(x=>x.employeeId===e2.id).offerCount,1);
+  assert.equal(r.employees.find(x=>x.employeeId===e2.id).kg,0);
+  assert.equal(r.employees.find(x=>x.employeeId==='').offerCount,1);
+  assert.equal(r.ambiguousOffers,1);
+  assert.equal(r.employees.reduce((sum,g)=>sum+g.offerCount,0),r.offerCount);
+  // A product filter must not silently assign a mixed-owner document to one employee.
+  assert.equal(salesReport({offers:[a,b,c,d,e],...range,productId:'chem2',employeeId:e2.id}).offerCount,0);
+});
+test('R72 order volume, stornos and known-value coverage stay consistent across employee/product summaries',()=>{
+  const direct=(id,productId,price,kg)=>createDirectOrder({id,plantId:'p',productId,productName:productId,packageType:'ibc',input:{date:'2026-12-29',reference:id,kg,pricePerKg:price},employee,now});
+  const open={...offer,id:'open',packageCount:9};
+  const delivered={...offer,confirmedOrder:confirmed,status:'delivered',actualDeliveredKg:777};
+  const missing=direct('missing','unpriced','',1200);
+  const zero=direct('zero','free',0,100);
+  const voided=direct('cancelled','chem',0.3,1000);
+  voided.confirmedOrder=cancelOrder(voided.confirmedOrder,'Synthetic','2026-12-30T12:00:00Z','2026-12-30');
+  const r=salesReport({offers:[open,delivered,missing,zero,voided],...range});
+  assert.equal(r.grossKg,25300);assert.equal(r.cancelledKg,1000);assert.equal(r.kg,24300);
+  assert.equal(r.grossTankers,1);assert.equal(r.tankers,1);
+  assert.equal(r.knownValue,6900);assert.equal(r.pricedCount,4);assert.equal(r.unpricedCount,1);
+  assert.equal(r.groups.find(g=>g.productId==='free').knownValue,0);
+  assert.equal(r.groups.find(g=>g.productId==='free').pricedCount,1);
+  assert.equal(r.groups.find(g=>g.productId==='unpriced').pricedCount,0);
+  assert.equal(r.employees[0].kg,r.kg);assert.equal(r.employees[0].knownValue,r.knownValue);
+  assert.equal(r.employees[0].missingPrices,1);
+});
+test('R72 real commercial reporting is restricted to the known personal workspace',()=>{
+  const storage=(mode,org)=>({getItem:key=>key==='vta-workspace-mode-v01'?mode:org});
+  assert.equal(salesReportAllowed(storage(null,null)),true);
+  assert.equal(salesReportAllowed(storage('production','0')),true);
+  for(const [mode,org] of [['demo','0'],['production','1'],['unknown',null],['production','unexpected']]){
+    assert.equal(salesReportAllowed(storage(mode,org)),false);
+  }
+  assert.equal(salesReportAllowed(storage('production',null),true),false);
+  assert.equal(salesReportAllowed({getItem(){throw Error('Storage blocked')}}),false);
 });

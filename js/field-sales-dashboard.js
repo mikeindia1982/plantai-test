@@ -1,8 +1,8 @@
+import {salesReport,salesPeriodRange,salesReportAllowed} from './sales-controlling-core.js?v=0.12.1-r72-sales-report';
 (()=>{
 'use strict';
 
-const BUILD='0.11.0-alpha.53';
-const MODE_KEY='vta-workspace-mode-v01';
+const BUILD='0.12.1-r72-sales-report';
 const PLANTS_KEY='abwasser-plants-v07';
 const OFFERS_KEY='vta-sales-offers-v01';
 const ACTIVE_PLANT_KEY='abwasser-active-plant-v07';
@@ -12,11 +12,11 @@ const SALES_DUE_KEY='vta-sales-next-step-due-v01';
 const PERIODS=['week','month','year'];
 let scheduled=false;
 
-const isDemo=()=>localStorage.getItem(MODE_KEY)==='demo';
+const allowed=()=>salesReportAllowed(localStorage,document.documentElement.dataset.r44StorageTest==='true');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const readJson=(key,fallback)=>{try{const value=JSON.parse(localStorage.getItem(key)||'null');return value??fallback}catch{return fallback}};
 const plants=()=>{const value=(globalThis.PlantAIPlantView?globalThis.PlantAIPlantView.read():readJson(PLANTS_KEY,[]));return Array.isArray(value)?value:[]};
-const offers=()=>{const value=readJson(OFFERS_KEY,[]);return Array.isArray(value)?value:[]};
+const offers=()=>{try{const value=JSON.parse(localStorage.getItem(OFFERS_KEY)||'[]');return Array.isArray(value)&&value.every(o=>o&&typeof o==='object'&&!Array.isArray(o))?value:null}catch{return null}};
 const session=()=>window.VTAFirebaseSession||null;
 const uid=()=>session()?.user?.uid||session()?.profile?.uid||'';
 const firstName=()=>String(session()?.profile?.firstName||'').trim();
@@ -25,12 +25,10 @@ const pad=n=>String(n).padStart(2,'0');
 function dateKey(date){return `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}`}
 function parseDate(value){if(!value)return null;const raw=String(value);const date=new Date(raw.length<=10?`${raw.slice(0,10)}T00:00:00`:raw);return Number.isNaN(date.getTime())?null:date}
 function daysBetween(from,to){const a=parseDate(from),b=parseDate(to);if(!a||!b)return null;return Math.floor((b.setHours(0,0,0,0)-a.setHours(0,0,0,0))/86400000)}
-function money(value){return new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(Number(value)||0)}
-function kg(value){const n=Number(value)||0;if(n>=1000)return `${new Intl.NumberFormat('de-DE',{maximumFractionDigits:n>=10000?0:1}).format(n/1000)} t`;return `${new Intl.NumberFormat('de-DE',{maximumFractionDigits:0}).format(n)} kg`}
+function money(value){return new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR',maximumFractionDigits:2}).format(Number(value)||0)}
+function kg(value){return new Intl.NumberFormat('de-DE',{maximumFractionDigits:3}).format(value/1000)+' t'}
 function countLabel(n,singular,plural){return `${n} ${n===1?singular:plural}`}
-function packageType(label=''){const s=String(label).toLowerCase();if(/tank(last)?zug|tankwagen|tanker/.test(s))return 'tanker';if(/\bibc\b/.test(s))return 'ibc';if(/kanister|jerry/.test(s))return 'jerrycan';if(/sack|bag/.test(s))return 'bag';if(/fass|drum|barrel/.test(s))return 'drum';return 'other'}
 function totalKg(offer){return Math.max(0,(Number(offer?.packageCount)||0)*(Number(offer?.packageSizeKg)||0))}
-function deliveredKg(offer){return offer?.status==='delivered'?(Number(offer.actualDeliveredKg)||0):0}
 function offerValue(offer){return totalKg(offer)*(Number(offer?.pricePerKg)||0)}
 function plantName(id){const plant=plants().find(item=>item?.id===id);return plant?.master?.name||'Kläranlage'}
 function currentPeriod(){const p=localStorage.getItem(PERIOD_KEY)||'month';return PERIODS.includes(p)?p:'month'}
@@ -72,12 +70,6 @@ function openPlant(plantId,page='overview'){
   document.querySelector('[data-primary-view="plants"]')?.click();
 }
 function openGlobal(view){document.querySelector(`[data-global-view="${view}"]`)?.click()}
-function volumeSummary(list){
-  const groups={tanker:{label:'Tankwagen',count:0,kg:0},ibc:{label:'IBC',count:0,kg:0},jerrycan:{label:'Kanister',count:0,kg:0},bag:{label:'Sack',count:0,kg:0},drum:{label:'Fass',count:0,kg:0},other:{label:'Sonstige',count:0,kg:0}};
-  list.forEach(offer=>{const key=groups[offer.packageType]?offer.packageType:packageType(offer.packageLabel);const group=groups[key]||groups.other;group.count+=Number(offer.packageCount)||0;group.kg+=deliveredKg(offer)});
-  return Object.entries(groups).filter(([,group])=>group.count||group.kg).map(([key,group])=>({key,...group}));
-}
-function salesVolumes(allOffers,period){const list=allOffers.filter(offer=>offer?.status==='delivered'&&inPeriod(offer.deliveredAt||offer.updatedAt,period));return {list,totalKg:list.reduce((sum,offer)=>sum+deliveredKg(offer),0),groups:volumeSummary(list)}}
 function monthlyVisits(allVisits){return allVisits.filter(({visit})=>visit?.appointmentType==='visit'&&visit.status!=='cancelled'&&inPeriod(visit.start,'month')).length}
 function weeklyVisits(allVisits){return allVisits.filter(({visit})=>visit?.appointmentType==='visit'&&visit.status!=='cancelled'&&inPeriod(visit.start,'week')).length}
 function dailyActivities(allPlants,allOffers){
@@ -114,31 +106,38 @@ function actionNeedCount(allPlants,allOffers){
 }
 function fingerprint(allPlants,allOffers,period){
   const profile=session()?.profile||{};
-  return JSON.stringify([BUILD,uid(),profile.firstName,period,
+  return JSON.stringify([BUILD,uid(),profile.firstName,period,todayKey(),
     ...allPlants.map(plant=>[plant.id,plant.updatedAt,plant.actions,plant.visits,plant.salesPipeline,plant.salesFunnel]),
-    ...allOffers.map(offer=>[offer.id,offer.status,offer.updatedAt,offer.deliveredAt,offer.offerDate,offer.validUntil,offer.productName,offer.pricePerKg,offer.actualDeliveredKg,offer.packageCount,offer.packageSizeKg])]);
+    ...allOffers.map(offer=>[offer.id,offer.status,offer.updatedAt,offer.deliveredAt,offer.offerDate,offer.validUntil,offer.productName,offer.pricePerKg,offer.actualDeliveredKg,offer.packageCount,offer.packageSizeKg,offer.offerNumber,offer.employeeId,offer.confirmedOrder])]);
 }
 function render(){
-  if(isDemo())return;
+  if(!allowed())return;
   const dashboard=document.querySelector('#dashboard:not(.hidden)');
   if(!dashboard||!dashboard.querySelector('.today-dashboard-hero'))return;
   const scope=dashboard.regionPlantIds;
-  const allPlants=plants().filter(plant=>!scope||scope.has(plant.id)),allOffers=offers().filter(offer=>!scope||scope.has(offer.plantId)),allVisits=visitItems(allPlants),period=currentPeriod();
   const host=dashboard.querySelector('#dashboardSalesVolume');
   if(!host)return;
+  const source=offers();
+  if(!source){
+    if(host.dataset.fingerprint!=='invalid'){host.dataset.fingerprint='invalid';host.innerHTML='<p role="alert">Bestellbestand nicht lesbar.</p>';}
+    return;
+  }
+  const allPlants=plants().filter(plant=>!scope||scope.has(plant.id)),allOffers=source.filter(offer=>!scope||scope.has(offer.plantId)),allVisits=visitItems(allPlants),period=currentPeriod();
   const fp=fingerprint(allPlants,allOffers,period);if(host.dataset.fingerprint===fp)return;host.dataset.fingerprint=fp;
   const openOffers=allOffers.filter(offer=>offer?.status==='open');
-  const openValue=openOffers.reduce((sum,offer)=>sum+offerValue(offer),0);
   const activities=dailyActivities(allPlants,allOffers).filter(item=>item.type==='offer'||item.type==='sales').slice(0,8);
-  const volumes=salesVolumes(allOffers,period);
-  const groups=volumes.groups;
+  const range=salesPeriodRange(period),volumes=salesReport({offers:allOffers,plants:allPlants,from:range.from,to:todayKey()});
+  const priced=volumes.pricedCount?(volumes.unpricedCount?'Teilwert ':'')+money(volumes.knownValue):volumes.unpricedCount?'Unbekannt':'–';
+  const openPriced=openOffers.filter(o=>o.pricePerKg!==null&&o.pricePerKg!==undefined&&o.pricePerKg!==''&&Number.isFinite(Number(o.pricePerKg))&&Number(o.pricePerKg)>=0);
+  const openLabel=openPriced.length?(openPriced.length<openOffers.length?'Bekannter Teilwert: ':'')+money(openPriced.reduce((sum,o)=>sum+offerValue(o),0)):openOffers.length?'Angebotswert unbekannt':'–';
   dashboard.querySelector('#dashboardOpenOffers').textContent=String(openOffers.length);
-  dashboard.querySelector('#dashboardOpenOfferValue').textContent=money(openValue);
+  dashboard.querySelector('#dashboardOpenOfferValue').textContent=openLabel;
   dashboard.querySelector('#dashboardMonthlyVisits').textContent=String(monthlyVisits(allVisits));
   host.innerHTML=`
-      <section class="field-sales-panel field-sales-volume"><div class="field-sales-panel-head"><h3>Tatsächlich geliefert</h3><div class="field-sales-period" aria-label="Zeitraum">${PERIODS.map(p=>`<button type="button" data-sales-period="${p}" aria-pressed="${period===p}" class="${period===p?'active':''}">${periodLabel(p)}</button>`).join('')}</div></div>
-        <div class="field-sales-volume-total"><span>Gesamt ${periodLabel(period).toLowerCase()}</span><strong>${kg(volumes.totalKg)}</strong><small>${countLabel(volumes.list.length,'Lieferung','Lieferungen')}</small></div>
-        <div class="field-sales-volume-groups">${groups.map(group=>`<article><span>${esc(group.label)}</span><strong>${group.key==='tanker'?kg(group.kg):`${new Intl.NumberFormat('de-DE',{maximumFractionDigits:1}).format(group.count)} Stück`}</strong><small>${group.key==='tanker'?countLabel(group.count,'Lieferung','Lieferungen'):kg(group.kg)}</small></article>`).join('')}</div>
+      <section class="field-sales-panel field-sales-volume"><div class="field-sales-panel-head"><h3>Bestellte Mengen</h3><div class="field-sales-period" aria-label="Zeitraum">${PERIODS.map(p=>`<button type="button" data-sales-period="${p}" aria-pressed="${period===p}" class="${period===p?'active':''}">${periodLabel(p)}</button>`).join('')}</div></div>
+        <div class="field-sales-volume-total" data-confirmed-order-volume><span>Bestellt nach Storno · ${periodLabel(period)}</span><strong>${kg(volumes.kg)}</strong><small>${kg(volumes.grossKg)} bestellt · ${kg(volumes.cancelledKg)} storniert</small></div>
+        <div class="field-sales-volume-groups"><article><span>Tankwagen netto</span><strong>${volumes.tankers}${volumes.tankerUnknown?' + ?':''}</strong><small>Bestellungen, keine Lieferungen</small></article><article><span>Erstellte Angebote</span><strong>${volumes.offerCount}</strong><small>Nummerierte Kundenangebote</small></article><article><span>Bestellwert</span><strong>${esc(priced)}</strong><small>Kein fakturierter Umsatz${volumes.unpricedCount?' · '+volumes.unpricedCount+' ohne Preis':''}</small></article></div>
+        ${volumes.unverified.length?`<p class="form-note">${volumes.unverified.length} ältere Positionen ohne bestätigte Bestellmenge nicht enthalten.</p>`:''}
       </section>
       ${activities.length?`<div class="field-sales-activity-list"><h3>Vertriebsaktivitäten</h3>${activities.map(item=>`<button type="button" data-activity-plant="${esc(item.plantId)}" data-activity-page="${esc(item.page)}"><span><strong>${esc(item.title)}</strong><small>${esc(item.meta)}</small></span></button>`).join('')}</div>`:''}`;
   host.querySelectorAll('[data-sales-period]').forEach(button=>button.addEventListener('click',()=>{localStorage.setItem(PERIOD_KEY,button.dataset.salesPeriod);host.dataset.fingerprint='';queue()}));

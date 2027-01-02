@@ -16,11 +16,11 @@ import {REGION_FILTER_KEY,plantRegion,regionPlants,regionOptions,validRegionFilt
 import {taskEntries,filterTaskEntries} from "./task-list.js";
 import {isAppointmentClosed,appointmentInterval,appointmentConflicts,appointmentDurations,appointmentFormTime,appointmentSchedule,calendarEvent,calendarIcs,outlookComposeUrl} from "./calendar-core.js?v=0.12.1-r39-ux2-calendar";
 import {installFieldGuard,registerFieldEditor,discardFieldEdits} from "./field-edit-guard.js";
-import {normalizeContract,dayKey as fieldDayKey} from "./sales-controlling-core.js";
+import {normalizeContract,dayKey as fieldDayKey} from "./sales-controlling-core.js?v=0.12.1-r72-sales-report";
 import {normalizeCommunication,communicationLabel,communicationEventDate,communicationChannelLabel,visitPriority,contactDirectoryEntries} from "./field-planning-core.js?v=0.12.1-r67-manual-mail";
 import {outboundCommunicationAllowed} from "./communication-policy.js?v=0.12.1-r65-communication";
 import {fieldSources,pendingActivities,rhythmMarkup,bindRhythm,mountManualCall,mountActivityReview,mountRoutePlanner} from "./field-planning-ui.js?v=0.12.1-r67-manual-mail";
-import {renderSalesControlling,contractSection,bindContractSection} from "./sales-controlling-ui.js?v=0.12.1-r67-manual-mail";
+import {renderSalesControlling,contractSection,bindContractSection} from "./sales-controlling-ui.js?v=0.12.1-r72-sales-report";
 import {normalizeVisitTrials,renderVisitTrials,readVisitTrials,updateTrialResults} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
 import {$,$$} from "./utils.js";
 import {calculators as individualCalculators} from "./calculators.js?v=0.12.1-r18";
