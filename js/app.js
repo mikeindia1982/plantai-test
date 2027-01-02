@@ -20,7 +20,7 @@ import {normalizeContract,dayKey as fieldDayKey} from "./sales-controlling-core.
 import {normalizeCommunication,communicationLabel,communicationEventDate,communicationChannelLabel,visitPriority,contactDirectoryEntries} from "./field-planning-core.js?v=0.12.1-r67-manual-mail";
 import {outboundCommunicationAllowed} from "./communication-policy.js?v=0.12.1-r65-communication";
 import {fieldSources,pendingActivities,rhythmMarkup,bindRhythm,mountManualCall,mountActivityReview,mountRoutePlanner} from "./field-planning-ui.js?v=0.12.1-r67-manual-mail";
-import {renderSalesControlling,contractSection,bindContractSection} from "./sales-controlling-ui.js?v=0.12.1-r72-sales-report";
+import {renderSalesControlling,contractSection,bindContractSection} from "./sales-controlling-ui.js?v=0.12.1-r72-sales-ux";
 import {normalizeVisitTrials,renderVisitTrials,readVisitTrials,updateTrialResults} from "./visit-trials.js?v=0.12.1-r23-visit-trials";
 import {$,$$} from "./utils.js";
 import {calculators as individualCalculators} from "./calculators.js?v=0.12.1-r18";
@@ -4708,9 +4708,9 @@ function savedMolarComparison(plant){
     return saved?.schemaVersion===1&&saved.plantId===String(plant.id)&&saved.inputs?.molarComparison?{...saved.inputs.molarComparison,savedAt:saved.savedAt}:null;
   }catch{return null;}
 }
-let productRequestDirty=false;
+let productRequestDirty=false,productRequestStep=1,requestCloseTimer=null;
 function requestDraft(plant,record=null){
-  productRequestDirty=false;
+  productRequestDirty=false;productRequestStep=1;
   productRequestState={...requestModule.normalizeRequestRecord(record||{type:"offer"}),plantId:plant.id,search:"",productTypeFilter:"",selectedProductId:"",packageSize:"",quantity:1};
 }
 async function persistRequest(plant,record){
@@ -4724,25 +4724,62 @@ function requestHistoryMarkup(plant){
   return '<section class="dashboard-section"><div class="section-heading"><div><h2>Interne Anfragen</h2><p class="form-note">Entwürfe und bestätigte Anfragen sind keine fertigen Kundenangebote oder Bestellungen.</p></div></div>'+
     (rows.length?'<div class="request-position-list">'+rows.map(r=>'<article><div><strong>'+esc(r.type==="offer"?(r.purpose==="trial"?"Versuchsangebot":"Angebotsanfrage"):"Bestellanforderung")+'</strong><p>'+esc(r.positions.map(p=>p.productName).join(", ")||"Ohne Position")+'</p><small>'+esc(requestModule.REQUEST_STATUSES[r.status])+(r.followUpDate?' · Wiedervorlage '+esc(r.followUpDate):'')+'</small><small>'+esc(r.id)+'</small></div><div class="section-actions">'+(r.status==="draft"?'<button type="button" class="button secondary compact" data-request-edit="'+esc(r.id)+'">Bearbeiten</button>':'')+(r.status==="prepared"?'<button type="button" class="button secondary compact" data-request-reopen="'+esc(r.id)+'">Mailvorlage öffnen</button><button type="button" class="button primary compact" data-request-confirm="'+esc(r.id)+'">Versand bestätigen</button>':'')+(r.status==="requested"&&r.followUpDate?'<button type="button" class="button secondary compact" data-request-followup="'+esc(r.id)+'">Wiedervorlage anlegen</button>':'')+(r.status!=="cancelled"?'<button type="button" class="button secondary compact" data-request-cancel="'+esc(r.id)+'">Zurückziehen</button>':'')+'</div></article>').join("")+'</div>':'<p class="form-note">Noch keine internen Anfragen gespeichert.</p>')+'</section>';
 }
+function requestWizardTitle(){return productRequestState.type==="order"?"Interne Bestellung anfordern":"Angebot anfordern";}
 function renderProductRequestSection(plant){
   const filteredProducts=requestProductFilterOptions(productRequestState.search,productRequestState.productTypeFilter);
-  const selectedProduct=productById(productRequestState.selectedProductId)||filteredProducts[0]||null;
+  const selectedProduct=productById(productRequestState.selectedProductId);
   const availableProducts=selectedProduct&&selectedProduct.id&&!filteredProducts.some(p=>p.id===selectedProduct.id)?[selectedProduct,...filteredProducts]:filteredProducts;
-  const productOptions=availableProducts.length?availableProducts.map(p=>`<option value="${esc(p.id)}" ${p.id===productRequestState.selectedProductId?"selected":""}>${esc(p.name)}${p.materialNumber?` · ${esc(p.materialNumber)}`:""} (${formatRequestProductType(p.productType)})</option>`).join(""):`<option value="">Keine passenden Produkte</option>`;
-  const packageSizeField=selectedProduct&&selectedProduct.productType==="chemical"?`<label class="field-label">Gebindegröße<select name="requestPackageSize" id="requestPackageSize"><option value="">Bitte wählen</option>${selectedProduct.packageSizes.map(size=>`<option value="${esc(size)}" ${size===productRequestState.packageSize?"selected":""}>${esc(size)}</option>`).join("")}</select></label>`:"";
-  const selectedProductPreview=selectedProduct?`<div class="request-product-preview"><div class="request-product-image">${productPreviewVisual(selectedProduct,"request-preview")}</div><div><strong>${esc(selectedProduct.name)}</strong><p>${formatRequestProductType(selectedProduct.productType)}</p></div></div>`:"";
-  const packagePreview=selectedProduct&&selectedProduct.productType==="chemical"&&productRequestState.packageSize?renderPackageSizePreview(productRequestState.packageSize,selectedProduct.imageUrl):"";
+  const productOptions='<option value="">Produkt auswählen</option>'+availableProducts.map(p=>`<option value="${esc(p.id)}" ${p.id===productRequestState.selectedProductId?"selected":""}>${esc(p.name)}${p.materialNumber?` · ${esc(p.materialNumber)}`:""}</option>`).join("");
+  const packageSizeField=selectedProduct&&selectedProduct.productType==="chemical"?`<label class="field-label">Gebinde<select name="requestPackageSize" id="requestPackageSize"><option value="">Bitte wählen</option>${selectedProduct.packageSizes.map(size=>`<option value="${esc(size)}" ${size===productRequestState.packageSize?"selected":""}>${esc(size)}</option>`).join("")}</select></label>`:"";
   const recipient=requestModule.requestRecipient(employeeProfile,productRequestState.type);
   const comparison=savedMolarComparison(plant);
   const trialOptions=(plant.visits||[]).map(v=>requestModule.requestTrial(plant,v.id)).filter(Boolean);
   const argumentPreview=requestModule.eligibleArgument(productRequestState,comparison);
-  return `<section class="dashboard-section request-builder"><div class="section-heading"><div><p class="eyebrow">Interne Anfrage</p><h2>Interne Angebots- / Bestellanforderung</h2><p>${recipient?"Empfänger: "+esc(recipient):"Empfänger noch nicht konfiguriert."} Eine Mailvorlage ist kein Versandnachweis und kein Lieferauftrag.</p></div></div>
-    <details><summary>Interne Empfänger konfigurieren</summary><div class="form-grid">${field("offerRequestEmail","Angebote – Österreich",employeeProfile.offerRequestEmail,"email")}${field("orderRequestEmail","Bestellungen – Customer Service",employeeProfile.orderRequestEmail,"email")}</div><button type="button" class="button secondary" id="saveRequestRecipients">Empfänger speichern</button><p class="form-note">Gilt für alle Anlagen auf diesem Gerät.</p></details>
-    <form id="productRequestForm"><div class="request-grid"><div>${selectField("requestType","Anfragetyp",productRequestState.type,Object.entries(requestModule.REQUEST_TYPES).map(([k,v])=>[k,v.label]))}${productRequestState.type==="offer"?selectField("requestPurpose","Angebotsart",productRequestState.purpose,[["regular","Reguläres Angebot"],["trial","Betriebsversuch"]]):""}${productRequestState.type==="offer"&&productRequestState.purpose==="trial"?selectField("requestTrialVisit","Vorhandener Betriebsversuch",productRequestState.trialVisitId,[["","Bitte auswählen"],...trialOptions.map(t=>[t.visitId,t.product+" · "+t.days+" Tage · "+t.kg.toLocaleString("de-DE",{maximumFractionDigits:2})+" kg"])]):""}${selectField("requestUrgency","Dringlichkeit",productRequestState.urgency,requestModule.URGENCIES.map(v=>[v,v]))}${field("requestDesiredDate","Gewünschter Termin",productRequestState.desiredDate,"date")}</div><div>${productTypeFilterField(productRequestState.productTypeFilter)}${field("requestSearch","Produkt suchen",productRequestState.search)}<label class="field-label">Produkt auswählen<select name="requestProductId" id="requestProductId">${productOptions}</select></label>${selectedProductPreview}${packageSizeField}${packagePreview}${field("requestQuantity","Anzahl",productRequestState.quantity,"number")}</div></div>
-      <div class="sticky-form-actions"><button class="button secondary" type="button" id="addRequestPosition">Position hinzufügen</button><button class="button secondary" type="button" id="saveRequestDraft">Entwurf speichern</button><button class="button primary" type="submit">E-Mail-Vorlage vorbereiten</button></div>
-      <section class="form-section"><h2>Positionen</h2>${renderRequestPositionList(productRequestState.positions)}</section>
-      ${productRequestState.type==="offer"?`<section class="form-section"><h2>Optionale Verkaufsargumentation</h2><p class="form-note">Nur aus einem gespeicherten Fällmittelvergleich derselben Anlage und bei passendem Alternativprodukt. Interne Preise werden nicht übernommen.</p><label class="check-field"><input type="checkbox" name="requestMassArgument" ${productRequestState.massArgument?"checked":""}> Mengenpotenzial übernehmen</label><label class="check-field"><input type="checkbox" name="requestCostArgument" ${productRequestState.costArgument?"checked":""}> Kostenpotenzial übernehmen</label><p class="form-note" id="requestArgumentPreview">${esc(argumentPreview||"Kein ausgewähltes passendes Potenzial.")}</p>${field("requestFollowUp","Wiedervorlage (optional)",productRequestState.followUpDate,"date")}</section>`:""}
-      <section class="form-section"><h2>Zusätzliche Hinweise</h2><label class="field-label span-2">Bemerkung<textarea name="requestRemark" id="requestRemark">${esc(productRequestState.remark)}</textarea></label></section>
+  const offer=productRequestState.type==="offer";
+  const step=productRequestStep;
+  const positionCount=productRequestState.positions.length;
+  const purpose=offer&&productRequestState.purpose==="trial"?"Betriebsversuch":offer?"Reguläres Angebot":"Interne Bestellanforderung";
+  return `<section class="request-builder request-wizard">
+    <nav class="request-wizard-steps" aria-label="Anfrage bearbeiten">${["Produkte","Details","Prüfen"].map((label,i)=>`<button type="button" class="request-step ${step===i+1?"active":""}" data-request-step="${i+1}" ${step===i+1?'aria-current="step"':""}><span>${i+1}</span> ${label}</button>`).join("")}</nav>
+    <form id="productRequestForm" class="request-wizard-form" novalidate>
+      <div class="request-wizard-scroll" data-request-scroll>
+        <section data-request-panel="1" ${step===1?"":"hidden"} aria-labelledby="request-step-products">
+          <h3 id="request-step-products" tabindex="-1">Produkte & Mengen</h3>
+          <div class="request-wizard-grid">${selectField("requestType","Vorgang",productRequestState.type,Object.entries(requestModule.REQUEST_TYPES).map(([k,v])=>[k,v.label]))}${offer?selectField("requestPurpose","Angebotsart",productRequestState.purpose,[["regular","Reguläres Angebot"],["trial","Betriebsversuch"]]):""}
+          ${offer&&productRequestState.purpose==="trial"?`<div class="request-wide">${selectField("requestTrialVisit","Vorhandener Betriebsversuch",productRequestState.trialVisitId,[["","Bitte auswählen"],...trialOptions.map(t=>[esc(t.visitId),esc(t.product+" · "+t.days+" Tage · "+t.kg.toLocaleString("de-DE",{maximumFractionDigits:2})+" kg")])])}</div>`:""}</div>
+          <div class="request-choice-card">
+            <label class="field-label">Produkt suchen<input name="requestSearch" type="search" value="${esc(productRequestState.search)}" placeholder="Name oder Materialnummer" autocomplete="off"></label>
+            <div class="request-choice-results"><small>${filteredProducts.length} passende Produkte</small><details id="requestProductFilter"><summary>Produktart filtern</summary>${productTypeFilterField(productRequestState.productTypeFilter)}</details></div>
+            <label class="field-label">Produkt<select name="requestProductId" id="requestProductId">${productOptions}</select></label>
+            ${selectedProduct?`<div class="request-selected-product"><strong>${esc(selectedProduct.name)}</strong><small>${esc(formatRequestProductType(selectedProduct.productType))}</small></div>`:""}
+            <div class="request-wizard-grid">${packageSizeField}${field("requestQuantity",selectedProduct?.productType==="technical"?"Stückzahl":"Anzahl Gebinde",productRequestState.quantity,"number")}</div>
+            <button class="button secondary request-add-position" type="button" id="addRequestPosition">+ Position hinzufügen</button>
+          </div>
+          <section class="request-positions"><h3>Hinzugefügte Positionen (${positionCount})</h3>${renderRequestPositionList(productRequestState.positions)}</section>
+        </section>
+        <section data-request-panel="2" ${step===2?"":"hidden"} aria-labelledby="request-step-details">
+          <h3 id="request-step-details" tabindex="-1">Details der Anfrage</h3>
+          <div class="request-wizard-grid">${selectField("requestUrgency","Dringlichkeit",productRequestState.urgency,requestModule.URGENCIES.map(v=>[v,v]))}${field("requestDesiredDate","Gewünschter Termin (optional)",productRequestState.desiredDate,"date")}</div>
+          <label class="field-label">Bemerkung (optional)<textarea name="requestRemark" id="requestRemark" rows="3">${esc(productRequestState.remark)}</textarea></label>
+          ${offer?`<details id="requestMoreOptions" class="commercial-details"><summary>Weitere Angaben · Wiedervorlage & Verkaufsargumentation</summary><div class="commercial-details-body">${field("requestFollowUp","Wiedervorlage (optional)",productRequestState.followUpDate,"date")}<p class="form-note">Nur aus einem gespeicherten passenden Fällmittelvergleich derselben Anlage. Interne Preise werden nicht übernommen.</p><label class="check-field"><input type="checkbox" name="requestMassArgument" ${productRequestState.massArgument?"checked":""}> Mengenpotenzial übernehmen</label><label class="check-field"><input type="checkbox" name="requestCostArgument" ${productRequestState.costArgument?"checked":""}> Kostenpotenzial übernehmen</label><p class="form-note" id="requestArgumentPreview">${esc(argumentPreview||"Kein ausgewähltes passendes Potenzial.")}</p></div></details>`:""}
+          <details id="requestRecipientSettings" class="commercial-details"><summary>Interne Empfänger ${recipient?"konfiguriert":"noch nicht konfiguriert"}</summary><div class="commercial-details-body"><div class="request-wizard-grid">${field("offerRequestEmail","Angebote – Österreich",employeeProfile.offerRequestEmail,"email")}${field("orderRequestEmail","Bestellungen – Customer Service",employeeProfile.orderRequestEmail,"email")}</div><button type="button" class="button secondary" id="saveRequestRecipients">Empfänger speichern</button><small>Gilt für alle Anlagen auf diesem Gerät.</small></div></details>
+        </section>
+        <section data-request-panel="3" ${step===3?"":"hidden"} aria-labelledby="request-step-review">
+          <h3 id="request-step-review" tabindex="-1">Anfrage prüfen</h3>
+          <div class="request-review"><div><span>Vorgang</span><strong>${esc(purpose)}</strong></div><div><span>Empfänger</span><strong>${esc(recipient||"Noch nicht konfiguriert")}</strong></div><div><span>Dringlichkeit</span><strong>${esc(productRequestState.urgency)}</strong></div><div><span>Gewünschter Termin</span><strong>${esc(productRequestState.desiredDate||"Nicht angegeben")}</strong></div></div>
+          <h3>Positionen (${positionCount})</h3><div class="request-review-positions">${productRequestState.positions.map(pos=>`<article><strong>${esc(pos.productName)}</strong><span>${esc(pos.quantity)} ${esc(pos.productType==="chemical"?pos.packageSize:"Stück")}</span></article>`).join("")||"<p>Noch keine Positionen.</p>"}</div>
+          ${productRequestState.remark?`<p><strong>Bemerkung:</strong> ${esc(productRequestState.remark)}</p>`:""}
+          ${offer&&productRequestState.followUpDate?`<p><strong>Wiedervorlage:</strong> ${esc(productRequestState.followUpDate)}</p>`:""}
+          ${argumentPreview?`<p><strong>Verkaufsargumentation:</strong> ${esc(argumentPreview)}</p>`:""}
+          <p class="form-note">Eine E-Mail-Vorlage ist kein Versandnachweis und kein Lieferauftrag. Erst einen tatsächlichen Versand separat bestätigen.</p>
+        </section>
+      </div>
+      <div class="request-wizard-footer"><p role="status" data-request-step-message></p><div class="request-wizard-actions">
+        <button class="button secondary" type="button" data-request-back ${step===1?"hidden":""}>Zurück</button>
+        <button class="button secondary" type="button" id="saveRequestDraft">Entwurf speichern</button>
+        <button class="button primary" type="button" data-request-next ${step===3?"hidden":""}>${step===1?"Weiter zu Details":"Anfrage prüfen"}</button>
+        <button class="button primary" type="submit" ${step!==3?"hidden":""}>E-Mail-Vorlage vorbereiten</button>
+      </div></div>
     </form></section>`;
 }
 function productTypeFilterField(value=""){return selectField("requestProductTypeFilter","Produktart",value,[["","Alle"],["chemical","Chemie"],["technical","Technik"]]);}
@@ -4751,12 +4788,36 @@ function bindProductRequestForm(plant){
   if(!form) return;
   form.addEventListener('input',()=>{productRequestDirty=true;});
   form.addEventListener('change',()=>{productRequestDirty=true;});
-  const updateModal=()=>{
+  const updateModal=({stepChanged=false}={})=>{
     const content=document.querySelector("#requestModalContent");
-    if(!content) return;
+    if(!content)return;
+    const active=document.activeElement,focusName=active?.name;
+    const selection=focusName==="requestSearch"?[active.selectionStart,active.selectionEnd]:null;
+    const scroll=content.querySelector("[data-request-scroll]")?.scrollTop||0;
+    const openDetails=[...content.querySelectorAll("details[open][id]")].map(el=>el.id);
+    const recipientDraft=["offerRequestEmail","orderRequestEmail"].map(name=>[name,form.elements.namedItem(name)?.value]);
     content.innerHTML=renderProductRequestSection(plant);
+    document.querySelector("#requestModalTitle").textContent=requestWizardTitle();
+    const nextForm=content.querySelector("#productRequestForm");
+    for(const [name,value] of recipientDraft)if(value!==undefined&&nextForm.elements.namedItem(name))nextForm.elements.namedItem(name).value=value;
+    for(const id of openDetails){const details=content.querySelector("#"+CSS.escape(id));if(details)details.open=true;}
     bindProductRequestForm(plant);
+    const scrollArea=content.querySelector("[data-request-scroll]");
+    if(stepChanged){scrollArea.scrollTop=0;content.querySelector("[data-request-panel]:not([hidden]) h3")?.focus({preventScroll:true});}
+    else{
+      scrollArea.scrollTop=scroll;
+      const focus=focusName&&nextForm.elements.namedItem(focusName);
+      if(focus){focus.focus({preventScroll:true});if(selection)focus.setSelectionRange(...selection);}
+    }
   };
+  const gotoStep=target=>{
+    if(target>1&&!productRequestState.positions.length){form.querySelector("[data-request-step-message]").textContent="Bitte zuerst mindestens eine Position hinzufügen.";return;}
+    if(target>1&&productRequestState.selectedProductId){form.querySelector("[data-request-step-message]").textContent="Bitte gewählte Position hinzufügen oder die Produktauswahl zurücksetzen.";return;}
+    productRequestStep=target;updateModal({stepChanged:true});
+  };
+  document.querySelectorAll("#requestModalContent [data-request-step]").forEach(button=>button.onclick=()=>gotoStep(Number(button.dataset.requestStep)));
+  form.querySelector("[data-request-next]").onclick=()=>gotoStep(Math.min(3,productRequestStep+1));
+  form.querySelector("[data-request-back]").onclick=()=>gotoStep(Math.max(1,productRequestStep-1));
   form.querySelector("[name=requestType]")?.addEventListener("change",event=>{productRequestState.type=event.target.value;if(productRequestState.type==="order"){productRequestState.purpose="regular";productRequestState.massArgument=false;productRequestState.costArgument=false;}updateModal();});
   form.querySelector("[name=requestPurpose]")?.addEventListener("change",event=>{productRequestState.purpose=event.target.value;updateModal();});
   form.querySelector("[name=requestTrialVisit]")?.addEventListener("change",event=>{productRequestState.trialVisitId=event.target.value;const t=requestModule.requestTrial(plant,event.target.value);const p=t&&products.find(p=>p.isActive&&p.productType==="chemical"&&String(p.name).trim().toLowerCase()===t.product.toLowerCase());if(p){productRequestState.selectedProductId=p.id;productRequestState.packageSize="";}updateModal();});
@@ -4783,10 +4844,11 @@ function bindProductRequestForm(plant){
     if(!validation.valid){alert(validation.errors.join("\n"));return;}
     productRequestDirty=true;registerFieldEditor(document.querySelector('#requestModal')).mark();
     productRequestState.positions=[...productRequestState.positions,position];
-    productRequestState.quantity=1;productRequestState.packageSize="";
+    productRequestState.quantity=1;productRequestState.packageSize="";productRequestState.selectedProductId="";productRequestState.search="";
     updateModal();
   });
   form.addEventListener("submit",async event=>{event.preventDefault();
+    if(productRequestStep!==3){gotoStep(Math.min(3,productRequestStep+1));return;}
     if(!communicationAllowed()){alert("In diesem Arbeitsbereich werden keine externen Mailvorlagen geöffnet.");return;}
     const result=requestModule.prepareRequest(productRequestState,{plant,profile:employeeProfile,comparison:savedMolarComparison(plant),employee:employeeDisplayName()});
     if(result.errors.length){alert(result.errors.join("\n"));return;}
@@ -4797,7 +4859,7 @@ function bindProductRequestForm(plant){
     showPlantDashboard("sales");
     openMailClient(mail);
   });
-  $$('[data-remove-request-position]').forEach(button=>button.addEventListener("click",()=>{
+  form.querySelectorAll('[data-remove-request-position]').forEach(button=>button.addEventListener("click",()=>{
     const index=Number(button.dataset.removeRequestPosition);
     if(Number.isNaN(index)) return;
     productRequestDirty=true;registerFieldEditor(document.querySelector('#requestModal')).mark();
@@ -4808,17 +4870,19 @@ function bindProductRequestForm(plant){
 function renderProductRequestModal(){
   return `<div class="request-modal-backdrop" id="requestModalBackdrop" hidden></div>
     <section class="request-modal" id="requestModal" role="dialog" aria-modal="true" aria-labelledby="requestModalTitle" hidden>
-      <header class="request-modal-header"><div><p class="eyebrow">Interne Anfrage</p><h2 id="requestModalTitle">Produkte auswählen</h2></div><button type="button" class="button secondary compact" id="closeRequestModal">Schließen</button></header>
+      <header class="request-modal-header"><div><h2 id="requestModalTitle">Angebot anfordern</h2><p id="requestModalPlant" class="form-note"></p></div><button type="button" class="button secondary compact" id="closeRequestModal">Schließen</button></header>
       <div id="requestModalContent"></div>
     </section>`;
 }
 function openProductRequestModal(plant,record=null){
-  requestDraft(plant,record);
+  clearTimeout(requestCloseTimer);requestDraft(plant,record);
   const backdrop=document.querySelector("#requestModalBackdrop");
   const modal=document.querySelector("#requestModal");
   const content=document.querySelector("#requestModalContent");
   if(!backdrop||!modal||!content) return;
   content.innerHTML=renderProductRequestSection(plant);
+  document.querySelector("#requestModalTitle").textContent=requestWizardTitle();
+  document.querySelector("#requestModalPlant").textContent=plant.master?.name||"Unbenannte Anlage";
   bindProductRequestForm(plant);
   modal.hidden=false;backdrop.hidden=false;
   registerFieldEditor(modal,{isDirty:()=>productRequestDirty,onDiscard:()=>closeProductRequestModal()});
@@ -4838,7 +4902,7 @@ function closeProductRequestModal(){
   modal.classList.remove("open");backdrop.classList.remove("open");
   document.body.classList.remove("modal-open");
   backdrop.onclick = null;
-  setTimeout(()=>{modal.hidden=true;backdrop.hidden=true;},220);
+  requestCloseTimer=setTimeout(()=>{modal.hidden=true;backdrop.hidden=true;},220);
 }
 function bindProductRequestActions(plant){
   $$('[data-sales-quick]').forEach(button=>button.onclick=()=>{const action=button.dataset.salesQuick;if(action==='request')return;if(action==='report')return showGlobalPage('reports');if(action==='supply'){const section=$('#commercialSupplySection');if(!section){alert('Versorgungsprognose nicht verfügbar.');return;}const details=section.querySelectorAll('[data-supply-details]');if(details.length===1){details[0].open=true;details[0].scrollIntoView({block:'start'});}else section.scrollIntoView({block:'start'});return;}const selector={order:'[data-direct-order]',offer:'[data-new-offer]'}[action];const target=selector&&$(selector);if(target)target.click();else alert('Diese Funktion ist im aktuellen Arbeitsmodus nicht verfügbar.');});

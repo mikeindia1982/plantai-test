@@ -1103,6 +1103,10 @@ test('R72 cockpit and management print use the same local confirmed orders, with
   await wait("!!document.querySelector('#salesControllingReport [data-period=year]')");
   await evaluate("document.querySelector('#salesControllingReport [name=employeeId]').value='';document.querySelector('#salesControllingReport [data-period=year]').click()");
   await wait("!!document.querySelector('[data-sales-table=employees]')");
+  assert.equal(await evaluate("document.querySelector('[data-period=year]').getAttribute('aria-pressed')"),'true');
+  assert.equal(await evaluate("document.querySelector('.sales-report-filters').open"),false);
+  assert.equal(await evaluate("document.querySelectorAll('.sales-main-kpis article').length"),4);
+  assert.equal(await evaluate("document.querySelectorAll('.sales-volume-breakdown article').length"),2);
   const summary=await evaluate("document.querySelector('[data-sales-summary]').textContent");
   assert.match(summary,/24 t/);assert.match(summary,/26 t/);assert.match(summary,/Teilwert/);
   const employeeRows=await evaluate("Array.from(document.querySelectorAll('[data-sales-table=employees] tbody tr'),tr=>Array.from(tr.cells,td=>td.textContent))");
