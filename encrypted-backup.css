@@ -1,0 +1,9 @@
+.encrypted-backup { display:grid;gap:12px;min-width:0; }
+.encrypted-backup [hidden] { display:none!important; }
+.encrypted-backup h2,.encrypted-backup h3,.encrypted-backup p { margin:0; }
+.encrypted-backup h3 { margin-top:12px; }
+.encrypted-backup .form-actions { display:flex;flex-wrap:wrap;gap:8px; }
+.encrypted-backup dl { display:grid;grid-template-columns: minmax(0,1.4fr) minmax(0,1fr);gap:8px 12px;border:1px solid #d5dfe5;border-radius:10px;padding:12px;margin:0 0 8px; }
+.encrypted-backup dl dt,.encrypted-backup dl dd { min-width:0;overflow-wrap:anywhere; }
+.encrypted-backup dl dd { margin:0;text-align:right;font-weight:600; }
+@media(max-width:500px){.encrypted-backup .form-actions .button{width:100%;min-height:44px;}.encrypted-backup dl{font-size:.85rem;}}

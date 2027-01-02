@@ -63,10 +63,15 @@ function preflight(value,budget,seen=new WeakSet(),depth=0){
 }
 function openExisting(idb,name,version){
  return new Promise((resolve,reject)=>{
-  const req=idb.open(name,version);
-  req.onupgradeneeded=()=>{req.transaction.abort();reject(Error('Database changed or absent'));};
-  req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error('Database blocked'));
-  req.onsuccess=()=>resolve(req.result);
+  let settled=false;
+  const finish=(error,db)=>{if(settled){db?.close();return;}settled=true;clearTimeout(timer);error?reject(error):resolve(db);};
+  const timer=setTimeout(()=>finish(Error('Database blocked')),8000);
+  try{
+   const req=idb.open(name,version);
+   req.onupgradeneeded=()=>{try{req.transaction.abort();}finally{finish(Error('Database changed or absent'));}};
+   req.onerror=()=>finish(req.error||Error('Read failed'));req.onblocked=()=>finish(Error('Database blocked'));
+   req.onsuccess=()=>{const db=req.result;db.onversionchange=()=>db.close();finish(null,db);};
+  }catch(error){finish(error);}
  });
 }
 async function readDatabase(idb,info,budget){

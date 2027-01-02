@@ -118,3 +118,39 @@ export async function runIntegration(){
  assert(rejected,'Oversized IDB blob accepted');
  db.close();return {valid:true,stores:22,legacy:true,unchanged:true,tamperRejected:true,oversizeRejected:true};
 }
+
+// Real-schema R73b synthetic pilot. Imported while online; action runs offline.
+import {createEncryptedBackup,inspectEncryptedBackup,openEncryptedSnapshot} from '../../js/services/encrypted-backup.js';
+import {openDatabase,putOne,STORES} from '../../js/db/database.js';
+import {writeRecoveryDraft} from '../../js/services/request-draft-recovery.js';
+export async function runEncrypted(){
+ const password='fictional device passphrase 1412';
+ const raw=JSON.stringify(Array.from({length:1412},(_,i)=>({id:'r73b-'+i,master:{name:'Fictional facility '+i,notes:'x'.repeat(960)},productRequests:[]})));
+ localStorage.setItem('abwasser-plants-v07',raw);
+ localStorage.setItem('abwasser-plants-backup-v087','[]');
+ localStorage.setItem('vta-google-maps-api-key-v01','not-exported-secret');
+ localStorage.setItem('unknown-synthetic-r73b','not-exported-unknown');
+ const db=await openDatabase();
+ for(let i=0;i<3;i++)await writeRecoveryDraft('r73b-'+i,{id:'draft-'+i,status:'draft',snapshot:null,positions:[]});
+ await putOne(STORES.settings,{id:'synthetic-setting',value:'fixture'});
+ await putOne(STORES.documents,{id:'pdf',plantId:'r73b-0',productIds:[]});
+ await putOne(STORES.files,{id:'pdf',blob:new Blob(['%PDF-1'],{type:'application/pdf'})});
+ const other=await open('synthetic-unknown-r73b',1,d=>d.createObjectStore('fixture'));other.close();
+ const lsBefore=JSON.stringify(Object.entries(localStorage)),before=(await createBackup()).manifest.sha256;
+ const writes=[Storage.prototype.setItem,Storage.prototype.removeItem,Storage.prototype.clear],tx=IDBDatabase.prototype.transaction;
+ Storage.prototype.setItem=Storage.prototype.removeItem=Storage.prototype.clear=()=>{throw Error('Storage write');};
+ IDBDatabase.prototype.transaction=function(stores,mode,...args){if(mode!=='readonly')throw Error('Database write');return tx.call(this,stores,mode,...args);};
+ let result,verified,decoded;
+ try{
+  result=await createEncryptedBackup(password);
+  verified=await inspectEncryptedBackup(result.file,password);
+  decoded=JSON.parse(await openEncryptedSnapshot(result.file,password));
+ }finally{
+  [Storage.prototype.setItem,Storage.prototype.removeItem,Storage.prototype.clear]=writes;IDBDatabase.prototype.transaction=tx;
+ }
+ const current=(await createBackup()).manifest.sha256;
+ const r=result.report,p=decoded.payload,files=p.databases.find(d=>d.name==='abwasser-rechner-v011').stores.find(s=>s.name==='files').records;
+ const pdf=files[0][1][1].find(([k])=>k==='blob')[1][1];
+ db.close();
+ return {plants:r.primaryCount,recovery:r.recovery.keys,validRecovery:r.recovery.wellFormed,missingParent:r.recovery.missingParent,valid:r.valid,inventoryOpen:r.inventoryOpen,unknownLocal:r.unknownLocal,unknownDatabases:r.unknownDatabases,sourceUnchanged:before===current&&lsBefore===JSON.stringify(Object.entries(localStorage)),exactPlantBytes:new Map(p.local.entries).get('abwasser-plants-v07')===raw,pdfBytes:pdf.size,secretExcluded:!JSON.stringify(p).includes('not-exported-secret')&&!JSON.stringify(p).includes('not-exported-unknown'),verified:JSON.stringify(verified)===JSON.stringify(r),restoreReady:r.restoreReady};
+}

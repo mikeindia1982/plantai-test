@@ -1,4 +1,4 @@
-import {collectStorageDiagnostics,DIAGNOSTICS_BUILD} from '../services/storage-diagnostics.js?v=0.12.1-r73-storage-diagnostics';
+import {collectStorageDiagnostics,DIAGNOSTICS_BUILD} from '../services/storage-diagnostics.js?v=0.12.1-r73b-encrypted-backup';
 
 const count=n=>Number.isFinite(n)?n.toLocaleString('de-DE'):'–';
 const bytes=n=>!Number.isFinite(n)?'–':n>=1048576?(n/1048576).toLocaleString('de-DE',{maximumFractionDigits:2})+' MiB':n>=1024?(n/1024).toLocaleString('de-DE',{maximumFractionDigits:1})+' KiB':count(n)+' B';

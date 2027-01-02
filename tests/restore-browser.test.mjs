@@ -48,7 +48,10 @@ test('isolated synthetic restore roundtrip and fault rejection',{skip:!endpoint,
   const archive=await source.evaluate("import('./restore-source.mjs').then(m=>m.seedRestoreSource())");
   const expected=JSON.parse(archive).manifest.sha256;
   const target=await context(),p=await page(target,'http://localhost:5501','target');
-  const args=JSON.stringify(archive);
+  const sealed=await source.evaluate("import('../../js/services/encrypted-backup.js').then(async m=>Array.from(new Uint8Array(await (await m.sealSnapshot("+JSON.stringify(archive)+",'synthetic restore passphrase')).arrayBuffer())))");
+  const restoredPlain=await p.evaluate("import('../../js/services/encrypted-backup.js').then(m=>m.openEncryptedSnapshot(new Blob([Uint8Array.from("+JSON.stringify(sealed)+")]),'synthetic restore passphrase'))");
+  assert.equal(restoredPlain,archive);
+  const args=JSON.stringify(restoredPlain);
   const restore=(p,fault='',input=args)=>p.evaluate("import('./restore-target.mjs').then(m=>m.restoreSynthetic("+input+","+args+","+JSON.stringify(fault)+"))");
   // Two simultaneous calls in the same fixture module: exactly one may write.
   const concurrent=await p.evaluate("import('./restore-target.mjs').then(async m=>{const a="+args+";return (await Promise.allSettled([m.restoreSynthetic(a,a),m.restoreSynthetic(a,a)])).map(r=>r.status==='fulfilled'?{status:r.status,value:r.value}:{status:r.status,error:r.reason.message})})");

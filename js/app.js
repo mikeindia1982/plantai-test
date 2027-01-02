@@ -2,7 +2,7 @@ import {mountAcademy} from "./academy.js?v=0.12.1-ac01";
 import {commitDirectMaster,readLocalMaster} from "./central-plant-master.js?v=0.12.1-r60-demo-isolation";
 import {mountCentralPlantMaster,mountMasterOverview,sharedMasterAllowed} from "./central-plant-master-ui.js?v=0.12.1-r62-portfolio";
 import {mountPlantMigrationCheck} from "./plant-migration-ui.js";
-import {mountStorageDiagnostics} from "./components/storage-diagnostics.js?v=0.12.1-r73-storage-diagnostics";
+import {mountStorageDiagnostics} from "./components/storage-diagnostics.js?v=0.12.1-r73b-encrypted-backup";
 import {mountPlantCatalog} from "./plant-catalog-ui.js";
 import {applyCatalogPlan} from "./plant-catalog.js";
 import {createPlantRuntime} from "./services/plant-runtime.js";
@@ -34,6 +34,7 @@ import {recentAudit} from "./services/audit-service.js";
 import {operatorLookupService} from "./services/operator-lookup-service.js";
 import {mountPdfViewer} from "./components/pdf-viewer.js";
 import {backupReviewMarkup,mountBackupReview} from "./components/backup-review.js";
+import {encryptedBackupMarkup,mountEncryptedBackup} from "./components/encrypted-backup-ui.js?v=0.12.1-r73b-encrypted-backup";
 import {renderProductImage,isChemicalProduct} from "./components/product-image.js";
 import {defaultFlowSchema,normalizeFlowSchema} from "./process/flow-schema.js";
 import {renderPlantRecordSections} from "./plant-record.js?v=0.12.1-r65-communication";
@@ -1865,7 +1866,8 @@ function showGlobalPage(page,options={}){
   }else if(page==="tasks-global"){
     renderGlobalTasksPage();
   }else if(page==="backup"){
-    appView.innerHTML=`${globalPageHeader("Datensicherheit","Backup","Teilbackups verwalten und experimentelle Archive lokal prüfen.")}<section class="backup-center"><article><h2>Teilbackup exportieren (bisheriges Format)</h2><p>Enthält Profil, Anlagen einschließlich eingebetteter Inhalte, Produktstammdaten und aktive Anlagen-ID. Separate Berechnungsstände, IndexedDB und externe Originaldateien fehlen. Unverschlüsselt; geschützt aufbewahren.</p><button class="button primary" id="globalExportBackup" type="button">Teilbackup exportieren</button></article><article><h2>Bisherigen Teilimport verwalten</h2><p>Bestehende Alt-Funktion: kann Profil-, Anlagen- und Produktdaten ersetzen. Keine vollständige Wiederherstellung; bei Datenverlust nicht ohne kontrollierte Vorab-Sicherung verwenden.</p><label class="button secondary file-label-inline">Teilbackup auswählen (Alt-Import)<input id="globalImportBackup" type="file" accept=".json,application/json"></label></article></section>${backupReviewMarkup()}`;
+    appView.innerHTML=`${globalPageHeader("Datensicherheit","Backup","Lokale Sicherungen erstellen und prüfen.")}${encryptedBackupMarkup()}<section class="backup-center"><article><h2>Teilbackup exportieren (bisheriges Format)</h2><p>Enthält Profil, Anlagen einschließlich eingebetteter Inhalte, Produktstammdaten und aktive Anlagen-ID. Separate Berechnungsstände, IndexedDB und externe Originaldateien fehlen. Unverschlüsselt; geschützt aufbewahren.</p><button class="button primary" id="globalExportBackup" type="button">Teilbackup exportieren</button></article><article><h2>Bisherigen Teilimport verwalten</h2><p>Bestehende Alt-Funktion: kann Profil-, Anlagen- und Produktdaten ersetzen. Keine vollständige Wiederherstellung; bei Datenverlust nicht ohne kontrollierte Vorab-Sicherung verwenden.</p><label class="button secondary file-label-inline">Teilbackup auswählen (Alt-Import)<input id="globalImportBackup" type="file" accept=".json,application/json"></label></article></section>${backupReviewMarkup()}`;
+    mountEncryptedBackup($("#encryptedBackup"),{getScope:currentManualCommunicationScope});
     mountBackupReview($("#backupArchiveReview"));
     appView.insertAdjacentHTML("beforeend",'<section class="form-section"><h2>Speicherdiagnose</h2><button type="button" class="button secondary" id="openStorageDiagnosticsBackup">Speicherdiagnose öffnen</button></section>');
     $("#openStorageDiagnosticsBackup").onclick=()=>{showGlobalPage("settings");$("#storageDiagnostics")?.scrollIntoView({block:"start"});};
