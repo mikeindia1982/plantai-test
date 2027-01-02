@@ -243,7 +243,8 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
       localStorage.setItem('abwasser-plants-v07',JSON.stringify(plants));
       localStorage.setItem('vta-sales-offers-v01',JSON.stringify([
         {id:'offer-open',plantId:plant.id,status:'open',productName:'Testangebot',packageType:'ibc',packageLabel:'IBC',packageCount:2,packageSizeKg:1000,pricePerKg:3,updatedAt:day.toISOString()},
-        {id:'offer-delivered',plantId:plant.id,status:'delivered',productName:'Testlieferung',packageType:'ibc',packageLabel:'IBC',packageCount:1,packageSizeKg:1000,actualDeliveredKg:750,deliveredAt:date(0),updatedAt:day.toISOString()}
+        {id:'offer-delivered',plantId:plant.id,status:'delivered',productId:'dash-product',productName:'Testlieferung',packageType:'ibc',packageLabel:'IBC',packageCount:1,packageSizeKg:1000,actualDeliveredKg:750,orderedAt:date(0),deliveredAt:date(0),updatedAt:day.toISOString(),confirmedOrder:{id:'order:offer-delivered',date:date(0),kg:1000,tankerCount:0,pricePerKg:3,reference:'DASH-ORDER-1',productId:'dash-product',productName:'Testlieferung',employeeId:'employee:dash',employeeName:'Testmitarbeiter',confirmedAt:day.toISOString()}},
+        {id:'offer-legacy',plantId:plant.id,status:'delivered',productName:'Alte Lieferung ohne Bestellsnapshot',packageType:'ibc',packageCount:1,packageSizeKg:1000,actualDeliveredKg:333,orderedAt:date(0),deliveredAt:date(0),updatedAt:day.toISOString()}
       ]));
     })()`);
     await call('Page.reload',{ignoreCache:false});await sleep(3000);
@@ -260,11 +261,14 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
     assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('#dashboard [data-dashboard-open-page="visits"] strong'),el=>el.textContent)`),['Dashboard Termin','Späterer Termin']);
     for(const title of ['Dashboard normal','Dashboard überfällig','Dashboard dringend'])assert.equal(await evaluate(`document.querySelector('#dashboard').innerText.split(${JSON.stringify(title)}).length-1`),1,title);
     assert.equal(await evaluate(`document.querySelector('#dashboardOpenOffers').textContent`),'1');
-    assert.ok(await evaluate(`document.querySelector('#dashboardSalesVolume').innerText.includes('750 kg')`));
+    // R72 measures confirmed order intake, not actual delivery quantity.
+    assert.equal(await evaluate(`document.querySelector('#dashboardSalesVolume [data-confirmed-order-volume] strong').textContent`),'1 t');
+    assert.ok(await evaluate(`document.querySelector('#dashboardSalesVolume').innerText.includes('1 ältere Positionen ohne bestätigte Bestellmenge')`));
     assert.ok(await evaluate(`document.querySelector('#dashboardSalesOffers').innerText.includes('2 t')`));
     await evaluate(`(()=>{const select=document.querySelector('#dashboardStateFilter');select.value='09';select.dispatchEvent(new Event('change',{bubbles:true}))})()`);await sleep(250);
     assert.equal(await evaluate(`document.querySelectorAll('#dashboard [data-dashboard-task]').length`),0);
     assert.equal(await evaluate(`document.querySelector('#dashboardOpenOffers').textContent`),'0');
+    assert.equal(await evaluate(`document.querySelector('#dashboardSalesVolume [data-confirmed-order-volume] strong').textContent`),'0 t');
     await evaluate(`document.querySelector('[data-global-view="appointments"]').click()`);await sleep(150);
     assert.equal(await evaluate(`document.querySelector('#plantStateFilter').value`),'09');
     assert.equal(await evaluate(`Array.from(document.querySelectorAll('#calendarPlantSelect option')).filter(o=>o.value).map(o=>o.value).join(',')`),'dashboard-second-plant');
@@ -275,6 +279,7 @@ test('plant record editing, navigation guards and offline restart in isolated Ch
 
     await evaluate(`document.querySelector('[data-sales-period="year"]').click()`);await sleep(200);
     assert.equal(await evaluate(`document.querySelector('[data-sales-period="year"]').getAttribute('aria-pressed')`),'true');
+    assert.equal(await evaluate(`document.querySelector('#dashboardSalesVolume [data-confirmed-order-volume] strong').textContent`),'1 t');
     await evaluate(`document.querySelector('[data-dashboard-task="dash-overdue"]').click()`);await sleep(200);
     assert.equal(await evaluate(`document.activeElement.closest('[data-action-id]')?.dataset.actionId`),'dash-overdue');
     await evaluate(`document.querySelector('[data-global-view="tasks-global"]').click()`);await sleep(200);
