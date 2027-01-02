@@ -1126,3 +1126,55 @@ test('R72 cockpit and management print use the same local confirmed orders, with
   assert.equal(await evaluate("localStorage.getItem('vta-sales-offers-v01')"),offersBefore);
  });
 });
+
+test('R72c request drafts survive localStorage quota failure in the production IndexedDB recovery buffer and reconcile safely',{skip:!endpoint,timeout:120000},async()=>{
+ await isolatedBrowser(async(evaluate,navigate,send,url)=>{
+  await evaluate(`(()=>{
+    const draft={id:'r72c-draft',type:'offer',purpose:'regular',status:'draft',positions:[{id:'p',productId:'chem',productName:'R72c Musterprodukt',productType:'chemical',packageSize:'1.000 kg IBC',quantity:12}],remark:'Original',updatedAt:'2026-01-01T00:00:00.000Z',snapshot:null};
+    const plant={id:'r72c-a',master:{name:'R72c Anlage',type:'municipal'},address:{state:'Brandenburg'},productRequests:[draft],visits:[],actions:[],tankSystems:[]};
+    localStorage.setItem('vta-workspace-mode-v01','production');
+    localStorage.setItem('vta-demo-organization-active-v01','0');
+    localStorage.setItem('vta-demo-workspace-version-v01','3');
+    localStorage.setItem('abwasser-plants-v07',JSON.stringify([plant]));
+    localStorage.setItem('abwasser-active-plant-v07',plant.id);
+  })()`);
+  const wait=async expression=>{for(let i=0;i<150;i++){try{if(await evaluate(expression))return;}catch{}await new Promise(r=>setTimeout(r,150));}throw Error('Missing UI '+expression);};
+  const go=async()=>{
+    await send('Page.navigate',{url:url.href});
+    await wait("document.documentElement.dataset.plantaiReady==='true' && Boolean(document.querySelector('[data-primary-view=plants]')?.onclick)");
+    await evaluate("document.querySelector('[data-primary-view=plants]').click()");
+    await wait("!!document.querySelector('[data-open-plant=r72c-a]')");
+    await evaluate("document.querySelector('[data-open-plant=r72c-a]').click()");
+    await wait("!!document.querySelector('[data-plant-page=sales]')");
+    await evaluate("document.querySelector('[data-plant-page=sales]').click()");
+    await wait("!!document.querySelector('#openRequestModal')");
+  };
+  await go();
+  const keys=['abwasser-plants-v07','abwasser-plants-backup-v087'];
+  const original=await evaluate(JSON.stringify(keys)+".map(k=>localStorage.getItem(k))");
+  await evaluate(`(()=>{
+    window.__r72cSet=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(k,v){if(k==='abwasser-plants-v07')throw new DOMException('Synthetic quota','QuotaExceededError');return window.__r72cSet.call(this,k,v)};
+    document.querySelector('[data-request-edit=r72c-draft]').click();
+    document.querySelector('[data-request-next]').click();
+    const remark=document.querySelector('#requestRemark');remark.value='R72c Recovery';remark.dispatchEvent(new Event('input',{bubbles:true}));
+    document.querySelector('#saveRequestDraft').click();
+  })()`);
+  await wait("!document.querySelector('#requestRecoveryDrafts').hidden && document.querySelector('#requestModal').hidden");
+  assert.match(await evaluate("document.querySelector('#requestRecoveryDrafts').textContent"),/R72c Musterprodukt · 12/);
+  assert.deepEqual(await evaluate(JSON.stringify(keys)+".map(k=>localStorage.getItem(k))"),original);
+  // A full reload clears JS memory and the synthetic fault; IDB recovery survives.
+  await go();
+  await wait("!!document.querySelector('[data-recovery-edit]')");
+  await evaluate("document.querySelector('[data-recovery-edit]').click();document.querySelector('[data-request-next]').click()");
+  assert.equal(await evaluate("document.querySelector('#requestRemark').value"),'R72c Recovery');
+  await evaluate("document.querySelector('[data-request-next]').click()");
+  assert.equal(await evaluate("document.querySelector('#productRequestForm button[type=submit]').disabled"),true);
+  await evaluate("document.querySelector('#saveRequestDraft').click()");
+  await wait("document.querySelector('#requestModal').hidden && document.querySelector('#requestRecoveryDrafts').hidden");
+  const saved=await evaluate("JSON.parse(localStorage.getItem('abwasser-plants-v07')).find(p=>p.id==='r72c-a').productRequests");
+  assert.equal(saved.length,1);assert.equal(saved[0].remark,'R72c Recovery');assert.equal(saved[0].positions[0].quantity,12);assert.equal(saved[0].snapshot,null);
+  const buffer=await evaluate("(async()=>{const {listRecoveryDrafts}=await import('./js/services/request-draft-recovery.js?v=0.12.1-r72-draft-recovery');return await listRecoveryDrafts('r72c-a')})()");
+  assert.deepEqual(buffer,[]);
+ });
+});

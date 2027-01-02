@@ -92,3 +92,11 @@
   .sales-report-periods .button{flex:1 1 auto;padding:8px;font-size:.82rem}
   .sales-main-kpis article,.sales-volume-breakdown article{padding:9px}
 }
+.request-recovery-drafts{border:1px solid #d6ba76!important;border-radius:12px;padding:14px;background:#fffbef;scroll-margin-top:85px}
+.request-recovery-drafts[hidden]{display:none!important}
+.request-recovery-drafts h3{margin:0 0 6px}
+.request-recovery-note{padding:10px;border:1px solid #d6ba76;border-radius:8px;background:#fffbef}
+#requestModal .request-position-list .request-position-meta{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;min-width:0}
+#requestModal .request-position-list .request-position-meta>span{white-space:nowrap;word-break:normal;overflow-wrap:normal;flex:none}
+@media(max-width:520px){#requestModal .request-position-list article{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}#requestModal .request-position-list .request-position-meta{justify-content:space-between}}
+[data-request-history-id][hidden]{display:none!important}

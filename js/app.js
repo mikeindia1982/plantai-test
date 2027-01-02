@@ -10,6 +10,7 @@ import {mountPlantWriteTest} from "./plant-write-test-ui.js";
 import {createPlantRepository,STORAGE_TEST_SCOPE} from "./repositories/plant-repository.js";
 import {mountPlantOverviewPreview} from "./plant-overview-ui.js";
 import {parsePlantSnapshot,assertPlantRevision,writePlantSnapshot,PlantStorageError} from "./services/plant-storage.js";
+import {listRecoveryDrafts,writeRecoveryDraft,removeRecoveredDraft} from "./services/request-draft-recovery.js?v=0.12.1-r72-draft-recovery";
 import {mountPlantImport} from "./plant-import-ui.js";
 import {compactImportedPlant} from "./plant-import.js";
 import {REGION_FILTER_KEY,plantRegion,regionPlants,regionOptions,validRegionFilter} from "./plant-region.js";
@@ -880,7 +881,7 @@ function serializeStoredPlant(plant){
   if(plant.importMeta?.storage==="compact")return {...plant,importMeta:{...plant.importMeta,storage:"expanded"}};
   return plant;
 }
-function savePlants({builtInDemoOnly=false,quiet=false,refreshSelector=true}={}){
+function savePlants({builtInDemoOnly=false,quiet=false,refreshSelector=true,onError}={}){
   if(typeof r44RuntimeTest!=="undefined"&&r44RuntimeTest){if(!quiet)alert("Legacy-Schreibpfad ist im IndexedDB-Testbereich gesperrt.");return false;}
   try{
     requireWritablePlants();
@@ -903,6 +904,7 @@ function savePlants({builtInDemoOnly=false,quiet=false,refreshSelector=true}={})
     loadedPlantPayload=payload;
   }catch(error){
     console.error("Anlagendaten konnten nicht gespeichert werden",error);
+    if(typeof onError==="function")onError(error);
     if(!quiet)alert(error instanceof PlantStorageError?error.message:"Die Anlagendaten konnten im Browser nicht gespeichert werden. Bitte freien Speicher prüfen und die Seite nicht schließen.");
     return false;
   }
@@ -926,6 +928,7 @@ async function persistPlants(options={}){
     plantCommittedView=structuredClone(plants);
   }catch(error){
     plantRuntimeWriteBlocked=true;
+    if(typeof options.onError==="function")options.onError(error);
     if(!options.quiet)alert(error.message||"Anlagenakte konnte nicht gespeichert werden. Entwurf prüfen.");
     return false;
   }
@@ -4708,21 +4711,109 @@ function savedMolarComparison(plant){
     return saved?.schemaVersion===1&&saved.plantId===String(plant.id)&&saved.inputs?.molarComparison?{...saved.inputs.molarComparison,savedAt:saved.savedAt}:null;
   }catch{return null;}
 }
-let productRequestDirty=false,productRequestStep=1,requestCloseTimer=null;
-function requestDraft(plant,record=null){
-  productRequestDirty=false;productRequestStep=1;
+let productRequestDirty=false,productRequestStep=1,requestCloseTimer=null,requestRecovery=null,requestSaving=false;
+function requestDraft(plant,record=null,recovery=null){
+  productRequestDirty=false;productRequestStep=1;requestRecovery=recovery;requestSaving=false;
   productRequestState={...requestModule.normalizeRequestRecord(record||{type:"offer"}),plantId:plant.id,search:"",productTypeFilter:"",selectedProductId:"",packageSize:"",quantity:1};
 }
-async function persistRequest(plant,record){
+async function persistRequest(plant,record,options={}){
   const before=plant.productRequests||[];
   plant.productRequests=[record,...before.filter(item=>item.id!==record.id)];
-  if(!await persistPlants()){plant.productRequests=before;return false;}
+  if(!await persistPlants(options)){plant.productRequests=before;return false;}
   return true;
+}
+function recoveryScopeAllowed(plant){
+  return !r44RuntimeTest&&currentManualCommunicationScope()==="production"&&plants.includes(plant)&&activePlant()?.id===plant.id;
+}
+function requestRecoveryExport(plant,record){
+  const filename="PlantAI-Angebotsentwurf-"+record.id+".json";
+  const data={schema:"plantai-request-draft-export-v1",plantId:plant.id,plantName:plant.master?.name||"",record};
+  const file=new File([JSON.stringify(data,null,2)],filename,{type:"application/json"});
+  const download=()=>{const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);};
+  // iOS standalone: offer the native share/save sheet only on this explicit tap.
+  if(navigator.share&&navigator.canShare?.({files:[file]})){
+    navigator.share({files:[file]}).catch(error=>{if(error?.name!=="AbortError")download();});
+  }else download();
+}
+async function refreshRequestRecovery(plant,{reveal=false}={}){
+  const host=document.querySelector("#requestRecoveryDrafts");
+  if(!host||!recoveryScopeAllowed(plant))return false;
+  let rows;
+  try{rows=await listRecoveryDrafts(plant.id);}catch(error){console.warn("Entwurfspuffer nicht lesbar",error);return false;}
+  if(!host.isConnected||!recoveryScopeAllowed(plant))return false;
+  host.hidden=!rows.length;
+  // A buffer may hold an edited version of an ordinary draft. While the
+  // ordinary copy is unchanged, route the user to the more recent buffer.
+  document.querySelectorAll("[data-request-history-id]").forEach(card=>{
+    const primary=(plant.productRequests||[]).find(r=>r.id===card.dataset.requestHistoryId);
+    card.hidden=Boolean(primary?.status==="draft"&&rows.some(row=>row.record.id===primary.id&&row.baseUpdatedAt===primary.updatedAt));
+  });
+  if(!rows.length){host.textContent="";return true;}
+  host.innerHTML='<h3>Lokal zwischengespeicherte Entwürfe</h3><p class="form-note">Sicher auf diesem Gerät im Entwurfspuffer. Noch nicht in die Anlagenakte übernommen, nicht versendet. Beim nächsten Speichern wird die Übernahme erneut versucht.</p><div class="request-position-list">'+rows.map((row,index)=>'<article><div><strong>'+esc(row.record.type==="offer"?"Angebotsanfrage":"Bestellanforderung")+'</strong><p>'+esc(row.record.positions.map(p=>p.productName+" · "+p.quantity+" "+(p.packageSize||"Stück")).join(", ")||"Ohne Position")+'</p><small>'+esc(row.record.updatedAt?new Date(row.record.updatedAt).toLocaleString("de-DE"):"")+'</small></div><div class="section-actions"><button type="button" class="button secondary compact" data-recovery-edit="'+index+'">Bearbeiten</button><button type="button" class="button secondary compact" data-recovery-export="'+index+'">Entwurf exportieren</button></div></article>').join("")+'</div>';
+  host.querySelectorAll("[data-recovery-edit]").forEach(b=>b.onclick=()=>{if(recoveryScopeAllowed(plant)){const row=rows[Number(b.dataset.recoveryEdit)];if(row)openProductRequestModal(plant,row.record,row);}});
+  host.querySelectorAll("[data-recovery-export]").forEach(b=>b.onclick=()=>{if(recoveryScopeAllowed(plant)){const row=rows[Number(b.dataset.recoveryExport)];if(row)requestRecoveryExport(plant,row.record);}});
+  if(reveal)host.scrollIntoView({block:"start"});
+  return true;
+}
+function requestSaveMessage(form,message,{exportDraft=false}={}){
+  form.querySelector("[data-request-step-message]").textContent=message;
+  const button=form.querySelector("[data-request-export]");
+  if(button)button.hidden=!exportDraft;
+}
+async function saveRequestDraftSafely(plant,form){
+  if(requestSaving)return;
+  // A selected, but not yet added product must not disappear on save.
+  if(productRequestState.selectedProductId){requestSaveMessage(form,"Bitte die gewählte Position hinzufügen oder die Produktauswahl zurücksetzen.");return;}
+  const now=new Date().toISOString();
+  const r=requestModule.normalizeRequestRecord({...productRequestState,status:"draft",snapshot:null,createdAt:productRequestState.createdAt||now,updatedAt:now,employee:productRequestState.employee||employeeDisplayName()});
+  const recovery=requestRecovery;
+  const previous=(plant.productRequests||[]).find(item=>item.id===r.id);
+  const baseUpdatedAt=previous?previous.updatedAt:null;
+  // Do not overwrite a newer ordinary draft from a separate session.
+  if(recovery&&recovery.baseUpdatedAt!==baseUpdatedAt){
+    requestSaveMessage(form,"Die Version in der Anlagenakte wurde inzwischen geändert. Der gesicherte Entwurf bleibt erhalten. Bitte exportieren und Änderungen abgleichen.",{exportDraft:true});
+    return;
+  }
+  requestSaving=true;
+  const controls=[...form.querySelectorAll("input,select,textarea,button"),...document.querySelectorAll("#requestModal [data-request-step],#closeRequestModal")].filter(el=>!el.disabled);
+  controls.forEach(el=>el.disabled=true);
+  requestSaveMessage(form,"Entwurf wird gespeichert …");
+  let failure=null;
+  try{
+    if(await persistRequest(plant,r,{quiet:true,onError:error=>{failure=error;}})){
+      if(recovery){
+        try{await removeRecoveredDraft(recovery);}catch(error){console.warn("Alter Entwurfspuffer bleibt erhalten",error);}
+      }
+      closeProductRequestModal();
+      try{showPlantDashboard("sales");}catch(error){console.warn("Entwurf gespeichert, Anlagenansicht nicht aktualisiert",error);alert("Entwurf wurde gespeichert. Die Anlagenansicht konnte nicht aktualisiert werden.");}
+      return;
+    }
+    // Only fall back when the original plant snapshot is still intact.
+    // Never bypass conflict, corruption or workspace guards.
+    let unchanged=false;
+    try{unchanged=localStorage.getItem(STORAGE_PLANTS)===loadedPlantPayload;}catch{}
+    if(failure instanceof PlantStorageError&&failure.code==="write"&&unchanged&&recoveryScopeAllowed(plant)){
+      const row=await writeRecoveryDraft(plant.id,r,{expectedRevision:recovery?.revision||0,baseUpdatedAt});
+      if(!recoveryScopeAllowed(plant)){requestSaveMessage(form,"Entwurf wurde lokal im bisherigen Arbeitsbereich gesichert. Bitte zum persönlichen Arbeitsbereich zurückkehren.");return;}
+      requestRecovery=row;
+      if(!await refreshRequestRecovery(plant)){
+        requestSaveMessage(form,"Entwurf ist im lokalen Puffer gespeichert; die Anlagenanzeige konnte nicht aktualisiert werden. Bitte Entwurf zusätzlich exportieren.",{exportDraft:true});
+        return;
+      }
+      closeProductRequestModal();
+      document.querySelector("#requestRecoveryDrafts")?.scrollIntoView({block:"start"});
+      return;
+    }
+    requestSaveMessage(form,failure?.message||"Entwurf konnte nicht gespeichert werden. Die Eingaben bleiben offen.",{exportDraft:true});
+  }catch(error){
+    console.warn("Entwurf konnte nicht vollständig gespeichert werden",error);
+    requestSaveMessage(form,"Entwurf konnte nicht sicher in der Anlagenakte gespeichert werden. Bitte Eingaben offen lassen oder den Entwurf exportieren.",{exportDraft:true});
+  }finally{requestSaving=false;controls.forEach(el=>el.disabled=false);}
 }
 function requestHistoryMarkup(plant){
   const rows=plant.productRequests||[];
-  return '<section class="dashboard-section"><div class="section-heading"><div><h2>Interne Anfragen</h2><p class="form-note">Entwürfe und bestätigte Anfragen sind keine fertigen Kundenangebote oder Bestellungen.</p></div></div>'+
-    (rows.length?'<div class="request-position-list">'+rows.map(r=>'<article><div><strong>'+esc(r.type==="offer"?(r.purpose==="trial"?"Versuchsangebot":"Angebotsanfrage"):"Bestellanforderung")+'</strong><p>'+esc(r.positions.map(p=>p.productName).join(", ")||"Ohne Position")+'</p><small>'+esc(requestModule.REQUEST_STATUSES[r.status])+(r.followUpDate?' · Wiedervorlage '+esc(r.followUpDate):'')+'</small><small>'+esc(r.id)+'</small></div><div class="section-actions">'+(r.status==="draft"?'<button type="button" class="button secondary compact" data-request-edit="'+esc(r.id)+'">Bearbeiten</button>':'')+(r.status==="prepared"?'<button type="button" class="button secondary compact" data-request-reopen="'+esc(r.id)+'">Mailvorlage öffnen</button><button type="button" class="button primary compact" data-request-confirm="'+esc(r.id)+'">Versand bestätigen</button>':'')+(r.status==="requested"&&r.followUpDate?'<button type="button" class="button secondary compact" data-request-followup="'+esc(r.id)+'">Wiedervorlage anlegen</button>':'')+(r.status!=="cancelled"?'<button type="button" class="button secondary compact" data-request-cancel="'+esc(r.id)+'">Zurückziehen</button>':'')+'</div></article>').join("")+'</div>':'<p class="form-note">Noch keine internen Anfragen gespeichert.</p>')+'</section>';
+  return '<section id="requestRecoveryDrafts" class="dashboard-section request-recovery-drafts" hidden></section><section class="dashboard-section"><div class="section-heading"><div><h2>Interne Anfragen</h2><p class="form-note">Entwürfe und bestätigte Anfragen sind keine fertigen Kundenangebote oder Bestellungen.</p></div></div>'+
+    (rows.length?'<div class="request-position-list">'+rows.map(r=>'<article data-request-history-id="'+esc(r.id)+'"><div><strong>'+esc(r.type==="offer"?(r.purpose==="trial"?"Versuchsangebot":"Angebotsanfrage"):"Bestellanforderung")+'</strong><p>'+esc(r.positions.map(p=>p.productName).join(", ")||"Ohne Position")+'</p><small>'+esc(requestModule.REQUEST_STATUSES[r.status])+(r.followUpDate?' · Wiedervorlage '+esc(r.followUpDate):'')+'</small><small>'+esc(r.id)+'</small></div><div class="section-actions">'+(r.status==="draft"?'<button type="button" class="button secondary compact" data-request-edit="'+esc(r.id)+'">Bearbeiten</button>':'')+(r.status==="prepared"?'<button type="button" class="button secondary compact" data-request-reopen="'+esc(r.id)+'">Mailvorlage öffnen</button><button type="button" class="button primary compact" data-request-confirm="'+esc(r.id)+'">Versand bestätigen</button>':'')+(r.status==="requested"&&r.followUpDate?'<button type="button" class="button secondary compact" data-request-followup="'+esc(r.id)+'">Wiedervorlage anlegen</button>':'')+(r.status!=="cancelled"?'<button type="button" class="button secondary compact" data-request-cancel="'+esc(r.id)+'">Zurückziehen</button>':'')+'</div></article>').join("")+'</div>':'<p class="form-note">Noch keine internen Anfragen gespeichert.</p>')+'</section>';
 }
 function requestWizardTitle(){return productRequestState.type==="order"?"Interne Bestellung anfordern":"Angebot anfordern";}
 function renderProductRequestSection(plant){
@@ -4745,6 +4836,7 @@ function renderProductRequestSection(plant){
       <div class="request-wizard-scroll" data-request-scroll>
         <section data-request-panel="1" ${step===1?"":"hidden"} aria-labelledby="request-step-products">
           <h3 id="request-step-products" tabindex="-1">Produkte & Mengen</h3>
+          ${requestRecovery?'<p class="form-note request-recovery-note">Dieser Entwurf ist lokal zwischengespeichert. Speichern versucht erneut die Übernahme in die Anlagenakte.</p>':""}
           <div class="request-wizard-grid">${selectField("requestType","Vorgang",productRequestState.type,Object.entries(requestModule.REQUEST_TYPES).map(([k,v])=>[k,v.label]))}${offer?selectField("requestPurpose","Angebotsart",productRequestState.purpose,[["regular","Reguläres Angebot"],["trial","Betriebsversuch"]]):""}
           ${offer&&productRequestState.purpose==="trial"?`<div class="request-wide">${selectField("requestTrialVisit","Vorhandener Betriebsversuch",productRequestState.trialVisitId,[["","Bitte auswählen"],...trialOptions.map(t=>[esc(t.visitId),esc(t.product+" · "+t.days+" Tage · "+t.kg.toLocaleString("de-DE",{maximumFractionDigits:2})+" kg")])])}</div>`:""}</div>
           <div class="request-choice-card">
@@ -4766,6 +4858,7 @@ function renderProductRequestSection(plant){
         </section>
         <section data-request-panel="3" ${step===3?"":"hidden"} aria-labelledby="request-step-review">
           <h3 id="request-step-review" tabindex="-1">Anfrage prüfen</h3>
+          ${requestRecovery?'<p class="form-note request-recovery-note">Vor dem Vorbereiten der E-Mail muss der Entwurf in die Anlagenakte übernommen werden. Bitte Entwurf speichern.</p>':""}
           <div class="request-review"><div><span>Vorgang</span><strong>${esc(purpose)}</strong></div><div><span>Empfänger</span><strong>${esc(recipient||"Noch nicht konfiguriert")}</strong></div><div><span>Dringlichkeit</span><strong>${esc(productRequestState.urgency)}</strong></div><div><span>Gewünschter Termin</span><strong>${esc(productRequestState.desiredDate||"Nicht angegeben")}</strong></div></div>
           <h3>Positionen (${positionCount})</h3><div class="request-review-positions">${productRequestState.positions.map(pos=>`<article><strong>${esc(pos.productName)}</strong><span>${esc(pos.quantity)} ${esc(pos.productType==="chemical"?pos.packageSize:"Stück")}</span></article>`).join("")||"<p>Noch keine Positionen.</p>"}</div>
           ${productRequestState.remark?`<p><strong>Bemerkung:</strong> ${esc(productRequestState.remark)}</p>`:""}
@@ -4777,8 +4870,9 @@ function renderProductRequestSection(plant){
       <div class="request-wizard-footer"><p role="status" data-request-step-message></p><div class="request-wizard-actions">
         <button class="button secondary" type="button" data-request-back ${step===1?"hidden":""}>Zurück</button>
         <button class="button secondary" type="button" id="saveRequestDraft">Entwurf speichern</button>
+        <button class="button secondary" type="button" data-request-export hidden>Entwurf exportieren</button>
         <button class="button primary" type="button" data-request-next ${step===3?"hidden":""}>${step===1?"Weiter zu Details":"Anfrage prüfen"}</button>
-        <button class="button primary" type="submit" ${step!==3?"hidden":""}>E-Mail-Vorlage vorbereiten</button>
+        <button class="button primary" type="submit" ${step!==3?"hidden":""} ${requestRecovery?"disabled":""}>E-Mail-Vorlage vorbereiten</button>
       </div></div>
     </form></section>`;
 }
@@ -4824,13 +4918,14 @@ function bindProductRequestForm(plant){
   for(const [name,key] of [["requestMassArgument","massArgument"],["requestCostArgument","costArgument"]])form.querySelector(`[name="${name}"]`)?.addEventListener("change",event=>{productRequestState[key]=event.target.checked;form.querySelector("#requestArgumentPreview").textContent=requestModule.eligibleArgument(productRequestState,savedMolarComparison(plant))||"Kein ausgewähltes passendes Potenzial.";});
   form.querySelector("[name=requestFollowUp]")?.addEventListener("change",event=>{productRequestState.followUpDate=event.target.value;});
   document.querySelector("#saveRequestRecipients").onclick=()=>{const before=employeeProfile;const offer=String(document.querySelector("#requestModalContent [name=offerRequestEmail]")?.value||"").trim(),order=String(document.querySelector("#requestModalContent [name=orderRequestEmail]")?.value||"").trim();if([offer,order].some(value=>value&&!requestModule.validRequestEmail(value))){alert("Bitte gültige interne E-Mail-Adressen eingeben.");return;}employeeProfile={...employeeProfile,offerRequestEmail:offer,orderRequestEmail:order};if(!saveEmployeeProfile()){employeeProfile=before;return;}updateModal();};
-  form.querySelector("#saveRequestDraft").onclick=async ()=>{const now=new Date().toISOString();const r=requestModule.normalizeRequestRecord({...productRequestState,status:"draft",createdAt:productRequestState.createdAt||now,updatedAt:now,employee:productRequestState.employee||employeeDisplayName()});if(await persistRequest(plant,r)){closeProductRequestModal();showPlantDashboard("sales");}};
+  form.querySelector("#saveRequestDraft").onclick=()=>saveRequestDraftSafely(plant,form);
+  form.querySelector("[data-request-export]").onclick=()=>requestRecoveryExport(plant,requestModule.normalizeRequestRecord({...productRequestState,status:"draft",snapshot:null}));
   form.querySelector("[name=requestUrgency]")?.addEventListener("change",event=>{productRequestState.urgency=event.target.value;});
   form.querySelector("[name=requestDesiredDate]")?.addEventListener("change",event=>{productRequestState.desiredDate=event.target.value;});
   form.querySelector("[name=requestSearch]")?.addEventListener("input",event=>{productRequestState.search=event.target.value;updateModal();});
   form.querySelector("[name=requestProductTypeFilter]")?.addEventListener("change",event=>{productRequestState.productTypeFilter=event.target.value;updateModal();});
   form.querySelector("[name=requestProductId]")?.addEventListener("change",event=>{productRequestState.selectedProductId=event.target.value;productRequestState.packageSize="";updateModal();});
-  form.querySelector("[name=requestPackageSize]")?.addEventListener("change",event=>{productRequestState.packageSize=event.target.value;updateModal();});
+  form.querySelector("[name=requestPackageSize]")?.addEventListener("change",event=>{productRequestState.packageSize=event.target.value;});
   form.querySelector("[name=requestQuantity]")?.addEventListener("input",event=>{productRequestState.quantity=Math.max(1,Number(event.target.value)||1);});
   form.querySelector("#requestRemark")?.addEventListener("input",event=>{productRequestState.remark=event.target.value;});
   form.querySelector("#addRequestPosition")?.addEventListener("click",()=>{
@@ -4848,6 +4943,7 @@ function bindProductRequestForm(plant){
     updateModal();
   });
   form.addEventListener("submit",async event=>{event.preventDefault();
+    if(requestSaving||requestRecovery)return;
     if(productRequestStep!==3){gotoStep(Math.min(3,productRequestStep+1));return;}
     if(!communicationAllowed()){alert("In diesem Arbeitsbereich werden keine externen Mailvorlagen geöffnet.");return;}
     const result=requestModule.prepareRequest(productRequestState,{plant,profile:employeeProfile,comparison:savedMolarComparison(plant),employee:employeeDisplayName()});
@@ -4874,8 +4970,8 @@ function renderProductRequestModal(){
       <div id="requestModalContent"></div>
     </section>`;
 }
-function openProductRequestModal(plant,record=null){
-  clearTimeout(requestCloseTimer);requestDraft(plant,record);
+function openProductRequestModal(plant,record=null,recovery=null){
+  clearTimeout(requestCloseTimer);requestDraft(plant,record,recovery);
   const backdrop=document.querySelector("#requestModalBackdrop");
   const modal=document.querySelector("#requestModal");
   const content=document.querySelector("#requestModalContent");
@@ -4889,7 +4985,7 @@ function openProductRequestModal(plant,record=null){
   requestAnimationFrame(()=>{backdrop.classList.add("open");modal.classList.add("open");});
   document.body.classList.add("modal-open");
   const closeButton=document.querySelector("#closeRequestModal");
-  const closeDraft=()=>{if(discardFieldEdits(modal))closeProductRequestModal();};
+  const closeDraft=()=>{if(!requestSaving&&discardFieldEdits(modal))closeProductRequestModal();};
   if(closeButton) closeButton.onclick = closeDraft;
   backdrop.onclick = closeDraft;
 }
@@ -4905,6 +5001,7 @@ function closeProductRequestModal(){
   requestCloseTimer=setTimeout(()=>{modal.hidden=true;backdrop.hidden=true;},220);
 }
 function bindProductRequestActions(plant){
+  void refreshRequestRecovery(plant);
   $$('[data-sales-quick]').forEach(button=>button.onclick=()=>{const action=button.dataset.salesQuick;if(action==='request')return;if(action==='report')return showGlobalPage('reports');if(action==='supply'){const section=$('#commercialSupplySection');if(!section){alert('Versorgungsprognose nicht verfügbar.');return;}const details=section.querySelectorAll('[data-supply-details]');if(details.length===1){details[0].open=true;details[0].scrollIntoView({block:'start'});}else section.scrollIntoView({block:'start'});return;}const selector={order:'[data-direct-order]',offer:'[data-new-offer]'}[action];const target=selector&&$(selector);if(target)target.click();else alert('Diese Funktion ist im aktuellen Arbeitsmodus nicht verfügbar.');});
   bindContractSection(document.querySelector('[data-contract-section]'),plant,products,employeeProfile,{save:persistPlants,onChange:()=>showPlantDashboard('sales'),makeId});
   const openButtons=$$("#openRequestModal");

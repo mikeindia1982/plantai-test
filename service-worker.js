@@ -1,5 +1,5 @@
 const CACHE_PREFIX='plantai-test-';
-const CACHE=`${CACHE_PREFIX}v0.12.1-r72-sales-ux`;
+const CACHE=`${CACHE_PREFIX}v0.12.1-r72-draft-recovery`;
 const FILES=[
   "./",
   "./index.html",
@@ -8,7 +8,7 @@ const FILES=[
   "./js/academy-onboarding.js",
   "./styles.css?v=0.12.1-r28-field-usability",
   "./clean-edition.css?v=0.12.1-r67-manual-mail",
-  "./sales-ux.css?v=0.12.1-r72-sales-ux",
+  "./sales-ux.css?v=0.12.1-r72-draft-recovery",
   "./images/vta-logo.png",
   "./images/products/chemical/lab-bottle-base.png",
   "./document-fixes.css?v=0.11.0-alpha.23",
@@ -45,7 +45,7 @@ const FILES=[
   "./js/demo-management-dashboard.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/demo-management-map.js?v=0.11.0-alpha.83-carbon-nano1",
   "./js/navigation-enhancements.js?v=0.12.1-r56-navigation",
-  "./js/app.js?v=0.12.1-r72-sales-ux",
+  "./js/app.js?v=0.12.1-r72-draft-recovery",
   "./js/communication-policy.js?v=0.12.1-r65-communication",
   "./js/calendar-core.js?v=0.12.1-r39-ux2-calendar",
   "./js/task-list.js",
@@ -53,6 +53,7 @@ const FILES=[
   "./js/plant-list.js",
   "./js/plant-region.js",
   "./js/services/plant-storage.js",
+  "./js/services/request-draft-recovery.js?v=0.12.1-r72-draft-recovery",
   "./js/services/plant-migration.js",
   "./js/plant-migration-ui.js",
   "./js/central-plant-master.js?v=0.12.1-r60-demo-isolation",
